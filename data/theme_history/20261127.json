@@ -2,7 +2,7 @@
   "date": "20261127",
   "ladder": {
     "date": "2026-11-27",
-    "update_time": "2026-11-27 22:49:10",
+    "update_time": "2026-11-28 18:27:02",
     "total_count": 417,
     "max_height": 6,
     "stocks": [
@@ -3346,7 +3346,7 @@
   },
   "attribution": {
     "date": "20261127",
-    "checked_at": "2026-11-28T12:45:51.827133+08:00",
+    "checked_at": "2026-11-29T02:27:33.668939+08:00",
     "sources": {
       "ths_public": {
         "status": "ok",
