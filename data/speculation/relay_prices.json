@@ -1493514,34 +1493514,16 @@
     ]
   },
   "errors": [
-    "sz000935：HTTPError",
-    "sz000938：HTTPError",
-    "sz000988：HTTPError",
-    "sz001267：HTTPError",
-    "sz001309：HTTPError",
-    "sz001326：HTTPError",
-    "sz001339：HTTPError",
-    "sz001373：HTTPError",
-    "sz001389：HTTPError",
-    "sz002008：HTTPError",
-    "sz002025：HTTPError",
-    "sz002038：HTTPError",
-    "sz002046：HTTPError",
-    "sz002065：HTTPError",
     "sz002069：HTTPError",
     "sz002077：HTTPError",
     "sz002081：HTTPError",
     "sz002086：HTTPError",
-    "sz002119：HTTPError",
     "sz002122：HTTPError",
     "sz002123：HTTPError",
     "sz002141：HTTPError",
-    "sz002144：HTTPError",
-    "sz002145：HTTPError",
     "sz002152：HTTPError",
     "sz002156：HTTPError",
     "sz002164：HTTPError",
-    "sz002185：HTTPError",
     "sz002190：HTTPError",
     "sz002197：HTTPError",
     "sz002199：HTTPError",
@@ -1493711,5 +1493693,5 @@
     "sh600567：2026-11-25缺少行情；停牌或缺数尚未核对，暂停计算。",
     "sh600185：2026-11-25缺少行情；停牌或缺数尚未核对，暂停计算。"
   ],
-  "checked_at": "2026-11-29T05:52:24.945137+08:00"
+  "checked_at": "2026-11-30T02:55:46.955304+08:00"
 }

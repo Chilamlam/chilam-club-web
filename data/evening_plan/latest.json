@@ -2,7 +2,7 @@
   "status": "complete",
   "date": "20261127",
   "date_display": "2026-11-27",
-  "generated_at": "2026-11-29 06:18:20",
+  "generated_at": "2026-11-30 03:21:53",
   "total_candidates": 580,
   "cycle_and_laws": {
     "trade_date": "20261127",
@@ -1881,24 +1881,6 @@
           "risks": []
         },
         {
-          "code": "000555",
-          "name": "神州信息",
-          "industry": "IT服务Ⅱ",
-          "limit_times": 1,
-          "first_time": "13:03:06",
-          "zbc": 14,
-          "sector_zt_count": 33,
-          "close": 8.8,
-          "circ_mv_yi": 85.79,
-          "seal_yi": 0.04,
-          "turnover_rate": null,
-          "pattern_type": "盘中多次炸板后回封",
-          "tags": [
-            "#118 盘中多次炸板后回封(炸14次)"
-          ],
-          "risks": []
-        },
-        {
           "code": "301209",
           "name": "联合化学",
           "industry": "化学制品",
@@ -1957,12 +1939,30 @@
           "risks": []
         },
         {
+          "code": "000555",
+          "name": "神州信息",
+          "industry": "IT服务Ⅱ",
+          "limit_times": 1,
+          "first_time": "13:03:06",
+          "zbc": 13,
+          "sector_zt_count": 33,
+          "close": 8.8,
+          "circ_mv_yi": 85.79,
+          "seal_yi": 0.04,
+          "turnover_rate": null,
+          "pattern_type": "盘中多次炸板后回封",
+          "tags": [
+            "#118 盘中多次炸板后回封(炸13次)"
+          ],
+          "risks": []
+        },
+        {
           "code": "601519",
           "name": "大智慧",
           "industry": "软件开发",
           "limit_times": 1,
           "first_time": "13:05:02",
-          "zbc": 13,
+          "zbc": 12,
           "sector_zt_count": 14,
           "close": 7.56,
           "circ_mv_yi": 150.38,
@@ -1970,7 +1970,7 @@
           "turnover_rate": null,
           "pattern_type": "盘中多次炸板后回封",
           "tags": [
-            "#118 盘中多次炸板后回封(炸13次)"
+            "#118 盘中多次炸板后回封(炸12次)"
           ],
           "risks": [
             "ℹ️ 档案内 4 次涨停均止步首板（#032）"
@@ -2428,16 +2428,16 @@
           "risks": []
         },
         {
-          "code": "688147",
-          "name": "微导纳米",
-          "industry": "半导体",
+          "code": "603650",
+          "name": "彤程新材",
+          "industry": "橡胶",
           "limit_times": 1,
-          "first_time": "13:04:28",
+          "first_time": "13:06:06",
           "zbc": 7,
-          "sector_zt_count": 64,
-          "close": 53.23,
-          "circ_mv_yi": 247.24,
-          "seal_yi": 0.31,
+          "sector_zt_count": 2,
+          "close": 48.51,
+          "circ_mv_yi": 298.84,
+          "seal_yi": 0.47,
           "turnover_rate": null,
           "pattern_type": "盘中多次炸板后回封",
           "tags": [
@@ -2653,24 +2653,6 @@
           "risks": []
         },
         {
-          "code": "603650",
-          "name": "彤程新材",
-          "industry": "橡胶",
-          "limit_times": 1,
-          "first_time": "13:06:06",
-          "zbc": 6,
-          "sector_zt_count": 2,
-          "close": 48.51,
-          "circ_mv_yi": 298.84,
-          "seal_yi": 0.47,
-          "turnover_rate": null,
-          "pattern_type": "盘中多次炸板后回封",
-          "tags": [
-            "#118 盘中多次炸板后回封(炸6次)"
-          ],
-          "risks": []
-        },
-        {
           "code": "603303",
           "name": "得邦照明",
           "industry": "照明设备",
@@ -2681,6 +2663,24 @@
           "close": 21.84,
           "circ_mv_yi": 104.16,
           "seal_yi": 0.04,
+          "turnover_rate": null,
+          "pattern_type": "盘中多次炸板后回封",
+          "tags": [
+            "#118 盘中多次炸板后回封(炸6次)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "688147",
+          "name": "微导纳米",
+          "industry": "半导体",
+          "limit_times": 1,
+          "first_time": "13:04:28",
+          "zbc": 6,
+          "sector_zt_count": 64,
+          "close": 53.23,
+          "circ_mv_yi": 247.24,
+          "seal_yi": 0.31,
           "turnover_rate": null,
           "pattern_type": "盘中多次炸板后回封",
           "tags": [
@@ -8424,7 +8424,7 @@
           "close": 8.8,
           "circ_mv_yi": 85.79,
           "seal_yi": 0.04,
-          "zbc": 14,
+          "zbc": 13,
           "turnover_rate": null,
           "trend_anchor_count": 4,
           "trend_anchors": "旋极信息(创半年(120日)新高)、常山北明(创60日新高)、华胜天成(创60日新高)",
@@ -8685,7 +8685,7 @@
           "close": 7.56,
           "circ_mv_yi": 150.38,
           "seal_yi": 0.11,
-          "zbc": 13,
+          "zbc": 12,
           "turnover_rate": null,
           "trend_anchor_count": 4,
           "trend_anchors": "旋极信息(创半年(120日)新高)、常山北明(创60日新高)、华胜天成(创60日新高)",
@@ -9001,7 +9001,7 @@
           "close": 53.23,
           "circ_mv_yi": 247.24,
           "seal_yi": 0.31,
-          "zbc": 7,
+          "zbc": 6,
           "turnover_rate": null,
           "trend_anchor_count": 4,
           "trend_anchors": "富瀚微(RPS98)、瑞芯微(RPS97)、乐鑫科技(RPS100)",
@@ -11291,7 +11291,7 @@
           "close": 48.51,
           "circ_mv_yi": 298.84,
           "seal_yi": 0.47,
-          "zbc": 6,
+          "zbc": 7,
           "turnover_rate": null,
           "trend_anchor_count": 2,
           "trend_anchors": "江南化工(创半年(120日)新高)、鼎龙科技(创60日新高)",
