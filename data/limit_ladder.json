@@ -1,6 +1,6 @@
 {
   "date": "2026-11-27",
-  "update_time": "2026-11-29 18:53:17",
+  "update_time": "2026-11-29 21:52:07",
   "total_count": 417,
   "max_height": 6,
   "stocks": [
@@ -1226,7 +1226,7 @@
       "industry": "软件开发",
       "limit_times": 1,
       "first_time": "13:05:02",
-      "reason": "封板资金 0.11 亿 | 炸板 12 次"
+      "reason": "封板资金 0.11 亿 | 炸板 13 次"
     },
     {
       "code": "301178",
@@ -1530,7 +1530,7 @@
       "industry": "橡胶",
       "limit_times": 1,
       "first_time": "13:06:06",
-      "reason": "封板资金 0.47 亿 | 炸板 7 次"
+      "reason": "封板资金 0.47 亿 | 炸板 6 次"
     },
     {
       "code": "003033",
@@ -1554,7 +1554,7 @@
       "industry": "半导体",
       "limit_times": 1,
       "first_time": "13:04:28",
-      "reason": "封板资金 0.31 亿 | 炸板 6 次"
+      "reason": "封板资金 0.31 亿 | 炸板 7 次"
     },
     {
       "code": "002631",
@@ -2466,7 +2466,7 @@
       "industry": "IT服务Ⅱ",
       "limit_times": 1,
       "first_time": "13:03:06",
-      "reason": "封板资金 0.04 亿 | 炸板 13 次"
+      "reason": "封板资金 0.04 亿 | 炸板 14 次"
     },
     {
       "code": "000034",
