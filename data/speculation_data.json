@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-30 19:08:20",
+  "date": "2026-12-01 07:42:04",
   "cb_list": [
     {
       "ts_code": "127033.SZ",
@@ -210,11 +210,11 @@
       "change": 11.26,
       "vol_yi": 50.49,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.7622,
-      "premium_rate": null,
-      "reference_gap": 11.519,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.8411,
+      "premium_rate": 1.058,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "159516.SZ",
@@ -223,11 +223,11 @@
       "change": 10.1,
       "vol_yi": 30.73,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.5384,
-      "premium_rate": null,
-      "reference_gap": 3.269,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.5927,
+      "premium_rate": -6.192,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "159813.SZ",
@@ -236,24 +236,11 @@
       "change": 10.06,
       "vol_yi": 6.97,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.5635,
-      "premium_rate": null,
-      "reference_gap": 4.88,
-      "nav_status": "净值滞后，仅供对照"
-    },
-    {
-      "code": "159995.SZ",
-      "name": "芯片ETF华夏",
-      "price": 0.92,
-      "change": 10.05,
-      "vol_yi": 12.65,
-      "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.8774,
-      "premium_rate": null,
-      "reference_gap": 4.855,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.6047,
+      "premium_rate": -2.266,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "512480.SH",
@@ -262,24 +249,24 @@
       "change": 10.05,
       "vol_yi": 22.84,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.804,
-      "premium_rate": null,
-      "reference_gap": 4.851,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.8618,
+      "premium_rate": -2.181,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
-      "code": "563210.SH",
-      "name": "专精特新ETF富国",
-      "price": 1.513,
-      "change": 10.04,
-      "vol_yi": 0.17,
+      "code": "159995.SZ",
+      "name": "芯片ETF华夏",
+      "price": 0.92,
+      "change": 10.05,
+      "vol_yi": 12.65,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 1.4256,
-      "premium_rate": null,
-      "reference_gap": 6.131,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.9419,
+      "premium_rate": -2.325,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "159560.SZ",
@@ -288,24 +275,24 @@
       "change": 10.04,
       "vol_yi": 0.46,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.8993,
-      "premium_rate": null,
-      "reference_gap": 4.859,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.9618,
+      "premium_rate": -1.955,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
-      "code": "159539.SZ",
-      "name": "信创ETF广发",
-      "price": 1.448,
-      "change": 10.03,
-      "vol_yi": 0.14,
+      "code": "563210.SH",
+      "name": "专精特新ETF富国",
+      "price": 1.513,
+      "change": 10.04,
+      "vol_yi": 0.17,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 1.3617,
-      "premium_rate": null,
-      "reference_gap": 6.338,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 1.5458,
+      "premium_rate": -2.122,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "159537.SZ",
@@ -314,11 +301,24 @@
       "change": 10.03,
       "vol_yi": 0.16,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.6802,
-      "premium_rate": null,
-      "reference_gap": 6.439,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.7263,
+      "premium_rate": -0.317,
+      "reference_gap": null,
+      "nav_status": "同日净值"
+    },
+    {
+      "code": "159539.SZ",
+      "name": "信创ETF广发",
+      "price": 1.448,
+      "change": 10.03,
+      "vol_yi": 0.14,
+      "quote_date": "20261130",
+      "nav_date": "20261130",
+      "nav": 1.4532,
+      "premium_rate": -0.358,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "501205.SH",
@@ -327,11 +327,11 @@
       "change": 10.02,
       "vol_yi": 0.09,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.613,
-      "premium_rate": null,
-      "reference_gap": 9.299,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.6712,
+      "premium_rate": -0.179,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "516350.SH",
@@ -340,11 +340,11 @@
       "change": 10.02,
       "vol_yi": 2.66,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 1.287,
-      "premium_rate": null,
-      "reference_gap": 4.895,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 1.3796,
+      "premium_rate": -2.146,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "512760.SH",
@@ -353,63 +353,11 @@
       "change": 10.02,
       "vol_yi": 8.53,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.8674,
-      "premium_rate": null,
-      "reference_gap": 5.027,
-      "nav_status": "净值滞后，仅供对照"
-    },
-    {
-      "code": "562820.SH",
-      "name": "集成电路ETF嘉实",
-      "price": 0.802,
-      "change": 10.01,
-      "vol_yi": 0.36,
-      "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.761,
-      "premium_rate": null,
-      "reference_gap": 5.388,
-      "nav_status": "净值滞后，仅供对照"
-    },
-    {
-      "code": "159310.SZ",
-      "name": "芯片ETF天弘",
-      "price": 2.33,
-      "change": 10.01,
-      "vol_yi": 0.34,
-      "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 2.2232,
-      "premium_rate": null,
-      "reference_gap": 4.804,
-      "nav_status": "净值滞后，仅供对照"
-    },
-    {
-      "code": "159327.SZ",
-      "name": "半导体设备ETF万家",
-      "price": 0.89,
-      "change": 10.01,
-      "vol_yi": 1.9,
-      "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.8644,
-      "premium_rate": null,
-      "reference_gap": 2.962,
-      "nav_status": "净值滞后，仅供对照"
-    },
-    {
-      "code": "516920.SH",
-      "name": "芯片ETF汇添富",
-      "price": 1.154,
-      "change": 10.01,
-      "vol_yi": 0.62,
-      "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 1.1037,
-      "premium_rate": null,
-      "reference_gap": 4.557,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.9253,
+      "premium_rate": -1.545,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "159665.SZ",
@@ -418,24 +366,63 @@
       "change": 10.01,
       "vol_yi": 0.76,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 1.8656,
-      "premium_rate": null,
-      "reference_gap": 4.846,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 2.0017,
+      "premium_rate": -2.283,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
-      "code": "501046.SH",
-      "name": "财通福鑫定开混合",
-      "price": 5.829,
-      "change": 10.0,
-      "vol_yi": 0.46,
+      "code": "562820.SH",
+      "name": "集成电路ETF嘉实",
+      "price": 0.802,
+      "change": 10.01,
+      "vol_yi": 0.36,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 5.0608,
-      "premium_rate": null,
-      "reference_gap": 15.179,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.805,
+      "premium_rate": -0.373,
+      "reference_gap": null,
+      "nav_status": "同日净值"
+    },
+    {
+      "code": "516920.SH",
+      "name": "芯片ETF汇添富",
+      "price": 1.154,
+      "change": 10.01,
+      "vol_yi": 0.62,
+      "quote_date": "20261130",
+      "nav_date": "20261130",
+      "nav": 1.1811,
+      "premium_rate": -2.294,
+      "reference_gap": null,
+      "nav_status": "同日净值"
+    },
+    {
+      "code": "159310.SZ",
+      "name": "芯片ETF天弘",
+      "price": 2.33,
+      "change": 10.01,
+      "vol_yi": 0.34,
+      "quote_date": "20261130",
+      "nav_date": "20261130",
+      "nav": 2.3792,
+      "premium_rate": -2.068,
+      "reference_gap": null,
+      "nav_status": "同日净值"
+    },
+    {
+      "code": "159327.SZ",
+      "name": "半导体设备ETF万家",
+      "price": 0.89,
+      "change": 10.01,
+      "vol_yi": 1.9,
+      "quote_date": "20261130",
+      "nav_date": "20261130",
+      "nav": 0.9517,
+      "premium_rate": -6.483,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "589020.SH",
@@ -444,11 +431,11 @@
       "change": 10.0,
       "vol_yi": 22.96,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 0.8968,
-      "premium_rate": null,
-      "reference_gap": 10.393,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 0.9898,
+      "premium_rate": 0.02,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "159599.SZ",
@@ -457,11 +444,24 @@
       "change": 10.0,
       "vol_yi": 2.7,
       "quote_date": "20261130",
-      "nav_date": "20261127",
-      "nav": 2.1934,
-      "premium_rate": null,
-      "reference_gap": 4.86,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261130",
+      "nav": 2.3471,
+      "premium_rate": -2.007,
+      "reference_gap": null,
+      "nav_status": "同日净值"
+    },
+    {
+      "code": "501046.SH",
+      "name": "财通福鑫定开混合",
+      "price": 5.829,
+      "change": 10.0,
+      "vol_yi": 0.46,
+      "quote_date": "20261130",
+      "nav_date": "20261130",
+      "nav": 5.3591,
+      "premium_rate": 8.768,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     }
   ],
   "ai_analysis": ""
