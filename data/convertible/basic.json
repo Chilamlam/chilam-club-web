@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T12:50:37.498017+08:00",
+  "generated_at": "2026-12-01T19:11:01.203074+08:00",
   "rows": [
     {
       "ts_code": "128044.SZ",
@@ -30,16 +30,6 @@
       "remain_size": 62400000.0,
       "list_date": "20200430",
       "delist_date": ""
-    },
-    {
-      "ts_code": "113610.SH",
-      "bond_short_name": "灵康转债",
-      "stk_code": "603669.SH",
-      "stk_short_name": "灵康药业",
-      "conv_price": 5.5,
-      "remain_size": 243114400.5,
-      "list_date": "20201222",
-      "delist_date": "20261201"
     },
     {
       "ts_code": "123080.SZ",
