@@ -134,7 +134,7 @@
     ],
     "watch": "下一交易日继续记录重合数；3/10 只是本页的低重合分组边界。"
   },
-  "generated_at": "2026-12-01 08:09:04 CST",
+  "generated_at": "2026-12-01 13:16:05 CST",
   "source": "eastmoney_concept_boards",
   "data_channel": "tushare_dc",
   "channel_note": "东财 clist 本次取数失败或残缺（行数不足），改用 Tushare dc_index/dc_daily 重建——那是同一份东财概念板块数据",

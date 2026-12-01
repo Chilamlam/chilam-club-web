@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-01 07:42:04",
+  "date": "2026-12-01 12:48:38",
   "cb_list": [
     {
       "ts_code": "127033.SZ",
@@ -243,19 +243,6 @@
       "nav_status": "同日净值"
     },
     {
-      "code": "512480.SH",
-      "name": "半导体ETF国联安",
-      "price": 0.843,
-      "change": 10.05,
-      "vol_yi": 22.84,
-      "quote_date": "20261130",
-      "nav_date": "20261130",
-      "nav": 0.8618,
-      "premium_rate": -2.181,
-      "reference_gap": null,
-      "nav_status": "同日净值"
-    },
-    {
       "code": "159995.SZ",
       "name": "芯片ETF华夏",
       "price": 0.92,
@@ -269,15 +256,15 @@
       "nav_status": "同日净值"
     },
     {
-      "code": "159560.SZ",
-      "name": "芯片ETF景顺",
-      "price": 0.943,
-      "change": 10.04,
-      "vol_yi": 0.46,
+      "code": "512480.SH",
+      "name": "半导体ETF国联安",
+      "price": 0.843,
+      "change": 10.05,
+      "vol_yi": 22.84,
       "quote_date": "20261130",
       "nav_date": "20261130",
-      "nav": 0.9618,
-      "premium_rate": -1.955,
+      "nav": 0.8618,
+      "premium_rate": -2.181,
       "reference_gap": null,
       "nav_status": "同日净值"
     },
@@ -295,15 +282,15 @@
       "nav_status": "同日净值"
     },
     {
-      "code": "159537.SZ",
-      "name": "信创ETF国泰",
-      "price": 0.724,
-      "change": 10.03,
-      "vol_yi": 0.16,
+      "code": "159560.SZ",
+      "name": "芯片ETF景顺",
+      "price": 0.943,
+      "change": 10.04,
+      "vol_yi": 0.46,
       "quote_date": "20261130",
       "nav_date": "20261130",
-      "nav": 0.7263,
-      "premium_rate": -0.317,
+      "nav": 0.9618,
+      "premium_rate": -1.955,
       "reference_gap": null,
       "nav_status": "同日净值"
     },
@@ -317,6 +304,19 @@
       "nav_date": "20261130",
       "nav": 1.4532,
       "premium_rate": -0.358,
+      "reference_gap": null,
+      "nav_status": "同日净值"
+    },
+    {
+      "code": "159537.SZ",
+      "name": "信创ETF国泰",
+      "price": 0.724,
+      "change": 10.03,
+      "vol_yi": 0.16,
+      "quote_date": "20261130",
+      "nav_date": "20261130",
+      "nav": 0.7263,
+      "premium_rate": -0.317,
       "reference_gap": null,
       "nav_status": "同日净值"
     },
@@ -360,19 +360,6 @@
       "nav_status": "同日净值"
     },
     {
-      "code": "159665.SZ",
-      "name": "半导体龙头ETF工银",
-      "price": 1.956,
-      "change": 10.01,
-      "vol_yi": 0.76,
-      "quote_date": "20261130",
-      "nav_date": "20261130",
-      "nav": 2.0017,
-      "premium_rate": -2.283,
-      "reference_gap": null,
-      "nav_status": "同日净值"
-    },
-    {
       "code": "562820.SH",
       "name": "集成电路ETF嘉实",
       "price": 0.802,
@@ -382,19 +369,6 @@
       "nav_date": "20261130",
       "nav": 0.805,
       "premium_rate": -0.373,
-      "reference_gap": null,
-      "nav_status": "同日净值"
-    },
-    {
-      "code": "516920.SH",
-      "name": "芯片ETF汇添富",
-      "price": 1.154,
-      "change": 10.01,
-      "vol_yi": 0.62,
-      "quote_date": "20261130",
-      "nav_date": "20261130",
-      "nav": 1.1811,
-      "premium_rate": -2.294,
       "reference_gap": null,
       "nav_status": "同日净值"
     },
@@ -425,6 +399,45 @@
       "nav_status": "同日净值"
     },
     {
+      "code": "516920.SH",
+      "name": "芯片ETF汇添富",
+      "price": 1.154,
+      "change": 10.01,
+      "vol_yi": 0.62,
+      "quote_date": "20261130",
+      "nav_date": "20261130",
+      "nav": 1.1811,
+      "premium_rate": -2.294,
+      "reference_gap": null,
+      "nav_status": "同日净值"
+    },
+    {
+      "code": "159665.SZ",
+      "name": "半导体龙头ETF工银",
+      "price": 1.956,
+      "change": 10.01,
+      "vol_yi": 0.76,
+      "quote_date": "20261130",
+      "nav_date": "20261130",
+      "nav": 2.0017,
+      "premium_rate": -2.283,
+      "reference_gap": null,
+      "nav_status": "同日净值"
+    },
+    {
+      "code": "501046.SH",
+      "name": "财通福鑫定开混合",
+      "price": 5.829,
+      "change": 10.0,
+      "vol_yi": 0.46,
+      "quote_date": "20261130",
+      "nav_date": "20261130",
+      "nav": 5.3591,
+      "premium_rate": 8.768,
+      "reference_gap": null,
+      "nav_status": "同日净值"
+    },
+    {
       "code": "589020.SH",
       "name": "科创半导体设备ETF鹏华",
       "price": 0.99,
@@ -447,19 +460,6 @@
       "nav_date": "20261130",
       "nav": 2.3471,
       "premium_rate": -2.007,
-      "reference_gap": null,
-      "nav_status": "同日净值"
-    },
-    {
-      "code": "501046.SH",
-      "name": "财通福鑫定开混合",
-      "price": 5.829,
-      "change": 10.0,
-      "vol_yi": 0.46,
-      "quote_date": "20261130",
-      "nav_date": "20261130",
-      "nav": 5.3591,
-      "premium_rate": 8.768,
       "reference_gap": null,
       "nav_status": "同日净值"
     }
