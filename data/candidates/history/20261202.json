@@ -1156,10 +1156,12 @@
           "industry": "软件服务",
           "date": "20261202",
           "reasons": [
+            "🔥 创半年(120日)新高",
             "🚀 强行业中的低位首板池（#077 × #103）"
           ],
           "risks": [],
           "sources": [
+            "data/breakout_stocks.csv",
             "data/evening_plan/latest.json:pool_trend_catchup"
           ],
           "rps": null
@@ -3288,7 +3290,7 @@
         },
         {
           "symbol": "688629.SH",
-          "name": "XD华丰科",
+          "name": "华丰科技",
           "industry": "元器件",
           "date": "20261202",
           "reasons": [
@@ -6753,5 +6755,5 @@
       ]
     }
   },
-  "collected_at": "2026-12-02T16:39:19.866783+08:00"
+  "collected_at": "2026-12-02T19:32:19.220115+08:00"
 }
