@@ -1,1593 +1,459 @@
 {
   "status": "complete",
-  "date": "20261201",
-  "prev_date": "20261130",
-  "generated_at": "2026-12-01 19:20:26",
-  "archive_days": 73,
+  "date": "20261202",
+  "prev_date": "20261201",
+  "generated_at": "2026-12-02 16:37:52",
+  "archive_days": 74,
   "promotion": {
     "status": "ok",
-    "prev_date": "20261130",
-    "date": "20261201",
+    "prev_date": "20261201",
+    "date": "20261202",
     "rates": {
       "1进2": {
-        "base": 80,
+        "base": 44,
         "promoted": 6,
-        "rate": 0.075,
-        "not_promoted": 74,
+        "rate": 0.13636363636363635,
+        "not_promoted": 38,
         "members": [
           {
-            "code": "600371",
-            "name": "万向德农",
+            "code": "000002",
+            "name": "万  科Ａ",
             "previous_height": 1,
             "current_height": null,
             "promoted": false
           },
           {
-            "code": "000559",
-            "name": "万向钱潮",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002857",
-            "name": "三晖电气",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "688489",
-            "name": "三未信安",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "601595",
-            "name": "上海电影",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300556",
-            "name": "丝路视觉",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002445",
-            "name": "中南文化",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000151",
-            "name": "中成股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300901",
-            "name": "中胤科技",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002242",
-            "name": "九阳股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "601908",
-            "name": "京运通",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000922",
-            "name": "佳电股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002037",
-            "name": "保利联合",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "001325",
-            "name": "元创股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300695",
-            "name": "兆丰股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "301313",
-            "name": "凡拓数创",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "920025",
-            "name": "凯达重工",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605288",
-            "name": "凯迪股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300688",
-            "name": "创业黑马",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002734",
-            "name": "利民股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002248",
-            "name": "华东数控",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "688071",
-            "name": "华依科技",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600545",
-            "name": "卓郎智能",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603880",
-            "name": "南卫股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "003029",
-            "name": "吉大正元",
+            "code": "000544",
+            "name": "中原环保",
             "previous_height": 1,
             "current_height": 2,
             "promoted": true
           },
           {
-            "code": "603435",
-            "name": "嘉德利",
+            "code": "000831",
+            "name": "中国稀土",
             "previous_height": 1,
             "current_height": null,
             "promoted": false
           },
           {
-            "code": "000731",
-            "name": "四川美丰",
+            "code": "301141",
+            "name": "中科磁业",
             "previous_height": 1,
             "current_height": null,
             "promoted": false
           },
           {
-            "code": "600699",
-            "name": "均胜电子",
+            "code": "600259",
+            "name": "中稀有色",
             "previous_height": 1,
             "current_height": null,
             "promoted": false
           },
           {
-            "code": "002747",
-            "name": "埃斯顿",
+            "code": "600738",
+            "name": "丽尚国潮",
             "previous_height": 1,
             "current_height": null,
             "promoted": false
           },
           {
-            "code": "600222",
-            "name": "太龙药业",
+            "code": "920505",
+            "name": "九菱科技",
             "previous_height": 1,
             "current_height": null,
             "promoted": false
           },
           {
-            "code": "600467",
-            "name": "好当家",
+            "code": "000711",
+            "name": "京蓝科技",
             "previous_height": 1,
             "current_height": null,
             "promoted": false
           },
           {
-            "code": "002849",
-            "name": "威星智能",
+            "code": "605003",
+            "name": "众望布艺",
             "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002105",
+            "name": "信隆健康",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002742",
+            "name": "冀衡医药",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600111",
+            "name": "北方稀土",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600980",
+            "name": "北矿科技",
+            "previous_height": 1,
+            "current_height": 2,
+            "promoted": true
+          },
+          {
+            "code": "600743",
+            "name": "华远控股",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "000504",
+            "name": "南华生物",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002585",
+            "name": "双星新材",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "688592",
+            "name": "司南导航",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002900",
+            "name": "哈三联",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "000518",
+            "name": "四环生物",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "603072",
+            "name": "天和磁材",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600366",
+            "name": "宁波韵升",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002943",
+            "name": "宇晶股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002992",
+            "name": "宝明科技",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002265",
+            "name": "建设工业",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "603067",
+            "name": "振华股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002968",
+            "name": "新大正",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002076",
+            "name": "星光股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600130",
+            "name": "波导股份",
+            "previous_height": 1,
+            "current_height": 2,
+            "promoted": true
+          },
+          {
+            "code": "001233",
+            "name": "海安集团",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "000995",
+            "name": "皇台酒业",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600392",
+            "name": "盛和资源",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "300563",
+            "name": "神宇股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002165",
+            "name": "红 宝 丽",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "000525",
+            "name": "红太阳",
+            "previous_height": 1,
+            "current_height": 2,
+            "promoted": true
+          },
+          {
+            "code": "002868",
+            "name": "绿康生化",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "605033",
+            "name": "美邦股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002166",
+            "name": "莱茵生物",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600505",
+            "name": "西昌电力",
+            "previous_height": 1,
+            "current_height": 2,
+            "promoted": true
+          },
+          {
+            "code": "000823",
+            "name": "超声电子",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "605378",
+            "name": "野马电池",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "000993",
+            "name": "闽东电力",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "001318",
+            "name": "阳光乳业",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002457",
+            "name": "青龙管业",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "603711",
+            "name": "香飘飘",
+            "previous_height": 1,
+            "current_height": 2,
+            "promoted": true
+          }
+        ]
+      },
+      "2进3": {
+        "base": 6,
+        "promoted": 1,
+        "rate": 0.16666666666666666,
+        "not_promoted": 5,
+        "members": [
+          {
+            "code": "003029",
+            "name": "吉大正元",
+            "previous_height": 2,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "600165",
             "name": "宁科生物",
-            "previous_height": 1,
-            "current_height": 2,
-            "promoted": true
-          },
-          {
-            "code": "002026",
-            "name": "山东威达",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605133",
-            "name": "嵘泰股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605287",
-            "name": "德才股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002774",
-            "name": "快意电梯",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300946",
-            "name": "恒而达",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "920870",
-            "name": "恒进感应",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300607",
-            "name": "拓斯达",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600715",
-            "name": "文投控股",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "301550",
-            "name": "斯菱智驱",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603179",
-            "name": "新泉股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603286",
-            "name": "日盈电子",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000676",
-            "name": "智度股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "920220",
-            "name": "朗信电气",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002535",
-            "name": "林州重机",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603232",
-            "name": "格尔软件",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002150",
-            "name": "正泰电源",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "001239",
-            "name": "永达股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000410",
-            "name": "沈阳机床",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300720",
-            "name": "海川智能",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300873",
-            "name": "海晨股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "688203",
-            "name": "海正生材",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603516",
-            "name": "淳中科技",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002268",
-            "name": "电科网安",
-            "previous_height": 1,
+            "previous_height": 2,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "603500",
             "name": "祥和实业",
-            "previous_height": 1,
-            "current_height": 2,
-            "promoted": true
-          },
-          {
-            "code": "603686",
-            "name": "福龙马",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002892",
-            "name": "科力尔",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000837",
-            "name": "秦川机床",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600367",
-            "name": "红星发展",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603105",
-            "name": "芯能科技",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603226",
-            "name": "菲林格尔",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603809",
-            "name": "豪能股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002792",
-            "name": "通宇通讯",
-            "previous_height": 1,
+            "previous_height": 2,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "300984",
             "name": "金沃股份",
-            "previous_height": 1,
-            "current_height": 2,
-            "promoted": true
-          },
-          {
-            "code": "600560",
-            "name": "金自天正",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002905",
-            "name": "金逸影视",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002902",
-            "name": "铭普光磁",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002931",
-            "name": "锋龙股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605018",
-            "name": "长华集团",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600525",
-            "name": "长园集团",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300115",
-            "name": "长盈精密",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "688179",
-            "name": "阿拉丁",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300652",
-            "name": "雷迪克",
-            "previous_height": 1,
+            "previous_height": 2,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "600381",
             "name": "青海春天",
-            "previous_height": 1,
-            "current_height": 2,
-            "promoted": true
-          },
-          {
-            "code": "603007",
-            "name": "顺景科技",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603728",
-            "name": "鸣志电器",
-            "previous_height": 1,
+            "previous_height": 2,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "000716",
             "name": "黑芝麻",
-            "previous_height": 1,
-            "current_height": 2,
-            "promoted": true
-          },
-          {
-            "code": "920593",
-            "name": "鼎智科技",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          }
-        ]
-      },
-      "2进3": {
-        "base": 133,
-        "promoted": 11,
-        "rate": 0.08270676691729323,
-        "not_promoted": 122,
-        "members": [
-          {
-            "code": "600246",
-            "name": "万通发展",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002785",
-            "name": "万里石",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605168",
-            "name": "三人行",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603663",
-            "name": "三祥新材",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002384",
-            "name": "东山精密",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000962",
-            "name": "东方钽业",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "601208",
-            "name": "东材科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600114",
-            "name": "东睦股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002779",
-            "name": "中坚科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "003031",
-            "name": "中瓷电子",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603220",
-            "name": "中贝通信",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "688485",
-            "name": "九州一轨",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000409",
-            "name": "云鼎科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603667",
-            "name": "五洲新春",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603929",
-            "name": "亚翔集成",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600487",
-            "name": "亨通光电",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "003021",
-            "name": "兆威机电",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603986",
-            "name": "兆易创新",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600641",
-            "name": "先导基电",
             "previous_height": 2,
             "current_height": 3,
             "promoted": true
-          },
+          }
+        ]
+      },
+      "3进4": {
+        "base": 11,
+        "promoted": 2,
+        "rate": 0.18181818181818182,
+        "not_promoted": 9,
+        "members": [
           {
-            "code": "002708",
-            "name": "光洋股份",
-            "previous_height": 2,
+            "code": "600641",
+            "name": "先导基电",
+            "previous_height": 3,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "002281",
             "name": "光迅科技",
-            "previous_height": 2,
-            "current_height": 3,
+            "previous_height": 3,
+            "current_height": 4,
             "promoted": true
-          },
-          {
-            "code": "002436",
-            "name": "兴森科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603629",
-            "name": "利通电子",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605118",
-            "name": "力鼎光电",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002371",
-            "name": "北方华创",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
           },
           {
             "code": "603009",
             "name": "北特科技",
-            "previous_height": 2,
-            "current_height": 3,
-            "promoted": true
-          },
-          {
-            "code": "688629",
-            "name": "华丰科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000988",
-            "name": "华工科技",
-            "previous_height": 2,
+            "previous_height": 3,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "603306",
             "name": "华懋科技",
-            "previous_height": 2,
-            "current_height": 3,
-            "promoted": true
+            "previous_height": 3,
+            "current_height": null,
+            "promoted": false
           },
           {
             "code": "603186",
             "name": "华正新材",
-            "previous_height": 2,
-            "current_height": 3,
-            "promoted": true
-          },
-          {
-            "code": "688535",
-            "name": "华海诚科",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600410",
-            "name": "华胜天成",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603636",
-            "name": "南威软件",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002975",
-            "name": "博杰股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605376",
-            "name": "博迁新材",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "301391",
-            "name": "卡莱特",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603052",
-            "name": "可川科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002971",
-            "name": "和远气体",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600839",
-            "name": "四川长虹",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002046",
-            "name": "国机精工",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603163",
-            "name": "圣晖集成",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "001306",
-            "name": "夏厦精密",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600589",
-            "name": "大位科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603757",
-            "name": "大元泵业",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002008",
-            "name": "大族激光",
-            "previous_height": 2,
+            "previous_height": 3,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "603608",
             "name": "天创股份",
-            "previous_height": 2,
-            "current_height": 3,
+            "previous_height": 3,
+            "current_height": 4,
             "promoted": true
-          },
-          {
-            "code": "300047",
-            "name": "天源迪科",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600330",
-            "name": "天通股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002368",
-            "name": "太极股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002338",
-            "name": "奥普光电",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603956",
-            "name": "威派格",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002164",
-            "name": "宁波东力",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002048",
-            "name": "宁波华翔",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603256",
-            "name": "宏和科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002930",
-            "name": "宏川智慧",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603090",
-            "name": "宏盛股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002723",
-            "name": "小崧股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002272",
-            "name": "川润股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002119",
-            "name": "康强电子",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "003033",
-            "name": "征和工业",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603303",
-            "name": "得邦照明",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002631",
-            "name": "德尔未来",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "001309",
-            "name": "德明利",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603496",
-            "name": "恒为科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002947",
-            "name": "恒铭达",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002897",
-            "name": "意华股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "301316",
-            "name": "慧博云通",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600825",
-            "name": "新华传媒",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603040",
-            "name": "新坐标",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603080",
-            "name": "新疆火炬",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000510",
-            "name": "新金路",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600353",
-            "name": "旭光电子",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
           },
           {
             "code": "605178",
             "name": "时空科技",
-            "previous_height": 2,
-            "current_height": 3,
-            "promoted": true
-          },
-          {
-            "code": "603683",
-            "name": "晶华新材",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "001339",
-            "name": "智微智能",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "688636",
-            "name": "智明达",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603337",
-            "name": "杰克科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000700",
-            "name": "模塑科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603297",
-            "name": "永新光学",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600105",
-            "name": "永鼎股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "920092",
-            "name": "汉鑫科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603124",
-            "name": "江南新材",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002484",
-            "name": "江海股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603773",
-            "name": "沃格光电",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300925",
-            "name": "法本信息",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600797",
-            "name": "浙大网新",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603119",
-            "name": "浙江荣泰",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002344",
-            "name": "海宁皮城",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600619",
-            "name": "海立股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300339",
-            "name": "润和软件",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002929",
-            "name": "润建股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002916",
-            "name": "深南电路",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000062",
-            "name": "深圳华强",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603955",
-            "name": "灵动股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600498",
-            "name": "烽火通信",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002403",
-            "name": "爱仕达",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603893",
-            "name": "瑞芯微",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600183",
-            "name": "生益科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300461",
-            "name": "田中精机",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "688820",
-            "name": "盛合晶微",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002990",
-            "name": "盛视科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000034",
-            "name": "神州数码",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002222",
-            "name": "福晶科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002290",
-            "name": "禾盛新材",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603626",
-            "name": "科森科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002957",
-            "name": "科瑞技术",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300663",
-            "name": "科蓝软件",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603236",
-            "name": "移远通信",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605358",
-            "name": "立昂微",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "688627",
-            "name": "精智达",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300567",
-            "name": "精测电子",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "001393",
-            "name": "维通利",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300843",
-            "name": "胜蓝股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "688195",
-            "name": "腾景科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002025",
-            "name": "航天电器",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002837",
-            "name": "英维克",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002642",
-            "name": "荣联科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600186",
-            "name": "莲花控股",
-            "previous_height": 2,
+            "previous_height": 3,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "603739",
             "name": "蔚蓝生物",
-            "previous_height": 2,
-            "current_height": 3,
-            "promoted": true
-          },
-          {
-            "code": "603283",
-            "name": "赛腾股份",
-            "previous_height": 2,
+            "previous_height": 3,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "000766",
             "name": "通化金马",
-            "previous_height": 2,
-            "current_height": 3,
-            "promoted": true
-          },
-          {
-            "code": "002156",
-            "name": "通富微电",
-            "previous_height": 2,
+            "previous_height": 3,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "603061",
             "name": "金海通",
-            "previous_height": 2,
-            "current_height": 3,
-            "promoted": true
-          },
-          {
-            "code": "688827",
-            "name": "钶锐锶",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603950",
-            "name": "长源东谷",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600584",
-            "name": "长电科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "601869",
-            "name": "长飞光纤",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002409",
-            "name": "雅克科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002979",
-            "name": "雷赛智能",
-            "previous_height": 2,
+            "previous_height": 3,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "000026",
             "name": "飞亚达",
-            "previous_height": 2,
-            "current_height": 3,
-            "promoted": true
-          },
-          {
-            "code": "002536",
-            "name": "飞龙股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603990",
-            "name": "麦迪科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603421",
-            "name": "鼎信通讯",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          }
-        ]
-      },
-      "3进4": {
-        "base": 10,
-        "promoted": 3,
-        "rate": 0.3,
-        "not_promoted": 7,
-        "members": [
-          {
-            "code": "600520",
-            "name": "三佳科技",
-            "previous_height": 3,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000889",
-            "name": "中嘉博创",
-            "previous_height": 3,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002298",
-            "name": "中电鑫龙",
-            "previous_height": 3,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603373",
-            "name": "安邦护卫",
-            "previous_height": 3,
-            "current_height": 4,
-            "promoted": true
-          },
-          {
-            "code": "000158",
-            "name": "常山北明",
-            "previous_height": 3,
-            "current_height": 4,
-            "promoted": true
-          },
-          {
-            "code": "002261",
-            "name": "拓维信息",
-            "previous_height": 3,
-            "current_height": 4,
-            "promoted": true
-          },
-          {
-            "code": "002081",
-            "name": "金 螳 螂",
-            "previous_height": 3,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002565",
-            "name": "顺灏股份",
-            "previous_height": 3,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603386",
-            "name": "骏亚科技",
-            "previous_height": 3,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603051",
-            "name": "鹿山新材",
             "previous_height": 3,
             "current_height": null,
             "promoted": false
@@ -1595,6 +461,35 @@
         ]
       },
       "4进5": {
+        "base": 3,
+        "promoted": 2,
+        "rate": 0.6666666666666666,
+        "not_promoted": 1,
+        "members": [
+          {
+            "code": "603373",
+            "name": "安邦护卫",
+            "previous_height": 4,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "000158",
+            "name": "常山北明",
+            "previous_height": 4,
+            "current_height": 5,
+            "promoted": true
+          },
+          {
+            "code": "002261",
+            "name": "拓维信息",
+            "previous_height": 4,
+            "current_height": 5,
+            "promoted": true
+          }
+        ]
+      },
+      "5进6": {
         "base": 1,
         "promoted": 1,
         "rate": 1.0,
@@ -1603,31 +498,9 @@
           {
             "code": "002197",
             "name": "证通电子",
-            "previous_height": 4,
-            "current_height": 5,
+            "previous_height": 5,
+            "current_height": 6,
             "promoted": true
-          }
-        ]
-      },
-      "5进6": {
-        "base": 2,
-        "promoted": 0,
-        "rate": 0.0,
-        "not_promoted": 2,
-        "members": [
-          {
-            "code": "603030",
-            "name": "全筑股份",
-            "previous_height": 5,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002872",
-            "name": "天圣制药",
-            "previous_height": 5,
-            "current_height": null,
-            "promoted": false
           }
         ]
       }
@@ -1635,33 +508,37 @@
   },
   "premium": {
     "status": "ok",
-    "prev_date": "20261130",
-    "n": 144,
-    "missing": 2,
-    "median_pct": 0.68965,
-    "mean_pct": 1.3496319444444442,
-    "win_rate": 0.5902777777777778,
-    "limit_again": 17,
+    "prev_date": "20261201",
+    "n": 21,
+    "missing": 0,
+    "median_pct": 4.1766,
+    "mean_pct": 4.975285714285714,
+    "win_rate": 0.9047619047619048,
+    "limit_again": 6,
     "reason": null
   },
   "ladder_gap": {
     "status": "ok",
-    "max_height": 5,
+    "max_height": 6,
     "min_height": 1,
-    "first_board": 44,
-    "total": 65,
+    "first_board": 73,
+    "total": 85,
     "tiers": [
       {
-        "height": 5,
+        "height": 6,
         "count": 1
       },
       {
+        "height": 5,
+        "count": 2
+      },
+      {
         "height": 4,
-        "count": 3
+        "count": 2
       },
       {
         "height": 3,
-        "count": 11
+        "count": 1
       },
       {
         "height": 2,
@@ -1669,38 +546,38 @@
       },
       {
         "height": 1,
-        "count": 44
+        "count": 73
       }
     ],
     "gaps": [],
-    "verdict": "最高 5 板，中间高度无空档"
+    "verdict": "最高 6 板，中间高度无空档"
   },
   "breadth": {
     "status": "ok",
-    "mean_pct": -1.0794413601291941,
-    "median_pct": -1.0973,
-    "divergence": 0.017858639870805826,
-    "up": 1533,
-    "down": 3904,
-    "up_ratio": 0.28195696155968364,
-    "verdict": "个股涨跌幅均值 -1.08%，中位数 -1.10%，相差 +0.02 个百分点"
+    "mean_pct": 1.3574095605381167,
+    "median_pct": 0.9048,
+    "divergence": 0.45260956053811663,
+    "up": 3803,
+    "down": 1598,
+    "up_ratio": 0.7041288650249954,
+    "verdict": "个股涨跌幅均值 +1.36%，中位数 +0.90%，相差 +0.45 个百分点"
   },
   "phase": {
     "status": "ok",
-    "phase": "冰点期",
-    "basis": "首板次日继续涨停比例 7.5%；昨日连板样本今日中位涨跌幅 +0.69%",
-    "r12": 0.075,
-    "premium_median": 0.68965,
+    "phase": "退潮期",
+    "basis": "首板次日继续涨停比例 13.6%；昨日连板样本今日中位涨跌幅 +4.18%",
+    "r12": 0.13636363636363635,
+    "premium_median": 4.1766,
     "thresholds": {
       "method": "percentile",
       "high": 0.2430622009569378,
       "mid": 0.18181818181818182,
-      "low": 0.1283434650455927,
+      "low": 0.1243161094224924,
       "samples": 60,
       "lookback": 60,
-      "window_from": "20260831",
-      "window_to": "20261130",
-      "note": "自适应阈值：近 60 个交易日 1进2 晋级率分位 p80/p55/p25 = 24.3% / 18.2% / 12.8%"
+      "window_from": "20260901",
+      "window_to": "20261201",
+      "note": "自适应阈值：近 60 个交易日 1进2 晋级率分位 p80/p55/p25 = 24.3% / 18.2% / 12.4%"
     },
     "note": "档位是连板样本的统计分组，不构成参与建议；未验证其预测收益的能力。"
   },
@@ -1708,36 +585,36 @@
     "method": "percentile",
     "high": 0.2430622009569378,
     "mid": 0.18181818181818182,
-    "low": 0.1283434650455927,
+    "low": 0.1243161094224924,
     "samples": 60,
     "lookback": 60,
-    "window_from": "20260831",
-    "window_to": "20261130",
-    "note": "自适应阈值：近 60 个交易日 1进2 晋级率分位 p80/p55/p25 = 24.3% / 18.2% / 12.8%"
+    "window_from": "20260901",
+    "window_to": "20261201",
+    "note": "自适应阈值：近 60 个交易日 1进2 晋级率分位 p80/p55/p25 = 24.3% / 18.2% / 12.4%"
   },
   "verification_plan": [
     {
       "指标": "首板次日继续涨停比例",
-      "今日基准": "7.5%（6/80）",
-      "验证条件": "下一交易日收盘后，与 7.5% 比较，并同时列出继续涨停只数和首板样本数。",
+      "今日基准": "13.6%（6/44）",
+      "验证条件": "下一交易日收盘后，与 13.6% 比较，并同时列出继续涨停只数和首板样本数。",
       "为什么看它": "记录首板群体的次日表现，每日样本会变化。"
     },
     {
       "指标": "昨日连板股今日中位涨跌幅",
-      "今日基准": "+0.69%（144 只，上涨占比 59%）",
-      "验证条件": "下一交易日收盘后，与 +0.69% 比较，同列上涨占比、样本数及缺失行情数。",
+      "今日基准": "+4.18%（21 只，上涨占比 90%）",
+      "验证条件": "下一交易日收盘后，与 +4.18% 比较，同列上涨占比、样本数及缺失行情数。",
       "为什么看它": "记录连板样本的收盘涨跌幅，不计算买卖收益。"
     },
     {
       "指标": "连板梯队最高高度",
-      "今日基准": "5 板，中间高度无空档",
-      "验证条件": "下一交易日收盘后，与 5 板比较高度；另查中间高度是否有空档。高度下降与中间缺档分别记录。",
+      "今日基准": "6 板，中间高度无空档",
+      "验证条件": "下一交易日收盘后，与 6 板比较高度；另查中间高度是否有空档。高度下降与中间缺档分别记录。",
       "为什么看它": "最高连板数与各高度股票数是两项独立统计。"
     },
     {
       "指标": "全市场上涨家数与中位涨跌幅",
-      "今日基准": "上涨 1533 家 / 下跌 3904 家，中位 -1.10%",
-      "验证条件": "下一交易日收盘后，与上涨 1533 家及中位 -1.10% 分别比较。",
+      "今日基准": "上涨 3803 家 / 下跌 1598 家，中位 +0.90%",
+      "验证条件": "下一交易日收盘后，与上涨 3803 家及中位 +0.90% 分别比较。",
       "为什么看它": "观察上涨覆盖面和中间位置个股的表现是否同时改善。"
     }
   ]

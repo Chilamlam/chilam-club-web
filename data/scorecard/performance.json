@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01 19:20:35",
+  "generated_at": "2026-12-02 16:38:00",
   "benchmark": "000300.SH",
   "horizons": [
     1,
@@ -10,42 +10,42 @@
   "strategies": {
     "breakout": {
       "label": "阶段新高突破池",
-      "total_picks": 2881,
-      "days": 53,
+      "total_picks": 2941,
+      "days": 54,
       "horizons": {
         "1": {
-          "n": 2828,
+          "n": 2873,
           "status": "ok",
-          "alpha_median": -0.007212896644792854,
-          "alpha_mean": 0.0008236797833664193,
-          "alpha_p25": -0.03971039397175316,
-          "alpha_p75": 0.035220303714221496,
-          "direction_accuracy": 0.4405940594059406,
-          "win_count": 1246,
+          "alpha_median": -0.006743351693786814,
+          "alpha_mean": 0.001337846638238951,
+          "alpha_p25": -0.0391066853738079,
+          "alpha_p75": 0.03574012848136909,
+          "direction_accuracy": 0.4437869822485207,
+          "win_count": 1275,
           "worst": -0.18403279758517332,
           "best": 0.23954755872663358
         },
         "5": {
-          "n": 2758,
+          "n": 2786,
           "status": "ok",
-          "alpha_median": -0.029603949283032727,
-          "alpha_mean": -0.02039268034188007,
-          "alpha_p25": -0.09474076946113802,
-          "alpha_p75": 0.028834234032769024,
-          "direction_accuracy": 0.3542422044960116,
-          "win_count": 977,
+          "alpha_median": -0.02997406236117417,
+          "alpha_mean": -0.020295657940012465,
+          "alpha_p25": -0.09472447133591541,
+          "alpha_p75": 0.028646101718382555,
+          "direction_accuracy": 0.3539124192390524,
+          "win_count": 986,
           "worst": -0.39360285100446923,
           "best": 0.9540418368110372
         },
         "10": {
-          "n": 2654,
+          "n": 2689,
           "status": "ok",
-          "alpha_median": -0.0539235693970504,
-          "alpha_mean": -0.03929755683909607,
-          "alpha_p25": -0.13887921923285645,
-          "alpha_p75": 0.021764463374920884,
-          "direction_accuracy": 0.32102486812358705,
-          "win_count": 852,
+          "alpha_median": -0.05372479700505761,
+          "alpha_mean": -0.039146567804618504,
+          "alpha_p25": -0.13855226151165922,
+          "alpha_p75": 0.02175688657749575,
+          "direction_accuracy": 0.32130903681666045,
+          "win_count": 864,
           "worst": -0.8719034912063033,
           "best": 1.1946055259094877
         }
@@ -56,13 +56,13 @@
         "buckets": [
           {
             "bucket": "1-10",
-            "n": 496,
-            "alpha_median": -0.040382723464567505
+            "n": 505,
+            "alpha_median": -0.03921935273404953
           },
           {
             "bucket": "11-30",
-            "n": 978,
-            "alpha_median": -0.033387568388800526
+            "n": 997,
+            "alpha_median": -0.03420567813350939
           },
           {
             "bucket": "31-50",
@@ -277,63 +277,67 @@
         {
           "date": "20261124",
           "alpha_median": -0.0047138028156842315
+        },
+        {
+          "date": "20261125",
+          "alpha_median": -0.0415155467292474
         }
       ],
       "beta": {
         "status": "ok",
-        "n_days": 50,
-        "beta": 1.6846827362415882,
-        "r_squared": 0.31407976785968916,
-        "intercept": -0.026791594665398752,
-        "raw_alpha_median": -0.029603949283032727,
-        "adj_alpha_median": -0.021814568652310164,
-        "adj_direction_accuracy": 0.40065264684554025,
-        "adj_alpha_median_independent": -0.01496870263206164,
-        "adj_direction_accuracy_independent": 0.3,
-        "n_independent": 10
+        "n_days": 51,
+        "beta": 1.5422848529734856,
+        "r_squared": 0.31480438840398156,
+        "intercept": -0.029291468108190524,
+        "raw_alpha_median": -0.02997406236117417,
+        "adj_alpha_median": -0.023652815816364626,
+        "adj_direction_accuracy": 0.3887293610911701,
+        "adj_alpha_median_independent": -0.017457366929057562,
+        "adj_direction_accuracy_independent": 0.2727272727272727,
+        "n_independent": 11
       },
       "effective_sample": {
         "status": "ok",
-        "raw_n": 2758,
-        "n_days": 50,
-        "n_independent": 10,
+        "raw_n": 2786,
+        "n_days": 51,
+        "n_independent": 11,
         "win_independent": 2,
-        "alpha_median_independent": -0.029678122726557038,
-        "direction_accuracy_independent": 0.2,
-        "p_value": 0.109375,
+        "alpha_median_independent": -0.03313006478427144,
+        "direction_accuracy_independent": 0.18181818181818182,
+        "p_value": 0.0654296875,
         "significant": false,
-        "same_day_std": 0.12567658545782534,
-        "across_day_std": 0.04525722794018685,
-        "reason": "每隔 5 个有效入选日取一组，共 10 组；仍可能共享市场因素。"
+        "same_day_std": 0.12579505108650393,
+        "across_day_std": 0.04481094096085071,
+        "reason": "每隔 5 个有效入选日取一组，共 11 组；仍可能共享市场因素。"
       }
     },
     "etf": {
       "label": "强势 ETF 榜",
-      "total_picks": 480,
-      "days": 8,
+      "total_picks": 540,
+      "days": 9,
       "horizons": {
         "1": {
-          "n": 419,
+          "n": 479,
           "status": "ok",
-          "alpha_median": -0.003250483122764769,
-          "alpha_mean": -0.006842499257100586,
-          "alpha_p25": -0.014026042267961725,
-          "alpha_p75": 0.009857943812443537,
-          "direction_accuracy": 0.41766109785202865,
-          "win_count": 175,
+          "alpha_median": -0.0024791804189808753,
+          "alpha_mean": -0.005700606652299502,
+          "alpha_p25": -0.012614273366109874,
+          "alpha_p75": 0.009519253964128227,
+          "direction_accuracy": 0.4175365344467641,
+          "win_count": 200,
           "worst": -0.07896756062770671,
           "best": 0.03738572663388995
         },
         "5": {
-          "n": 180,
+          "n": 240,
           "status": "ok",
-          "alpha_median": -0.040630248526226875,
-          "alpha_mean": -0.04062238191226975,
-          "alpha_p25": -0.04804135886820615,
-          "alpha_p75": -0.03609174991106592,
-          "direction_accuracy": 0.022222222222222223,
+          "alpha_median": -0.044632594205246234,
+          "alpha_mean": -0.0443694621613535,
+          "alpha_p25": -0.0521428960871248,
+          "alpha_p75": -0.037023583102807206,
+          "direction_accuracy": 0.016666666666666666,
           "win_count": 4,
-          "worst": -0.0712404277126032,
+          "worst": -0.08082602135452621,
           "best": 0.006665913790291578
         },
         "10": {
@@ -348,23 +352,23 @@
         "buckets": [
           {
             "bucket": "1-10",
-            "n": 30,
-            "alpha_median": -0.04760287635727822
+            "n": 40,
+            "alpha_median": -0.04955410114603309
           },
           {
             "bucket": "11-30",
-            "n": 60,
-            "alpha_median": -0.038511755516018875
+            "n": 80,
+            "alpha_median": -0.04264070512192164
           },
           {
             "bucket": "31-50",
-            "n": 60,
-            "alpha_median": -0.04001890504607708
+            "n": 80,
+            "alpha_median": -0.04433077892278636
           },
           {
             "bucket": "51+",
-            "n": 30,
-            "alpha_median": -0.0402362577500926
+            "n": 40,
+            "alpha_median": -0.04311120418712411
           }
         ],
         "verdict": "本段归档中，各档位超额中位数未按名次依次降低"
@@ -381,66 +385,70 @@
         {
           "date": "20261124",
           "alpha_median": -0.03656566248869214
+        },
+        {
+          "date": "20261125",
+          "alpha_median": -0.05589990728041533
         }
       ],
       "beta": {
         "status": "insufficient",
-        "n_days": 3,
-        "reason": "当前有 3 个入选日，尚未达到本页回归计算所需的 15 日"
+        "n_days": 4,
+        "reason": "当前有 4 个入选日，尚未达到本页回归计算所需的 15 日"
       },
       "effective_sample": {
         "status": "ok",
-        "raw_n": 180,
-        "n_days": 3,
+        "raw_n": 240,
+        "n_days": 4,
         "n_independent": 1,
         "win_independent": 0,
         "alpha_median_independent": -0.03950825702209193,
         "direction_accuracy_independent": 0.0,
         "p_value": 1.0,
         "significant": false,
-        "same_day_std": 0.01166218691722145,
-        "across_day_std": 0.0070693303964068895,
+        "same_day_std": 0.010816515448186893,
+        "across_day_std": 0.009023138042867713,
         "reason": "每隔 5 个有效入选日取一组，共 1 组；仍可能共享市场因素。"
       }
     },
     "rps": {
       "label": "RPS 强势股榜",
-      "total_picks": 6000,
-      "days": 100,
+      "total_picks": 6060,
+      "days": 101,
       "horizons": {
         "1": {
-          "n": 5929,
+          "n": 5988,
           "status": "ok",
-          "alpha_median": -0.008229216045431365,
-          "alpha_mean": -0.004946003763488754,
-          "alpha_p25": -0.04547033148802326,
-          "alpha_p75": 0.03154882142997195,
-          "direction_accuracy": 0.4380165289256198,
-          "win_count": 2597,
+          "alpha_median": -0.008090197332971227,
+          "alpha_mean": -0.004771687642393537,
+          "alpha_p25": -0.0452364062522386,
+          "alpha_p75": 0.03145119026408999,
+          "direction_accuracy": 0.4395457581830327,
+          "win_count": 2632,
           "worst": -0.21533374181180598,
           "best": 0.22292101811092313
         },
         "5": {
-          "n": 5670,
+          "n": 5730,
           "status": "ok",
-          "alpha_median": -0.035530079183056396,
-          "alpha_mean": -0.026109015368115697,
-          "alpha_p25": -0.11415002560048101,
-          "alpha_p75": 0.04807113793917686,
-          "direction_accuracy": 0.381657848324515,
-          "win_count": 2164,
+          "alpha_median": -0.03525434466349303,
+          "alpha_mean": -0.02567174337421088,
+          "alpha_p25": -0.11347264631512538,
+          "alpha_p75": 0.04828757846929688,
+          "direction_accuracy": 0.3830715532286213,
+          "win_count": 2195,
           "worst": -0.45320618201574747,
           "best": 0.601431067468567
         },
         "10": {
-          "n": 5372,
+          "n": 5432,
           "status": "ok",
-          "alpha_median": -0.06261245157592826,
-          "alpha_mean": -0.04496877688578422,
-          "alpha_p25": -0.16903590185190231,
-          "alpha_p75": 0.04618440074339669,
-          "direction_accuracy": 0.33916604616530155,
-          "win_count": 1822,
+          "alpha_median": -0.06166179570811453,
+          "alpha_mean": -0.044098562999595525,
+          "alpha_p25": -0.1680467710961744,
+          "alpha_p75": 0.047295935415733376,
+          "direction_accuracy": 0.34057437407952873,
+          "win_count": 1850,
           "worst": -0.4910983946515227,
           "best": 1.1010547515903233
         }
@@ -451,23 +459,23 @@
         "buckets": [
           {
             "bucket": "1-10",
-            "n": 944,
-            "alpha_median": -0.03974340114756075
+            "n": 954,
+            "alpha_median": -0.037209883796877063
           },
           {
             "bucket": "11-30",
-            "n": 1885,
-            "alpha_median": -0.037022370915075764
+            "n": 1905,
+            "alpha_median": -0.03613326427064656
           },
           {
             "bucket": "31-50",
-            "n": 1892,
-            "alpha_median": -0.033984681405702655
+            "n": 1912,
+            "alpha_median": -0.03353942815533906
           },
           {
             "bucket": "51+",
-            "n": 949,
-            "alpha_median": -0.03461604915093952
+            "n": 959,
+            "alpha_median": -0.034842065338702266
           }
         ],
         "verdict": "本段归档中，各档位超额中位数未按名次依次降低"
@@ -852,43 +860,47 @@
         {
           "date": "20261124",
           "alpha_median": -0.019938283517331956
+        },
+        {
+          "date": "20261125",
+          "alpha_median": 0.01382048376586209
         }
       ],
       "beta": {
         "status": "ok",
-        "n_days": 95,
-        "beta": 2.8692492450809803,
-        "r_squared": 0.42454649472618783,
-        "intercept": -0.023503177422657683,
-        "raw_alpha_median": -0.035530079183056396,
-        "adj_alpha_median": -0.015635435183603122,
-        "adj_direction_accuracy": 0.44426807760141096,
-        "adj_alpha_median_independent": 0.005681445868670004,
-        "adj_direction_accuracy_independent": 0.5789473684210527,
-        "n_independent": 19
+        "n_days": 96,
+        "beta": 2.806238015454601,
+        "r_squared": 0.43076342672718854,
+        "intercept": -0.02454578816297262,
+        "raw_alpha_median": -0.03525434466349303,
+        "adj_alpha_median": -0.01728414596122321,
+        "adj_direction_accuracy": 0.4410122164048866,
+        "adj_alpha_median_independent": 0.0029346480529492125,
+        "adj_direction_accuracy_independent": 0.55,
+        "n_independent": 20
       },
       "effective_sample": {
         "status": "ok",
-        "raw_n": 5670,
-        "n_days": 95,
-        "n_independent": 19,
-        "win_independent": 5,
-        "alpha_median_independent": -0.03481839939072073,
-        "direction_accuracy_independent": 0.2631578947368421,
-        "p_value": 0.063568115234375,
+        "raw_n": 5730,
+        "n_days": 96,
+        "n_independent": 20,
+        "win_independent": 6,
+        "alpha_median_independent": -0.030284468419753796,
+        "direction_accuracy_independent": 0.3,
+        "p_value": 0.11531829833984375,
         "significant": false,
-        "same_day_std": 0.11670637180130462,
-        "across_day_std": 0.07728119557804332,
-        "reason": "每隔 5 个有效入选日取一组，共 19 组；仍可能共享市场因素。"
+        "same_day_std": 0.11692986867205338,
+        "across_day_std": 0.0770743533712536,
+        "reason": "每隔 5 个有效入选日取一组，共 20 组；仍可能共享市场因素。"
       }
     }
   },
   "archive": {
-    "pick_rows": 12198,
-    "price_rows": 81570,
+    "pick_rows": 12378,
+    "price_rows": 83909,
     "date_from": "20260706",
-    "date_to": "20261201",
-    "trade_days": 101
+    "date_to": "20261202",
+    "trade_days": 102
   },
   "status": "complete"
 }
