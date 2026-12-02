@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-02 19:08:21",
+  "date": "2026-12-02 20:34:20",
   "cb_list": [
     {
       "ts_code": "127033.SZ",
@@ -210,11 +210,11 @@
       "change": 6.46,
       "vol_yi": 0.23,
       "quote_date": "20261202",
-      "nav_date": "20261201",
-      "nav": 0.8056,
-      "premium_rate": null,
-      "reference_gap": 6.38,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261202",
+      "nav": 0.8454,
+      "premium_rate": 1.372,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "158012.SZ",
@@ -236,11 +236,11 @@
       "change": 5.84,
       "vol_yi": 0.21,
       "quote_date": "20261202",
-      "nav_date": "20261201",
-      "nav": 0.8918,
-      "premium_rate": null,
-      "reference_gap": 5.629,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261202",
+      "nav": 0.9355,
+      "premium_rate": 0.695,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "159586.SZ",
@@ -288,11 +288,11 @@
       "change": 5.26,
       "vol_yi": 10.19,
       "quote_date": "20261202",
-      "nav_date": "20261201",
-      "nav": 0.7063,
-      "premium_rate": null,
-      "reference_gap": 4.771,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261202",
+      "nav": 0.738,
+      "premium_rate": 0.271,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "562920.SH",
@@ -301,11 +301,11 @@
       "change": 5.22,
       "vol_yi": 0.12,
       "quote_date": "20261202",
-      "nav_date": "20261201",
-      "nav": 0.8242,
-      "premium_rate": null,
-      "reference_gap": 5.193,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261202",
+      "nav": 0.8634,
+      "premium_rate": 0.417,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "562110.SH",
@@ -327,11 +327,11 @@
       "change": 5.11,
       "vol_yi": 0.16,
       "quote_date": "20261202",
-      "nav_date": "20261201",
-      "nav": 0.762,
-      "premium_rate": null,
-      "reference_gap": 5.249,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261202",
+      "nav": 0.7989,
+      "premium_rate": 0.388,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "516000.SH",
@@ -340,11 +340,11 @@
       "change": 5.1,
       "vol_yi": 0.53,
       "quote_date": "20261202",
-      "nav_date": "20261201",
-      "nav": 0.8056,
-      "premium_rate": null,
-      "reference_gap": 4.891,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261202",
+      "nav": 0.8448,
+      "premium_rate": 0.024,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "515400.SH",
@@ -353,11 +353,11 @@
       "change": 5.06,
       "vol_yi": 1.09,
       "quote_date": "20261202",
-      "nav_date": "20261201",
-      "nav": 0.7314,
-      "premium_rate": null,
-      "reference_gap": 5.141,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261202",
+      "nav": 0.7668,
+      "premium_rate": 0.287,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "516510.SH",
@@ -405,11 +405,11 @@
       "change": 4.88,
       "vol_yi": 0.12,
       "quote_date": "20261202",
-      "nav_date": "20261201",
-      "nav": 0.5943,
-      "premium_rate": null,
-      "reference_gap": 4.829,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261202",
+      "nav": 0.6213,
+      "premium_rate": 0.274,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "159890.SZ",
@@ -418,11 +418,11 @@
       "change": 4.87,
       "vol_yi": 0.33,
       "quote_date": "20261202",
-      "nav_date": "20261201",
-      "nav": 1.4375,
-      "premium_rate": null,
-      "reference_gap": 4.835,
-      "nav_status": "净值滞后，仅供对照"
+      "nav_date": "20261202",
+      "nav": 1.5028,
+      "premium_rate": 0.279,
+      "reference_gap": null,
+      "nav_status": "同日净值"
     },
     {
       "code": "158063.SZ",

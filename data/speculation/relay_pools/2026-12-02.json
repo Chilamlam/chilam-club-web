@@ -536,7 +536,7 @@
       "theme": "华为昇腾+具身智能送样+商业航天",
       "height": "4天3板",
       "stage": "反复涨停",
-      "first_time": "11:29:39",
+      "first_time": "11:29:38",
       "open_num": null,
       "close": 27.0,
       "change": 20.0,
@@ -1333,5 +1333,5 @@
   "source": "同花顺涨停揭秘",
   "source_url": "https://data.10jqka.com.cn/dataapi/limit_up/limit_up_pool",
   "complete": true,
-  "checked_at": "2026-12-02T19:08:24.711394+08:00"
+  "checked_at": "2026-12-02T20:34:23.537411+08:00"
 }
