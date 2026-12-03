@@ -82,11 +82,15 @@ class PublicationTests(unittest.TestCase):
     def test_schedule_matches_watchdog_and_ui_window(self):
         import re
         workflow = (ROOT / ".github/workflows/daily_update.yml").read_text(encoding="utf-8")
-        minute, hour = map(int, re.search(r"cron: '(\d+) (\d+)", workflow).groups())
-        self.assertEqual(((hour + 8) % 24, minute), MAIN_CRON_CST)
+        timer = (ROOT / "deploy/chilam-batch-daily.timer").read_text(encoding="utf-8")
+        hour, minute = map(int, re.search(r"OnCalendar=\*-\*-\* (\d+):(\d+):00 Asia/Shanghai", timer).groups())
+        self.assertEqual((hour, minute), MAIN_CRON_CST)
+        self.assertNotRegex(workflow, r"(?m)^\s+schedule:")
+        self.assertIn("inputs.emergency_fallback == true", workflow)
         self.assertEqual(watchdog.judge_after(dt.datetime(2026, 11, 16, tzinfo=CST)),
                          dt.datetime(2026, 11, 16, 19, 30, tzinfo=CST))
-        self.assertIn('cron: "35 11', (ROOT / ".github/workflows/watchdog.yml").read_text(encoding="utf-8"))
+        self.assertNotRegex((ROOT / ".github/workflows/watchdog.yml").read_text(encoding="utf-8"), r"(?m)^\s+schedule:")
+        self.assertIn("19:35:00 Asia/Shanghai", (ROOT / "deploy/chilam-batch-repair.timer").read_text(encoding="utf-8"))
 
 
 class CalendarTests(unittest.TestCase):

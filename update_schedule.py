@@ -2,7 +2,7 @@
 import datetime as dt
 
 CST = dt.timezone(dt.timedelta(hours=8))
-MAIN_CRON_CST = (18, 37)  # daily_update.yml: 37 10 * * * UTC
+MAIN_CRON_CST = (18, 37)  # deploy/chilam-batch-daily.timer, Asia/Shanghai
 TARGET_READY_CST = (19, 0)
 RUNTIME_MIN = 18
 JUDGE_MARGIN_MIN = 35

@@ -1,0 +1,9 @@
+[Unit]
+Description=Chilam evening production batch at 18:37 Beijing time
+[Timer]
+OnCalendar=*-*-* 18:37:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1s
+Unit=chilam-batch@daily.service
+[Install]
+WantedBy=timers.target

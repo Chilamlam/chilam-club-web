@@ -1,0 +1,9 @@
+[Unit]
+Description=Complete previous-session theme attributions at 07:17 Beijing time
+[Timer]
+OnCalendar=*-*-* 07:17:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1s
+Unit=chilam-batch@morning.service
+[Install]
+WantedBy=timers.target

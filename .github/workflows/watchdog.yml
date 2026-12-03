@@ -18,9 +18,6 @@
 name: watchdog
 
 on:
-  schedule:
-    - cron: "35 11 * * 1-5" # 19:35 CST 主班巡检（周一至五）
-    - cron: "10 15 * * 1-5" # 23:10 CST 兜底巡检，只查不补（周一至五）
   workflow_dispatch: # 手动触发，用于演练
     inputs:
       force:

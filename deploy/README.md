@@ -1,85 +1,137 @@
-# Seoul deployment
+# Seoul production deployment
 
-The public application runs behind Caddy on the Tencent Seoul host. Python
-listens only on `127.0.0.1:8501`; Caddy serves `chilam.club` and `www.chilam.club`
-over HTTPS and proxies Streamlit WebSockets. Existing services use separate
-Caddy imports and are not replaced by this deployment.
+The Tencent Seoul host serves `chilam.club` and `www.chilam.club` over HTTPS
+through Caddy. Streamlit listens only on `127.0.0.1:8501`. Production data,
+membership maintenance, review generation, scheduled delivery and recovery now
+run on this host. GitHub remains the code repository, CI and an asynchronous
+public-data backup; a GitHub outage does not block local data publication.
 
-## Layout and dependencies
+## Layout
 
-- `/opt/chilam/releases/<release>`: application source, owned by root.
-- `/opt/chilam/current`: active release symlink.
-- `/opt/chilam/venv`: Python 3.12 environment. Reproduce with
-  `python -m pip install -r deploy/requirements.lock` and `python -m pip check`.
-- `/etc/chilam/secrets.toml`: existing Streamlit secrets, owned by `root:chilam`,
-  mode `0640`. Each release links `.streamlit/secrets.toml` here. Set `SITE_URL`
-  to `https://chilam.club`; preserve the authentication signing key and existing
-  Supabase, mail, payment and WxPusher configuration. Never commit this file.
-- `/var/lib/chilam/data/current`: complete published data snapshot. Each release
-  links its `data` directory here.
+- `/opt/chilam/releases/<release>`: root-owned immutable application source.
+- `/opt/chilam/current`: active release, with its Git SHA in `RELEASE_COMMIT`.
+- `/opt/chilam/venv`: website environment, pinned by `requirements.lock`.
+- `/opt/chilam/batch-venv`: separate worker environment, pinned by
+  `requirements-batch.lock`; reproduce with `pip install -r` then `pip check`.
+- `/etc/chilam/secrets.toml`: Streamlit configuration, `root:chilam`, `0640`.
+- `/etc/chilam/batch-secrets.json`: existing production worker credentials,
+  `root:chilam`, `0640`; never put these files in Git or diagnostic output.
+- `/etc/chilam/backup-ed25519`: repository-scoped backup deploy key;
+  `/etc/chilam/github-known-hosts` pins GitHub SSH host keys.
+- `/var/lib/chilam/data/current`: atomically selected complete data snapshot.
+- `/var/lib/chilam/data/previous`: previous snapshot for rollback.
+- `/var/lib/chilam/state/push_ledger.json`: durable per-recipient delivery ledger.
+- `/var/lib/chilam/batch/{runs,logs,reports}`: isolated workspaces and results.
+- `/var/lib/chilam/state/{batch,morning,health,backup}.json`: latest status.
 
-The `chilam` service user has no interactive login. Install the supplied units
-under `/etc/systemd/system/`, run `systemctl daemon-reload`, then enable
-`chilam.service` and `chilam-data.timer`. The app has memory limits and restricted
-filesystem access. `CHILAM_IMMUTABLE_RELEASE=1` disables development source
-scanning; source changes require restarting the service.
+Each release links `data` and `.streamlit/secrets.toml` to the shared paths.
+Preserve the authentication signing key, existing Supabase configuration and
+the ledger HMAC salt when migrating. Existing channel configuration is retained;
+do not enable new delivery channels merely because website SMTP is available.
 
-Install `chilam.caddy` under `/etc/caddy/` and add
-`import /etc/caddy/chilam.caddy` to the existing Caddyfile. Validate the complete
-Caddyfile before reloading Caddy. DNS is apex `A` to the server's public IPv4,
-and `www CNAME chilam.club`; retain unrelated DNS and email records. Caddy
-automatically issues and renews certificates after DNS resolves to this host.
+## Production schedule
 
-## Data publication
+All calendar timers explicitly use `Asia/Shanghai`, independent of host timezone.
 
-GitHub Actions continues to generate market data and perform existing scheduled
-deliveries. Do not start duplicate batch or notification jobs on this server.
-`chilam-data.timer` checks public GitHub `main` every five minutes (plus up to
-20 seconds of jitter). A complete validated data tree is published by replacing
-a symlink; a failed fetch or validation leaves the current snapshot available.
-The preceding complete snapshot is retained. This is an update of published
-data, not a new real-time data feed.
+| Beijing time | Work |
+| --- | --- |
+| 07:17 | Refresh calendar and previous-session theme attribution |
+| 18:37 | Complete daily batch |
+| 19:35, 20:35, 22:20 | Repair failed, interrupted or stale work |
+| 23:10 | Check data, worker results and backup failures; alert existing admin channel on problems |
+| Every 15 minutes | Retry pending public-data backup, with up to 30 seconds jitter |
 
-## Release and verification
+Timers persist across reboots. An exclusive lock prevents overlapping producers.
+Workers use a separate Python environment, low CPU priority, a one-core CPU cap,
+900 MiB soft / 1200 MiB hard memory bounds, per-step deadlines and two attempts.
+The overall worker deadline is two hours. Other services on this host retain
+their own units and Caddy configuration.
 
-1. Run the repository tests and `git diff --check`. Prepare a new release
-   directory from reviewed source; exclude secrets, `.git`, local probes and
-   copied market data.
-2. Link the release's secrets and data directories to the paths above. Keep the
-   preceding release and record the exact Git commit in the new release.
-3. Replace `/opt/chilam/current` using a temporary symlink plus `mv -Tf`, and
-   restart only `chilam.service`. This briefly reconnects active Streamlit users.
-4. Verify `curl -fsS http://127.0.0.1:8501/_stcore/health`, both public domains,
-   actual interactive page rendering, market data dates, the membership/login
-   journey, and the other services on this host.
+The exchange calendar determines the expected completed session, including
+holidays. Expired calendars are refreshed in staging before choosing a date.
+Core outputs must all have the exact expected date. Missing, corrupt, stale or
+future core data blocks publication, retaining the serving snapshot. Optional
+source failures are reported as degraded and retried, without hiding valid core
+data. No runner treats a nonzero step as an entirely successful batch.
 
-Useful diagnostics:
+Account jobs run only after core validation. Database write failures are visible;
+review retries reuse a validated answer and resume missing scores. The final
+snapshot is swapped locally before delivery. Customer delivery is limited to a
+current trading session between 18:00 and 23:00 Beijing time. Dry runs never
+publish, perform account jobs, or send notifications. Confirmed deliveries are
+checkpointed individually, using the existing HMAC target identifiers. A corrupt
+ledger blocks delivery. There remains a small duplicate-delivery window if a
+provider accepts a message and the process dies before saving its confirmation;
+the provider does not offer a shared idempotency transaction.
+
+Backups copy a consistent public snapshot and anonymized ledger, then push to
+`server-data-backup` independently. Failed pushes remain pending and retry without
+affecting the website. Main is for code, not production data commits. Secrets and
+the external Supabase database are outside this public-data backup. Seven recent
+server snapshots and four worker workspaces are retained, with current and
+rollback targets protected. Logs expire after 14 days and reports after 30 days
+via the supplied tmpfiles policy.
+
+## Installation and cutover
+
+1. Run unit tests, the sentiment/UI/digest probes and `git diff --check`.
+   Verify Linux locking, publication and backup tests on the destination.
+2. Stage a new release without `.git`, secrets, local probes or copied data.
+   Record its SHA, and link the shared secrets and published data paths.
+3. Disable `daily_update.yml` and `watchdog.yml` through GitHub workflow settings;
+   ensure no old production job is still running. Their schedules are removed,
+   and manual Daily Update requires `emergency_fallback=true`. The migration
+   marker also blocks old watchdog dispatch, including `--force`. CI stays enabled.
+4. Stop and disable `chilam-data.timer` and `chilam-data.service` before publishing
+   server data. This old GitHub-to-server mirror must never compete with the new
+   producer. Seed the persistent push ledger from the final old snapshot.
+5. Install `chilam-batch@.service`, all four `chilam-batch-*.timer` files, and
+   `chilam-backup.{service,timer}` into `/etc/systemd/system/`. Install
+   `chilam-tmpfiles.conf` into `/etc/tmpfiles.d/` and run `systemd-tmpfiles --create`.
+6. Atomically replace the current release link and restart only `chilam.service`.
+   Run `systemctl daemon-reload`, then enable/start all five new timers.
+7. Verify published dates, local health, both HTTPS domains, real UI rendering,
+   backup branch revision, next timer times and the other host services.
+
+Keep Caddy's domain import and HTTPS configuration from the hosting deployment.
+`CHILAM_IMMUTABLE_RELEASE=1` means source changes require an app restart; data
+snapshot changes are read through the shared link. Never test by creating real
+customer orders, confirming payments or sending unsolicited test messages.
 
 ```sh
-systemctl status chilam chilam-data.timer --no-pager
-journalctl -u chilam -n 60 --no-pager
-journalctl -u chilam-data -n 30 --no-pager
-systemctl show chilam -p MemoryCurrent -p NRestarts
-readlink -f /opt/chilam/current
-readlink -f /var/lib/chilam/data/current
+systemctl list-timers 'chilam-*' --all
+systemctl status chilam chilam-batch@daily --no-pager
+journalctl -u chilam-batch@daily -n 40 --no-pager
+sudo -u chilam /opt/chilam/batch-venv/bin/python /opt/chilam/current/deploy/server_batch.py check --dry-run
+systemctl start chilam-batch@repair
+systemctl start chilam-backup
+curl -fsS http://127.0.0.1:8501/_stcore/health
 ```
 
-Do not print secrets, user records or authentication tokens when collecting
-diagnostics. Confirming a real payment remains an administrator action after
-checking actual receipts. Offline tests can exercise purchase rendering without
-creating an order or sending a notification.
+`daily --dry-run` performs real upstream data requests in isolation, including
+the existing data-generation API calls, but has no publication/account/delivery
+side effects. Use mocks for account and notification tests. Diagnostics must not
+print secret values or customer records.
 
-## Rollback
+## Recovery and remaining dependencies
 
-For application rollback, point `/opt/chilam/current` to the preceding retained
-release and restart `chilam.service`. For a bad data publication, first stop the
-data timer, point `/var/lib/chilam/data/current` to the retained snapshot and
-restart the app to clear caches. Fix the upstream publication before re-enabling
-the timer.
+For app rollback, atomically point `/opt/chilam/current` at the retained release
+and restart the app. For data rollback, stop all producer timers and running
+batch instances, select `data/previous`, and restart the app to clear caches.
+Do not restart the obsolete GitHub data mirror as part of a routine rollback.
 
-For a full hosting rollback, the previous Dynadot records were apex `Forward`
-(`301`) to `https://www.chilam.club` and `www CNAME chilamlam.github.io`, TTL five
-minutes. Restore those two records only after checking the former GitHub Pages
-and Streamlit app are healthy. DNS caches can retain either destination during
-propagation. Do not delete the old app or release until rollback is no longer
-needed.
+For a full scheduler fallback, first stop server producers and take the newest
+ledger from server state or the backup branch into the fallback data tree. Restore
+the `main` data snapshot, change `production-host.json` away from `seoul`, and only
+then enable/manual-dispatch the emergency workflow. Never run both senders.
+
+For host loss, recreate the environments and units from main, restore public data
+and ledger from `server-data-backup`, restore the private configuration from its
+secure source, and verify dates before enabling delivery. Old Streamlit/GitHub
+Pages hosting is retained as a separate hosting fallback. Its former DNS was
+apex 301 forwarding to `https://www.chilam.club`, and `www CNAME chilamlam.github.io`.
+Check that fallback is healthy before changing DNS.
+
+The site still depends on this single server, upstream market sources, Supabase
+and the delivery/AI providers. Local health checks cannot alert during a complete
+host outage; an independent external uptime monitor is not part of this cutover.

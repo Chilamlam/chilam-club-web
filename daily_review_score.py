@@ -114,25 +114,35 @@ def main() -> int:
     params = {"submitted": "eq.true", "select": "*",
               "trade_date": f"lt.{cur_date[:4]}-{cur_date[4:6]}-{cur_date[6:]}",
               "order": "trade_date.desc", "limit": "50"}
-    rows = _supabase_request("GET", "review_answers", params=params)
+    rows, error = _supabase_request("GET", "review_answers", params=params, return_error=True)
+    if error:
+        print("❌ 答卷查询失败，保留待回验状态")
+        return 2
     if not isinstance(rows, list) or not rows:
         print("✅ 无待回验答卷")
         return 0
 
+    failed = 0
     for row in rows:
         td = str(row.get("trade_date", ""))[:10].replace("-", "")
         uid = row.get("user_id")
-        # 已有回验的不重复（幂等）
-        exist = _supabase_request(
+        # Resume individual questions after a partial database write.
+        exist, error = _supabase_request(
             "GET", "review_scoring",
-            params={"user_id": f"eq.{uid}", "trade_date": f"eq.{td}",
-                    "select": "id", "limit": "1"})
-        if isinstance(exist, list) and exist:
+            params={"user_id": f"eq.{uid}", "trade_date": f"eq.{td[:4]}-{td[4:6]}-{td[6:]}",
+                    "select": "question_id"}, return_error=True)
+        if error:
+            failed += 1
             continue
+        scored_ids = {r["question_id"] for r in (exist or [])}
         # AI 答卷（该日）
-        ai_row = _supabase_request(
+        ai_row, error = _supabase_request(
             "GET", "review_ai_answers",
-            params={"trade_date": f"eq.{td}", "select": "*", "limit": "1"})
+            params={"trade_date": f"eq.{td[:4]}-{td[4:6]}-{td[6:]}", "select": "*", "limit": "1"},
+            return_error=True)
+        if error:
+            failed += 1
+            continue
         ai_answers = {}
         if isinstance(ai_row, list) and ai_row:
             a = ai_row[0].get("answers") or {}
@@ -154,6 +164,8 @@ def main() -> int:
         actual_map = compute_actual(td, cur_date)
         qmap = {q["id"]: q for q in DEFAULT_TEMPLATE}
         for qid in get_checkable_ids():
+            if qid in scored_ids:
+                continue
             u_choice = str(user_answers.get(qid, "") or "")
             a_entry = ai_answers.get(qid) or {}
             a_choice = str(a_entry.get("choice", "") or "")
@@ -168,7 +180,7 @@ def main() -> int:
                 # q12 主流模式有判据，但 actual 集合定义需要单独研究——首版跳过，二期补）
                 continue
             u_hit, a_hit = score_single(u_choice, a_choice, str(actual))
-            _supabase_request(
+            _, error = _supabase_request(
                 "POST", "review_scoring",
                 json_data={"trade_date": f"{td[:4]}-{td[4:6]}-{td[6:]}",
                            "user_id": uid, "question_id": qid,
@@ -176,8 +188,10 @@ def main() -> int:
                            "actual": str(actual),
                            "user_hit": bool(u_hit), "ai_hit": bool(a_hit)},
                 return_error=True)
+            if error:
+                failed += 1
         print(f"✅ 已回验 user={uid} date={td}（actual 判据 {len(actual_map)} 题）")
-    return 0
+    return 2 if failed else 0
 
 
 if __name__ == "__main__":

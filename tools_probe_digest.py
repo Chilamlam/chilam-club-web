@@ -688,8 +688,14 @@ for _f in _SECRET_FILES:
     _defaulted |= _defaulted_names(_src)
     _chains += _fallback_chains(_src)
 # ALL_SECRETS 是已废弃的透传入口，BACKFILL_DAYS/ONLY_STEPS 来自 workflow 输入而非 secrets
-_env_names -= {"ALL_SECRETS", "BACKFILL_DAYS", "ONLY_STEPS"}
-_direct_names -= {"ALL_SECRETS", "BACKFILL_DAYS", "ONLY_STEPS"}
+from pathlib import Path as _Path
+from deploy.server_batch import environment as _server_environment
+_server_runtime = {"CHILAM_SERVER_BATCH", "CHILAM_DIGEST_DATE", "DIGEST_LEDGER_PATH"}
+_server_env = _server_environment({}, _Path("/state"), dry_run=True, expected="20261202")
+ck(all(_server_env.get(n) for n in _server_runtime),
+   "服务器运行参数由调度器注入，不依赖 GitHub Secrets")
+_env_names -= {"ALL_SECRETS", "BACKFILL_DAYS", "ONLY_STEPS"} | _server_runtime
+_direct_names -= {"ALL_SECRETS", "BACKFILL_DAYS", "ONLY_STEPS"} | _server_runtime
 # 带非空默认值的按「配置项」摘出去（见 _defaulted_names 文档）。
 # 注意顺序：必须先摘再跑覆盖面元断言，否则阈值会因为混进配置项而虚高。
 _env_names -= _defaulted

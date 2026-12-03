@@ -90,7 +90,7 @@ HIST_DIR = os.path.join(DIGEST_DIR, "history")
 # 放在 data/ 下随 Actions 一起提交，这样多次 run 之间能互相看见彼此推过什么。
 # 不能放 data/digest/history/（那里 page_digest._history_dates() 会按
 # 「纯数字 .md」筛选，.json 不会被误收，但同目录混放两类语义的文件迟早出事）。
-LEDGER_PATH = os.path.join(DIGEST_DIR, "push_ledger.json")
+LEDGER_PATH = os.environ.get("DIGEST_LEDGER_PATH") or os.path.join(DIGEST_DIR, "push_ledger.json")
 
 
 def _bj_now() -> datetime.datetime:
@@ -373,12 +373,17 @@ def load_ledger() -> dict:
     集体漏推是静默失败，用户与日志都看不出异常；重复推一次至少是可见的。
     """
     if not os.path.exists(LEDGER_PATH):
+        if _env("CHILAM_SERVER_BATCH") == "1":
+            return None  # Production must restore/seed the ledger before delivery.
         return {}                                  # 确实没有账本 = 谁都没推过
     try:
         with open(LEDGER_PATH, encoding="utf-8") as f:
             data = json.load(f)
         return data if isinstance(data, dict) else None
     except Exception as e:                         # noqa: BLE001
+        if _env("CHILAM_SERVER_BATCH") == "1":
+            print(f"Delivery ledger unreadable: {type(e).__name__}; sending is blocked")
+            return None
         print(f"⚠️ 账本读取失败（{type(e).__name__}: {e}）—— 本次按「未推过」处理，"
               f"可能重复推送一次；这比因读不到账本而集体漏推安全")
         return None
@@ -386,13 +391,37 @@ def load_ledger() -> dict:
 
 def save_ledger(ledger: dict) -> None:
     try:
-        os.makedirs(DIGEST_DIR, exist_ok=True)
+        os.makedirs(os.path.dirname(os.path.abspath(LEDGER_PATH)), exist_ok=True)
         tmp = LEDGER_PATH + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(ledger, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, LEDGER_PATH)                # 原子替换，避免半截文件
+        if os.name != "nt":
+            directory = os.open(os.path.dirname(os.path.abspath(LEDGER_PATH)), os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
     except Exception as e:                          # noqa: BLE001
+        if _env("CHILAM_SERVER_BATCH") == "1":
+            raise RuntimeError("Delivery ledger could not be persisted") from e
         print(f"⚠️ 账本写入失败（{type(e).__name__}: {e}）—— 下次跑批会重复推送")
+
+
+def checkpoint_delivery(pairs) -> None:
+    """Persist each confirmed send before attempting another recipient/channel."""
+    if not pairs or _env("CHILAM_SERVER_BATCH") != "1":
+        return
+    ledger = load_ledger()
+    if ledger is None or not _ledger_salt():
+        raise RuntimeError("Delivery ledger is unavailable")
+    date_key = _env("CHILAM_DIGEST_DATE")
+    if not re.fullmatch(r"\d{8}", date_key):
+        raise RuntimeError("Delivery date is unavailable")
+    ledger_mark(ledger, date_key, pairs)
+    save_ledger(ledger)
 
 
 def ledger_delivered(ledger: dict | None, date_key: str) -> dict:
@@ -517,6 +546,7 @@ def send_wxpusher(rec: list[dict], pct_map: dict, base: dict,
         bad_all += b
         n_person_ok += len(o)
         marks += [(u, fp) for u in o]
+        checkpoint_delivery([(u, fp) for u in o])
 
     # 通用：合并一次
     base_fp = _fingerprint(base["markdown"])
@@ -528,6 +558,7 @@ def send_wxpusher(rec: list[dict], pct_map: dict, base: dict,
         bad_all += b
         n_plain_ok += len(o)
         marks += [(u, base_fp) for u in o]
+        checkpoint_delivery([(u, base_fp) for u in o])
 
     # 分母用「本次实际需要投递的人数」，跳过的单独报。
     # 若把跳过的也算进分母，日志会显示「投递成功 0/3」看起来像全挂了。
@@ -679,10 +710,13 @@ def send_email(rec: list[dict], pct_map: dict, base: dict,
         msg.attach(MIMEText(_md_to_html(p["markdown"]), "html", "utf-8"))
         try:
             srv.sendmail(conf["sender"], [email], msg.as_string())
-            sent += 1
-            marks.append((email, fp))
         except Exception as e:
             failed.append(f"{email}: {e}")
+            continue
+        sent += 1
+        marks.append((email, fp))
+        # Persistence errors must stop delivery before another recipient is sent.
+        checkpoint_delivery([(email, fp)])
     try:
         srv.quit()
     except Exception:
@@ -751,6 +785,8 @@ def main() -> None:
     rec, rec_msg = recipients()
     if rec is None:
         print(f"⚠️ {rec_msg}")
+        if _env("CHILAM_SERVER_BATCH") == "1":
+            sys.exit(2)
         rec = []
 
     # 全市场取数失败时，只补「实际有人自选」的那几十个代码。
@@ -763,6 +799,10 @@ def main() -> None:
     # 已投递账本：同一天被平台重复触发的多次跑批不该把同一份摘要反复推给用户。
     # 读失败返回 None → ledger_delivered 给空 dict → 全员当作未推过（宁可重复不可漏）。
     ledger = load_ledger()
+    if _env("CHILAM_SERVER_BATCH") == "1" and (ledger is None or not _ledger_salt()):
+        raise RuntimeError("Refusing delivery without a valid persistent ledger")
+    if _env("CHILAM_SERVER_BATCH") == "1":
+        save_ledger(ledger)  # Verify persistence before the first external send.
     done = ledger_delivered(ledger, date_key)
     if done:
         print(f"📒 账本：{date_key} 今天已投递 {len(done)} 个目标，"
@@ -783,6 +823,7 @@ def main() -> None:
         f_wecom = send_wecom(base)
         if f_wecom is None and _env("DIGEST_WECOM_WEBHOOK"):
             marks.append(("__wecom__", wecom_fp))
+            checkpoint_delivery([("__wecom__", wecom_fp)])
     for f in (f_wx, f_wecom, f_mail):
         if f:
             failures.append(f)

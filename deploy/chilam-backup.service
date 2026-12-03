@@ -1,0 +1,23 @@
+[Unit]
+Description=Back up Chilam published data independently of production
+Wants=network-online.target
+After=network-online.target
+[Service]
+Type=oneshot
+User=chilam
+Group=chilam
+WorkingDirectory=/opt/chilam/current
+ExecStart=/opt/chilam/batch-venv/bin/python deploy/backup_data.py
+Environment="GIT_SSH_COMMAND=ssh -i /etc/chilam/backup-ed25519 -o BatchMode=yes -o IdentitiesOnly=yes -o UserKnownHostsFile=/etc/chilam/github-known-hosts -o StrictHostKeyChecking=yes"
+Environment=PYTHONDONTWRITEBYTECODE=1
+TimeoutStartSec=600
+Nice=15
+CPUWeight=10
+CPUQuota=50%
+MemoryMax=400M
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/chilam

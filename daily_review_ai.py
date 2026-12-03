@@ -315,18 +315,32 @@ def main() -> int:
     # 数据上下文太薄（连情绪派生都没有）→ 不硬答
     if "derived" not in ctx:
         print(f"⚠️ 当日（{trade_date}）情绪派生指标缺失，AI 答卷不生成（宁缺毋滥）")
-        return 0
+        return 2 if os.getenv("CHILAM_SERVER_BATCH") == "1" else 0
+
+    # Retrying a database failure should reuse the validated answer on disk.
+    out_path = os.path.join(OUT_DIR, f"{trade_date}.json")
+    if os.getenv("CHILAM_SERVER_BATCH") == "1" and os.path.exists(out_path):
+        try:
+            with open(out_path, encoding="utf-8") as stream:
+                cached = json.load(stream)
+            valid, _ = validate_answer(cached, ctx)
+            if (valid and cached.get("date") == trade_date and
+                    cached.get("template_version") == __import__("review_template").TEMPLATE_VERSION):
+                error = _upsert_to_supabase(trade_date, cached)
+                print("AI 答卷已复用，写库" + ("待重试" if error else "完成"))
+                return 2 if error else 0
+        except (OSError, ValueError, AttributeError):
+            pass
 
     print(f"🧠 AI 答卷生成：交易日 {trade_date}，模型 {DEEPSEEK_MODEL}，上下文键：{sorted(ctx.keys())}")
     payload = call_deepseek(build_prompt(trade_date, ctx))
     cleaned, problems = validate_answer(payload, ctx)
     if not cleaned:
         print("❌ AI 答卷作废：", "; ".join(problems[:5]))
-        return 0
+        return 2 if os.getenv("CHILAM_SERVER_BATCH") == "1" else 0
     if problems:
         print(f"⚠️ {len(problems)} 题被剔除：", "; ".join(problems[:5]))
 
-    out_path = os.path.join(OUT_DIR, f"{trade_date}.json")
     doc = {
         "date": trade_date,
         "template_version": __import__("review_template").TEMPLATE_VERSION,
@@ -345,6 +359,8 @@ def main() -> int:
     if db_err:
         print(f"⚠️ 写库失败（{db_err}）——文件已归档，页面暂不可见；"
               "下次跑批同日覆盖会重试写库")
+        if os.getenv("CHILAM_SERVER_BATCH") == "1":
+            return 2
     else:
         print("✅ AI 答卷已写库（review_ai_answers）")
     return 0

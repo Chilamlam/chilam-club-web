@@ -73,6 +73,7 @@ def run_main(argv, now, remote, dispatch_ret=True):
     remote: {path: (ok, body)}；缺 key 视为取数失败（模拟通道挂）。
     """
     orig_fetch, orig_disp, orig_tok = wd.fetch_remote, wd.dispatch, wd._token
+    orig_migrated = wd.migrated_to_server
     cap = Cap(dispatch_ret)
     buf = io.StringIO()
     orig_stdout = sys.stdout
@@ -83,11 +84,13 @@ def run_main(argv, now, remote, dispatch_ret=True):
         )
         wd.dispatch = cap
         wd._token = lambda: "STUB"
+        wd.migrated_to_server = lambda: False
         sys.stdout = buf
         code = wd.main(argv, now)
     finally:
         sys.stdout = orig_stdout
         wd.fetch_remote, wd.dispatch, wd._token = orig_fetch, orig_disp, orig_tok
+        wd.migrated_to_server = orig_migrated
     return code, buf.getvalue(), cap.n
 
 

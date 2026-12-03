@@ -314,7 +314,21 @@ def dispatch(tok: str) -> bool:
         return False
 
 
+def migrated_to_server() -> bool:
+    host_file = os.path.join(os.path.dirname(__file__), "deploy", "production-host.json")
+    try:
+        with open(host_file, encoding="utf-8") as source:
+            if json.load(source).get("scheduler") == "seoul":
+                return True
+    except FileNotFoundError:
+        pass
+    return False
+
+
 def main(argv: list[str] | None = None, now: dt.datetime | None = None) -> int:
+    if migrated_to_server():
+        print("[已迁移] 生产调度和补跑由首尔服务器负责，旧 Actions 看门狗不再派发任务")
+        return 1
     argv = sys.argv[1:] if argv is None else argv
     check_only = "--check" in argv
     force = "--force" in argv

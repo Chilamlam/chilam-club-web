@@ -34,12 +34,13 @@ name: Daily Update
 # ============================================================================
 
 on:
-  schedule:
-    - cron: '37 10 * * *' # 北京时间 18:37 主跑批；sw_daily 18:30 发布后运行，目标 19:00 前完成
-    - cron: '20 14 * * *' # 北京时间 22:20 兜底补跑；是否成功以产物日期为准
-    - cron: '17 23 * * *' # 北京时间 07:17 仅补连板题材：开盘啦次日早上提供前一交易日归因
   workflow_dispatch:
     inputs:
+      emergency_fallback:
+        description: '仅在停用首尔生产调度后启用旧平台应急跑批，避免重复推送'
+        required: true
+        default: false
+        type: boolean
       backfill_days:
         description: '历史回溯天数（0=仅当日增量。战绩可回溯任意天数；情绪归档受东财接口限制自动截顶为 15）'
         required: false
@@ -59,6 +60,7 @@ concurrency:
 
 jobs:
   build:
+    if: ${{ inputs.emergency_fallback == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     permissions:

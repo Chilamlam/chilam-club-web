@@ -1,0 +1,11 @@
+[Unit]
+Description=Retry incomplete Chilam production steps during the evening window
+[Timer]
+OnCalendar=*-*-* 19:35:00 Asia/Shanghai
+OnCalendar=*-*-* 20:35:00 Asia/Shanghai
+OnCalendar=*-*-* 22:20:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1s
+Unit=chilam-batch@repair.service
+[Install]
+WantedBy=timers.target

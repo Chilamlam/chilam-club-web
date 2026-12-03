@@ -1,0 +1,9 @@
+[Unit]
+Description=Verify Chilam production results and report unresolved failures
+[Timer]
+OnCalendar=*-*-* 23:10:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1s
+Unit=chilam-batch@check.service
+[Install]
+WantedBy=timers.target

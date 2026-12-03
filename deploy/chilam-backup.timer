@@ -1,0 +1,8 @@
+[Unit]
+Description=Retry pending Chilam backups every fifteen minutes
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=15min
+RandomizedDelaySec=30
+[Install]
+WantedBy=timers.target
