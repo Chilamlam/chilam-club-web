@@ -1,9 +1,7 @@
 {
   "producer": "seoul",
-  "run_id": "20261203T121147-migration",
+  "run_id": "20261203T121405-c1741c54",
   "date": "20261202",
-  "published_at": "2026-12-03T12:11:48.167143+08:00",
-  "degraded_steps": [
-    "theme_relay"
-  ]
+  "published_at": "2026-12-03T12:14:10.068181+08:00",
+  "degraded_steps": []
 }
