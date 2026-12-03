@@ -110,6 +110,18 @@ def render_home(frames, evening, asof, publication, evidence, analysis):
     st.title("我的复盘")
     st.caption("关注自己的变化，保留当时的判断。市场、选股和研究档案都可以直接打开。")
     st.caption(f"收盘数据 {asof or '暂无'} · {publication.get('message','')}")
+    if store.owner() is None:
+        with st.container(border=True):
+            st.markdown("### 从关注一只股票开始，持续核对自己的判断")
+            st.write("浏览市场、挑选候选，把当时的依据存进研究档案。下次回来，查看价格变化和待复核事项。")
+            start, subscribe = st.columns(2)
+            with start:
+                if st.button("免费登录 · 保存我的研究", key="home_signup", type="primary", width="stretch"):
+                    st.session_state["auth_return_to"] = "app.py"
+                    st.switch_page("pages/auth.py")
+            with subscribe:
+                if st.button("了解收盘摘要微信订阅", key="home_membership", width="stretch"):
+                    st.switch_page("pages/membership.py")
     store.adopt_legacy_drafts()
     records = store.load()
     research_ui.storage_status(records)

@@ -14,7 +14,7 @@ import streamlit as st
 import auth
 import feedback_ui
 
-ShellPage = Literal["dashboard", "auth", "admin", "feedback_admin"]
+ShellPage = Literal["dashboard", "auth", "admin", "feedback_admin", "membership"]
 
 MARKET_TARGET = "app.py"
 DASHBOARD_TARGET = "pages/dashboard.py"
@@ -23,6 +23,7 @@ ADMIN_TARGET = "pages/admin.py"
 FEEDBACK_ADMIN_TARGET = "pages/feedback_admin.py"
 
 FEEDBACK_PAGE_LABELS = {
+    "membership": "📮 会员服务",
     "auth": "🔐 登录 / 注册",
     "dashboard": "👑 会员中心",
     "admin": "⚙️ 后台管理",
@@ -95,7 +96,7 @@ def configure_page(
         page_title=page_title,
         page_icon=page_icon,
         layout=layout,
-        initial_sidebar_state="expanded",
+        initial_sidebar_state="auto",
     )
     st.markdown(SHELL_CSS, unsafe_allow_html=True)
     _render_sidebar(current)

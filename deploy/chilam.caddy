@@ -1,0 +1,11 @@
+chilam.club, www.chilam.club {
+    encode zstd gzip
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        X-Frame-Options SAMEORIGIN
+    }
+    @static path /static/*
+    header @static Cache-Control "public, max-age=604800, immutable"
+    reverse_proxy 127.0.0.1:8501
+}

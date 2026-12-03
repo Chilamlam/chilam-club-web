@@ -351,7 +351,7 @@ def _fetch_futures_quote(sym: str) -> dict:
         return {}
 
 
-@st.cache_data(ttl=8, show_spinner=False)
+@st.cache_data(ttl=8, max_entries=256, show_spinner=False)
 def get_quote(sym: dict) -> dict:
     market = sym.get("market")
     if market == "FUTURES":
@@ -420,7 +420,7 @@ def _rank_candidates(cands: list) -> list:
                                         -q.get("amount", 0.0)))
 
 
-@st.cache_data(ttl=8, show_spinner=False)
+@st.cache_data(ttl=8, max_entries=256, show_spinner=False)
 def resolve_candidates(raw: str) -> list:
     """把用户输入解析成**按活跃度排序**的候选标的列表。
 
@@ -504,7 +504,7 @@ def _decode_search_name(name: str) -> str:
         return name
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=600, max_entries=256, show_spinner=False)
 def _search_kernel(keyword: str, limit: int) -> list:
     """搜索内核。无结果时**抛 _SearchEmpty**（原因见该异常的说明），不返回空列表。
 
@@ -690,7 +690,7 @@ def _drop_unquotable(hits: list) -> list:
 
 # ==================== 3. 分时走势 ====================
 
-@st.cache_data(ttl=20, show_spinner=False)
+@st.cache_data(ttl=20, max_entries=128, show_spinner=False)
 def get_minute_line(sym: dict) -> pd.DataFrame:
     """当日分时。A股/港股走腾讯，美股走新浪(腾讯只返回收盘一个点)，商品走新浪全球期货。"""
     market = sym.get("market")
@@ -859,7 +859,7 @@ def _sina_futures_kline(sym: str, period: str) -> pd.DataFrame:
         return pd.DataFrame()
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=60, max_entries=128, show_spinner=False)
 def get_kline(sym: dict, period: str) -> pd.DataFrame:
     market = sym.get("market")
     if market == "FUTURES":
@@ -883,7 +883,7 @@ def get_kline(sym: dict, period: str) -> pd.DataFrame:
     return _tx_kline(sym["tx_code"], period, market)
 
 
-@st.cache_data(ttl=1800, show_spinner=False)
+@st.cache_data(ttl=1800, max_entries=128, show_spinner=False)
 def get_daily_kline_range(tx_code: str, market: str, start: str, end: str) -> pd.DataFrame:
     """取指定日期区间的前复权日 K。**给「按区间画图」的页面用**（黄金分割等）。
 
@@ -1234,6 +1234,21 @@ def _pick_candidate(raw: str, cands: list, key_prefix: str = "lq") -> dict:
     return cands[labels.index(choice)]
 
 
+def refresh_symbol(raw: str) -> None:
+    """Invalidate only the selected instrument, preserving other visitors' caches."""
+    candidates = resolve_candidates(raw)
+    resolve_candidates.clear(raw)
+    symbols = [item["sym"] for item in candidates]
+    if not symbols:
+        symbol = resolve_symbol(raw)
+        symbols = [symbol] if symbol else []
+    for symbol in symbols:
+        get_quote.clear(symbol)
+        get_minute_line.clear(symbol)
+        for period in MARKET_PERIODS.get(symbol["market"], ()):
+            get_kline.clear(symbol, period)
+
+
 def render_live_quote_page():
     st.header("⚡ 个股行情、技术与估值")
     st.caption("A股 / ETF / 指数 · 北交所 · 港股 · 美股 · 国际大宗商品 —— 周期选项按各市场实际可取到的数据动态生成；"
@@ -1266,7 +1281,7 @@ def render_live_quote_page():
         st.write("")
         st.write("")
         if st.button("🔄 刷新", use_container_width=True):
-            st.cache_data.clear()
+            refresh_symbol(raw)
             st.rerun()
 
     if not raw:

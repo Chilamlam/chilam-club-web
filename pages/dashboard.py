@@ -242,15 +242,16 @@ st.info(
 st.caption("⚠️ 本站只提供数据与统计，不推荐个股、不提供买卖价位与仓位建议。")
 
 plans = [
-    ("monthly", "月度 VIP", 25, "短期尝鲜体验", 1),
-    ("quarterly", "季度 VIP", 60, "省 15 元 · 季度优选", 3),
-    ("yearly", "年度 VIP", 200, "超值省 100 · 全年无忧", 12),
+    (key, plan["name"], plan["price_cny"],
+     f"{plan['months']} 个月 · 折合 ¥{plan['price_cny'] / plan['months']:.2f}/月", plan["months"])
+    for key, plan in auth.get_all_plans().items()
 ]
 
 cols = st.columns(3)
+selected_plan = st.session_state.get("membership_selected_plan", "monthly")
 for idx, (p_key, p_title, p_price, p_desc, p_months) in enumerate(plans):
     with cols[idx]:
-        is_featured = (p_key == "quarterly")
+        is_featured = (p_key == selected_plan)
         with st.container(border=True):
             if is_featured:
                 st.markdown(f"#### ⭐ {p_title}")
@@ -263,6 +264,7 @@ for idx, (p_key, p_title, p_price, p_desc, p_months) in enumerate(plans):
             if is_admin_flag:
                 st.caption("管理员无需订阅")
             elif st.button(btn_label, key=f"btn_buy_{p_key}", use_container_width=True,
+                           type="primary" if is_featured else "secondary",
                            disabled=not payments_ready):
                 # 生成订单
                 new_payment = database.create_payment(user_id, p_key, p_months, p_price)

@@ -62,6 +62,9 @@ auth.bridge_channel_secrets()
 st.title("🔐 Chilam Club 会员系统")
 
 if auth.is_logged_in():
+    return_to = st.session_state.pop("auth_return_to", None)
+    if return_to in ("app.py", "pages/dashboard.py", "pages/membership.py"):
+        st.switch_page(return_to)
     user = auth.get_current_user()
     st.success(f"已登录账号：{user.get('email')}")
     if auth.is_admin():
@@ -81,6 +84,8 @@ if auth.is_logged_in():
             auth.logout()
             st.rerun()
     st.stop()
+
+st.caption("免费账号可以保存自选股和研究档案。会员服务提供收盘摘要微信投递。")
 
 # ================= 进入本页前的状态整理（必须在任何 widget 之前）=================
 # 铁律：带 key 的 widget 一旦被创建，本次运行内再改它的 session_state 会抛错。

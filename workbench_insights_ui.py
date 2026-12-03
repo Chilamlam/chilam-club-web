@@ -8,7 +8,7 @@ import decision_workbench as engine
 import investor_journey as journey
 import market_insights as mi
 from data_freshness import norm_date
-from site_data import load_csv, load_json
+from site_data import load_csv, load_json, file_revision
 from strategy_playbooks import PLAYBOOKS
 from update_schedule import beijing_now
 from theme_activity import trading_days
@@ -31,6 +31,19 @@ def pct(value):
 
 def load_insights(asof):
     calendar = load_json("data/trading_calendar.json")
+    paths = ["data/trading_calendar.json", "data/scorecard/prices.csv",
+             "data/market_sentiment.csv", "data/funding/margin_history.csv",
+             "data/scorecard/picks.csv", "data/sector_rotation/history.csv",
+             "data/sentiment/derived.json", "data/sentiment/breadth_history.csv",
+             "data/limit_ladder.json", "data/limit_themes.json"]
+    paths.extend(f"data/evening_plan/history/{day}.json" for day in mi.sessions(calendar, asof, 6))
+    paths.extend(f"data/theme_history/{day}.json" for day in trading_days(calendar, asof, 20))
+    return _load_insights(mi.RULE_VERSION, asof, file_revision(paths))
+
+
+@st.cache_data(ttl=600, max_entries=8, show_spinner=False)
+def _load_insights(rule_version, asof, revision):
+    calendar = load_json("data/trading_calendar.json")
     days = mi.sessions(calendar, asof, 6)
     prices = load_csv("data/scorecard/prices.csv")
     plans = {d: load_json(f"data/evening_plan/history/{d}.json") for d in days}
@@ -47,7 +60,6 @@ def load_insights(asof):
     return result
 
 
-@st.cache_data(ttl=600, max_entries=8, show_spinner=False)
 def _calculate(rule_version, asof, calendar, prices, plans, archives, market, margin, picks, sector, sentiment, breadth):
     funding = mi.funding_readout(market, margin, calendar, asof)
     outcomes = mi.style_outcomes(picks, plans, prices, calendar, asof)

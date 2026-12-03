@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import importlib
+import os
 from pathlib import Path
 import sys
 import threading
@@ -40,6 +41,9 @@ def refresh_review_modules() -> tuple[str, ...]:
     Auth/session modules and data caches outside this graph are left to Streamlit.
     """
     global _revision
+    # Versioned server releases restart the process when code changes.
+    if os.environ.get("CHILAM_IMMUTABLE_RELEASE") == "1":
+        return ()
     with _lock:
         sources = {name: (_ROOT / f"{name}.py").read_bytes() for name in REVIEW_MODULES}
         revision = tuple(hashlib.sha256(source).digest() for source in sources.values())

@@ -1,5 +1,6 @@
 import hashlib
 import importlib
+import os
 from pathlib import Path
 import review_runtime
 
@@ -7,9 +8,9 @@ import review_runtime
 # Refresh its dependency list before asking it to refresh page modules.
 with review_runtime._lock:
     _runtime_path = Path(review_runtime.__file__).resolve()
-    _runtime_source = _runtime_path.read_bytes()
+    _runtime_source = b"" if os.environ.get("CHILAM_IMMUTABLE_RELEASE") == "1" else _runtime_path.read_bytes()
     _runtime_digest = hashlib.sha256(_runtime_source).digest()
-    if getattr(review_runtime, "_bootstrap_source", None) != _runtime_digest:
+    if _runtime_source and getattr(review_runtime, "_bootstrap_source", None) != _runtime_digest:
         compile(_runtime_source, str(_runtime_path), "exec")
         _runtime_cache = getattr(review_runtime, "__cached__", None)
         if _runtime_cache and Path(_runtime_cache).resolve().parent == _runtime_path.parent / "__pycache__":
@@ -24,35 +25,14 @@ refresh_review_modules()
 
 import streamlit as st
 import pandas as pd
-import os
 import json
-import plotly.graph_objects as go
-import plotly.express as px
-from page_fibonacci import render_fibonacci_chart
-from config_gurus import GURUS
-from page_core_driver import render_core_driver_page
-from page_macro_erp import render_macro_erp_page
-from page_market_observatory import render_market_observatory
-from page_watchlist import render_watchlist_page
-from page_live_quote import render_live_quote_page
-from page_scorecard import render_scorecard_page
-from page_sentiment import render_sentiment_block
-from page_digest import render_digest_page
-from page_review import render_review_page
-from page_sector_rotation import render_sector_rotation_page
-from page_industry_signal import render_industry_signal_page
-from page_evening_plan import render_evening_plan_page
-from page_decision_workbench import render_decision_workbench_page
-from page_convertible import render_convertible_block
 from ui_compat import image_stretch, html_embed
 import data_freshness as freshness
 from publication_status import publication_status
 import auth
 from navigation import NAV_GROUPS, SECTION_PAGE, render_navigation
-from page_news import render_news_page
 from ladder_themes import attribution_for, source_status_text
 from investor_journey import apply_handoff, candidate_actions, page_link, WATCH_PAGE, REVIEW_PAGE
-from fund_review import display_funds
 from stock_search import stock_mask
 
 # ================= 1. 基础配置 (必须放在最前面) =================
@@ -232,6 +212,9 @@ def get_market_snapshot_local():
 
 # ================= 3. 页面渲染模块 =================
 def render_market_dashboard():
+    import plotly.graph_objects as go
+    import plotly.express as px
+    from page_sentiment import render_sentiment_block
     st.header("全市场看板")
     df_index = load_data("data/index_history.csv")
     df_sent = load_data("data/market_sentiment.csv")
@@ -514,6 +497,8 @@ def render_etf_content(df):
     candidate_actions(show_df, key="etf_next")
 
 def render_arbitrage_page():
+    from page_convertible import render_convertible_block
+    from fund_review import display_funds
     st.header("⚡ 投机与套利")
     st.markdown("**题材接力预案** · 提前看龙头明后日的异动约束，比较首板与反包候选，留下参与和取消条件。")
     if st.button("准备题材接力预案 →", key="speculation_abnormal_windows"):
@@ -562,6 +547,7 @@ def render_arbitrage_page():
         st.info("基金行情尚未生成，等待下一次收盘更新。")
 
 def render_guru_tracker():
+    from config_gurus import GURUS
     st.header("📚 机构公开持仓")
     st.caption("查看公开申报中的持仓快照，比较披露变化，并回到原始数据源核对。")
     st.info(
@@ -796,6 +782,7 @@ def main():
     with st.sidebar:
         st.markdown("### Chilam.Club")
         page = render_navigation()
+        st.page_link("pages/membership.py", label="会员服务 · 收盘摘要推送", icon="📮")
         with st.expander("账号与站点"):
             # 登录状态展示
             if auth.is_logged_in():
@@ -843,40 +830,53 @@ def main():
     #   真正的付费墙放在「个性化视角」与「主动推送」上：这两样依赖用户自己的
     #   数据与时间积累，别处抄不走，也是唯一让人愿意按月付费的东西。
     if page == "🗂 我的复盘":
+        from page_decision_workbench import render_decision_workbench_page
         render_decision_workbench_page("home")
     elif page == "🧭 多策略选股":
+        from page_decision_workbench import render_decision_workbench_page
         render_decision_workbench_page("candidates")
     elif page == "🧩 题材跟踪":
+        from page_decision_workbench import render_decision_workbench_page
         render_decision_workbench_page("themes")
     elif page == "📊 名单表现":
+        from page_decision_workbench import render_decision_workbench_page
         render_decision_workbench_page("outcomes")
     elif page == "📒 研究档案":
+        from page_decision_workbench import render_decision_workbench_page
         render_decision_workbench_page("tracking")
     elif page == "🛸 全市场看板":
         render_market_dashboard()
     elif page == "🔄 板块轮动":
+        from page_sector_rotation import render_sector_rotation_page
         render_sector_rotation_page()
     elif page == "🏭 行业信号":
+        from page_industry_signal import render_industry_signal_page
         # 新鲜度基准从外面传进去，而不是让页面自己再算一遍 site_reference_date：
         # 一份规则两处实现必然漂移，哪天同批比对的产物清单改了只会改到一处。
         render_industry_signal_page(site_reference_date())
     elif page == "📮 收盘摘要":
+        from page_digest import render_digest_page
         # 免费内容先展示市场叙事，再展示原始摘要；投递权益在页内处理。
         render_digest_page()
     elif page == "📋 晚间复盘与次日计划":
+        from page_evening_plan import render_evening_plan_page
         # 六大客观选股池与181法则库免费引流；战法分周期胜率矩阵与自选股战法共振诊断锁 VIP（页内处理）
         render_evening_plan_page()
     elif page == "📝 复盘答卷":
+        from page_review import render_review_page
         # 填卷免费养成每日习惯；历史对比+命中率是 VIP（页内自行处理付费墙）
         render_review_page()
     elif page == "⭐ 我的池子 (每日复盘)":
         if not auth.is_logged_in():
             render_login_lock("⭐ 我的池子 (个人每日复盘)")
         else:
+            from page_watchlist import render_watchlist_page
             render_watchlist_page()
     elif page == "🎯 战绩回看":
+        from page_scorecard import render_scorecard_page
         render_scorecard_page()
     elif page == "⚡ 实时行情 + 技术分析":
+        from page_live_quote import render_live_quote_page
         render_live_quote_page()
     elif page == "🔥 强势股":
         df_stock = load_data("data/strong_stocks.csv")
@@ -887,10 +887,13 @@ def main():
         with t2: render_breakout_content(df_breakout)
         with t3: render_etf_content(df_etf)
     elif page == "🌐 宏观与股债性价比":
+        from page_macro_erp import render_macro_erp_page
         render_macro_erp_page()
     elif page == "📈 资金与基差":
+        from page_market_observatory import render_market_observatory
         render_market_observatory()
     elif page == "🌍 海外预期与链上市场":
+        from page_market_observatory import render_market_observatory
         render_market_observatory(global_page=True)
     elif page == "🇺🇸 美股期权策略":
         from page_us_options import render_us_options
@@ -898,14 +901,17 @@ def main():
     elif page == "⚡ 投机与套利":
         render_arbitrage_page()
     elif page == "🧭 题材接力预案":
+        from page_core_driver import render_core_driver_page
         render_core_driver_page()
     elif page == "📚 机构持仓披露":
         render_guru_tracker()
     elif page == "📏 黄金分割参考位":
+        from page_fibonacci import render_fibonacci_chart
         render_fibonacci_chart()
     elif page == "📖 使用说明文档":
         render_manual_page()
     elif page == "📰 资讯雷达":
+        from page_news import render_news_page
         render_news_page()
 
 if __name__ == "__main__":

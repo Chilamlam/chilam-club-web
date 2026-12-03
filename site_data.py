@@ -17,6 +17,11 @@ def _file(path):
         return str(full), None
 
 
+def file_revision(paths):
+    """Small cache key that changes when a published input is replaced."""
+    return tuple(_file(path) for path in paths)
+
+
 @st.cache_data(ttl=600, max_entries=128, show_spinner=False)
 def _csv(path, revision):
     try:
