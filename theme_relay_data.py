@@ -90,9 +90,9 @@ def load_series():
     return dict(archive,series={**base,**archive.get("series",{})})
 
 
-def suspension_evidence(symbol, dates):
+def suspension_evidence(symbol, dates, token=None):
     """Verify each missing date against explicit full-session suspension records."""
-    token = os.environ.get('TUSHARE_TOKEN') or os.environ.get('QP_TUSHARE_TOKEN')
+    token = token or os.environ.get('TUSHARE_TOKEN') or os.environ.get('QP_TUSHARE_TOKEN')
     if not token:
         raise ValueError('未配置停牌核验凭据')
     from tushare.pro.client import DataApi
@@ -110,10 +110,12 @@ def suspension_evidence(symbol, dates):
                 reason='窗口含已核实停牌日，连续交易日模型暂不计算')
 
 
-def refresh_prices(archive, stocks, date):
+def refresh_prices(archive, stocks, date, *, credential=None, reuse_archive=False):
     targets = {}
     errors = []
     exclusions = []
+    token = credential or os.environ.get('TUSHARE_TOKEN') or os.environ.get('QP_TUSHARE_TOKEN')
+    calendar = bars.calendar_dates()
     for stock in stocks:
         try:
             rules=windows.market_rules(stock['symbol'],stock['name'])
@@ -124,23 +126,33 @@ def refresh_prices(archive, stocks, date):
     fetched = {}
     def fetch(symbol):
         try:
-            rows=bars.fetch_series(symbol,date)
+            if reuse_archive:
+                saved=[r for r in archive.get('series',{}).get(symbol,[]) if r['date'] <= date]
+                try:
+                    windows.aligned(saved,saved,calendar,date)
+                except ValueError:
+                    pass
+                else:
+                    return symbol,saved,None
+            rows=(bars.fetch_tushare_series(symbol,date,token) if token else bars.fetch_series(symbol,date))
             if symbol in targets.values() and rows[-1]['date'] != date:
                 raise ValueError('指数缺少所选日收盘')
             return symbol, rows, None
-        except (requests.RequestException,ValueError,KeyError,TypeError,IndexError) as exc:
-            return symbol,None,type(exc).__name__
+        except Exception as exc:
+            status = getattr(getattr(exc, 'response', None), 'status_code', None)
+            return symbol,None,type(exc).__name__ + (f' HTTP {status}' if status else '')
     with ThreadPoolExecutor(max_workers=6) as executor:
         for symbol,rows,error in executor.map(fetch,symbols):
             if error: errors.append(f"{symbol}：{error}")
             else: fetched[symbol]=rows
     result=dict(archive,series=dict(archive.get('series',{})),errors=errors,
-                calculation_exclusions=exclusions,expected_date=date,checked_at=beijing_now().isoformat())
+                calculation_exclusions=exclusions,expected_date=date,checked_at=beijing_now().isoformat(),
+                price_source='Tushare 日线与复权因子 / 已核验归档' if token else '腾讯财经日线')
     for symbol,benchmark in targets.items():
         if symbol not in fetched or benchmark not in fetched: continue
         try:
             try:
-                windows.aligned(fetched[symbol],fetched[benchmark],bars.calendar_dates(),date)
+                windows.aligned(fetched[symbol],fetched[benchmark],calendar,date)
             except windows.MissingTradingDates as gap:
                 index_dates = {r['date'] for r in fetched[benchmark]}
                 stock_dates = {r['date'] for r in fetched[symbol]}
@@ -148,7 +160,8 @@ def refresh_prices(archive, stocks, date):
                 if not set(gap.dates) <= index_dates or set(gap.dates) & stock_dates:
                     raise
                 try:
-                    evidence = suspension_evidence(symbol, gap.dates)
+                    evidence = (suspension_evidence(symbol, gap.dates, token=token) if token
+                                else suspension_evidence(symbol, gap.dates))
                 except Exception as exc:
                     raise ValueError(f'停牌核验失败（{type(exc).__name__}），保留缺数告警') from exc
                 if evidence is None:
@@ -182,6 +195,6 @@ def refresh():
             if previous:
                 tracked.setdefault(previous['symbol'],previous)
                 break
-    archive=refresh_prices(load_series(),list(tracked.values()),date)
+    archive=refresh_prices(load_series(),list(tracked.values()),date,reuse_archive=True)
     bars.save(archive,SERIES_PATH)
     return pool,archive

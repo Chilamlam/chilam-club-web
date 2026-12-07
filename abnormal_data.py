@@ -72,6 +72,34 @@ def fetch_series(symbol, end):
     return result
 
 
+def fetch_tushare_series(symbol, end, token):
+    """Dated authorized daily bars; adjust the whole history on one factor scale."""
+    from tushare.pro.client import DataApi
+    api = DataApi(token, timeout=15)
+    code = symbol[2:] + '.' + symbol[:2].upper()
+    start = (dt.date.fromisoformat(end) - dt.timedelta(days=550)).strftime('%Y%m%d')
+    query = dict(ts_code=code, start_date=start, end_date=end.replace('-', ''))
+    is_index = symbol.startswith(('sz399', 'sh000'))
+    frame = (api.index_daily if is_index else api.daily)(**query,
+        fields='ts_code,trade_date,open,close,high,low,vol')
+    records = frame.to_dict('records')
+    if not records or any(r.get('ts_code') != code or not start <= str(r['trade_date']) <= query['end_date'] for r in records):
+        raise ValueError('Tushare 行情代码或日期不符')
+    raw = [[dt.datetime.strptime(str(r['trade_date']), '%Y%m%d').date().isoformat(),
+            r['open'],r['close'],r['high'],r['low'],r['vol']] for r in records]
+    rows = parse_bars({'data':{symbol:{'day':raw}}},symbol)
+    if is_index:
+        return [dict(r,adj_close=r['close']) for r in rows]
+    factors = api.adj_factor(**query,fields='ts_code,trade_date,adj_factor').to_dict('records')
+    lookup = {dt.datetime.strptime(str(r['trade_date']), '%Y%m%d').date().isoformat():float(r['adj_factor'])
+              for r in factors if r.get('ts_code') == code}
+    if len(lookup) != len(factors) or any(r['date'] not in lookup or not math.isfinite(lookup[r['date']])
+                                       or lookup[r['date']] <= 0 for r in rows):
+        raise ValueError('Tushare 复权因子缺失或无效，未混用未复权价格')
+    anchor = lookup[rows[-1]['date']]
+    return [dict(r,adj_close=r['close']*lookup[r['date']]/anchor) for r in rows]
+
+
 def merge_series(old, fresh):
     if not fresh or (old and fresh[-1]["date"] < old[-1]["date"]):
         raise ValueError("行情日期回退")

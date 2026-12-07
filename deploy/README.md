@@ -144,6 +144,10 @@ matching archive and analysis needs no live request; missing history is fetched
 through the dated Tushare channel. Relay histories retain explicit, individually
 verified suspension exclusions. They remain unavailable to the continuous-day
 calculator; unknown gaps, missing index data and network failures remain errors.
+When Tushare is configured, relay prices use its dated stock/index daily data
+and adjustment factors. Complete, validated history for the same target date is
+reused before requesting prices. This avoids repeated public-feed requests during
+repair and removes the server's dependency on the Tencent public endpoint.
 
 `daily --dry-run` performs real upstream data requests in isolation, including
 the existing data-generation API calls, but has no publication/account/delivery

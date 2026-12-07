@@ -91,6 +91,57 @@ class SuspensionRecoveryTests(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 relay.suspension_evidence('sz300703', ['2026-11-24'])
 
+    def test_dated_complete_cache_avoids_all_price_requests(self):
+        with patch.object(bars,'fetch_series') as public, patch.object(bars,'fetch_tushare_series') as authorized, \
+             patch.object(bars,'calendar_dates',return_value=CALENDAR):
+            result=relay.refresh_prices(PRICES,[STOCK],DAY,credential='fixture',reuse_archive=True)
+        self.assertEqual(result['errors'],[])
+        public.assert_not_called();authorized.assert_not_called()
+
+    def test_new_date_uses_authorized_source_and_retains_network_failures(self):
+        with patch.object(bars,'fetch_series') as public, \
+             patch.object(bars,'fetch_tushare_series',side_effect=Exception('upstream unavailable')) as authorized, \
+             patch.object(bars,'calendar_dates',return_value=CALENDAR):
+            result=relay.refresh_prices(PRICES,[STOCK],'2026-11-26',credential='fixture',reuse_archive=True)
+        self.assertEqual(len(result['errors']),2)
+        self.assertEqual(result['series'],PRICES['series'])
+        self.assertEqual(authorized.call_count,2)
+        public.assert_not_called()
+
+
+class AuthorizedPriceTests(unittest.TestCase):
+    def setUp(self):
+        self.rows=PRICES['series'][STOCK['symbol']][-40:]
+        self.daily=pd.DataFrame([dict(ts_code='300703.SZ',trade_date=r['date'].replace('-',''),
+            open=r['open'],high=r['high'],low=r['low'],close=r['close'],vol=r['volume']) for r in self.rows])
+        self.factors=pd.DataFrame([dict(ts_code='300703.SZ',trade_date=r['date'].replace('-',''),
+            adj_factor=1 if i<20 else 2) for i,r in enumerate(self.rows)])
+        self.api=Mock()
+        self.api.daily.return_value=self.daily
+        self.api.adj_factor.return_value=self.factors
+        self.patcher=patch('tushare.pro.client.DataApi',return_value=self.api)
+        self.patcher.start();self.addCleanup(self.patcher.stop)
+
+    def test_adjusted_prices_use_matching_factors_on_one_scale(self):
+        rows=bars.fetch_tushare_series('sz300703',DAY,'fixture')
+        self.assertEqual(rows[-1]['adj_close'],rows[-1]['close'])
+        self.assertEqual(rows[0]['adj_close'],rows[0]['close']/2)
+        self.assertEqual(self.api.daily.call_args.kwargs['end_date'],'20261125')
+
+    def test_missing_factor_wrong_symbol_or_future_price_is_rejected(self):
+        self.api.adj_factor.return_value=self.factors.iloc[1:]
+        with self.assertRaises(ValueError):bars.fetch_tushare_series('sz300703',DAY,'fixture')
+        self.api.adj_factor.return_value=self.factors
+        for change in ({'ts_code':'000001.SZ'},{'trade_date':'20261126'}):
+            self.api.daily.return_value=self.daily.assign(**change)
+            with self.assertRaises(ValueError):bars.fetch_tushare_series('sz300703',DAY,'fixture')
+
+    def test_index_does_not_require_stock_adjustment_factors(self):
+        self.api.index_daily.return_value=self.daily.assign(ts_code='399102.SZ')
+        rows=bars.fetch_tushare_series('sz399102',DAY,'fixture')
+        self.assertTrue(all(r['adj_close']==r['close'] for r in rows))
+        self.api.adj_factor.assert_not_called()
+
 
 def sector_rows(day='2026-12-04', count=506):
     return pd.DataFrame([{'date':day,'code':f'BK{i:04d}','name':f'题材{i}',

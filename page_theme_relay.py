@@ -233,7 +233,8 @@ def render_theme_relay():
     contexts={r['symbol']:relay.price_context(series,r['symbol'],asof,calendar,r['name']) for r in shown}
     if st.button('更新龙头与当前候选的收盘行情',key=prefix+'_refresh'):
         with st.spinner('更新对应股票和分类指数…'):
-            refreshed=data.refresh_prices(archive,[leader]+members,asof)
+            from page_quantplay import _credential
+            refreshed=data.refresh_prices(archive,[leader]+members,asof,credential=_credential())
             st.session_state['relay_prices']=refreshed
         st.rerun()
     if archive.get('errors'):
