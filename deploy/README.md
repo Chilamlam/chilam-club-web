@@ -1,5 +1,29 @@
 # Seoul production deployment
 
+## QuantPlay research workbench release (2026-12-07)
+
+The research workbench requires a writable cache outside the immutable release.
+`chilam.service` now sets `QP_CACHE_DIR=/var/lib/chilam/quantplay-cache`.
+Create this directory for the `chilam` user before publishing the new release.
+The new `chilam-research.service` and `.timer` warm the same cache at 19:20 and
+21:40 Asia/Shanghai on weekdays. Install these units with the workbench release
+and enable the timer after validating a manual collection on the destination.
+
+The collector reads `QP_TUSHARE_TOKEN` or `TUSHARE_TOKEN` from the existing
+server secrets file through `QP_SECRETS_FILE`, including the existing
+`[db].TUSHARE_TOKEN` layout. Confirm one of those keys is
+configured without printing its value. Validate a manual collector run, Linux
+file locking, source dates and filled minute-track counts before enabling the
+timer. See `QUANTPLAY.md` for the component and data limitations.
+
+For this code release, retain the current data snapshot, credentials, batch
+timers and Caddy configuration. Seed only public-market JSON cache entries,
+preserving their modification times; never copy lock files or credentials.
+Record the previous release and service unit before atomically switching
+`/opt/chilam/current`. A code rollback restores that link and unit and stops the
+research timer if the older release has no collector. The sidebar product
+feedback entry records research view/date context for the existing inbox.
+
 The Tencent Seoul host serves `chilam.club` and `www.chilam.club` over HTTPS
 through Caddy. Streamlit listens only on `127.0.0.1:8501`. Production data,
 membership maintenance, review generation, scheduled delivery and recovery now

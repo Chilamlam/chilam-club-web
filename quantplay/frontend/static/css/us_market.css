@@ -1,0 +1,1852 @@
+/* 美股页：沿用整体情绪的白色、高密度数据表视觉。 */
+#UsTop30-tab {
+    color: #000;
+    font-family: Arial, sans-serif;
+}
+
+#UsTop30-tab .us-market-page {
+    width: 100%;
+    min-height: 760px;
+    padding: 6px;
+    background: #fff;
+    box-sizing: border-box;
+    overflow-x: auto;
+}
+
+.us-market-results-group {
+    display: grid;
+    grid-template-columns: var(--usm-hot-options-left-panel-width, max-content) max-content;
+    grid-template-rows: auto;
+    flex: 0 0 auto;
+    align-items: start;
+    width: max-content;
+    gap: 8px;
+    padding: 5px;
+    border: 2px solid #a78bfa;
+    background: #f5f3ff;
+    box-sizing: border-box;
+    margin-top: 7px;
+}
+
+/* 核心期权（2026-10-07）的工作区与 T 形看板包在一个作用域元素里；display: contents
+ * 让两者照常作为结果区网格的直接子项参与布局。 */
+.us-market-panel-scope { display: contents; }
+
+.us-market-workspace-panel {
+    grid-column: 1;
+    grid-row: 1;
+    width: max-content;
+}
+
+/* 热门期权左侧区域允许用户固定宽度；表格内容超过宽度时只在左侧滚动，
+ * 不再通过 max-content 把右侧焦点区反复推远或拉近。 */
+#UsTop30-tab .us-market-workspace-panel:is([data-usm-workspace-panel="hot-options"], [data-usm-workspace-panel="core-options"]) {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+}
+#UsTop30-tab :is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+#UsTop30-tab .us-market-workspace-panel[hidden] { display: none; }
+
+.us-market-panel {
+    flex: 0 0 auto;
+    width: max-content;
+    min-width: max-content;
+    margin: 0;
+    padding: 0;
+    border: 1px solid #e5e7eb;
+    background: #fff;
+}
+
+.us-market-panel-header {
+    min-height: 34px;
+    padding: 4px 6px 0;
+    border-bottom: 1px solid #ddd6fe;
+    box-sizing: border-box;
+}
+
+.us-market-panel-header .qp-panel-header {
+    min-height: 25px;
+    margin-bottom: 0 !important;
+}
+
+
+
+.us-market-option-detail-host,
+.us-market-realtime-table-host {
+    background: #fff;
+}
+
+
+.us-market-option-detail-pane[hidden] { display: none; }
+.us-market-option-detail-pane {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    position: sticky;
+    top: 6px;
+    width: max-content;
+    min-width: max-content;
+    max-width: none;
+    box-sizing: border-box;
+}
+/* 核心期权右侧「期权T形看板 / K线」两个视图的切换行（2026-10-07）：Tab 皮肤用公共 .qp-card-tab，
+   右边是当前股票名与关闭按钮。K线视图里的图表区去掉原来放在左侧时的顶部分隔线。 */
+.usm-detail-tabs-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+.usm-detail-tabs-row .usm-detail-stock-name {
+    font-weight: 700;
+    color: var(--qp-text, inherit);
+}
+.usm-detail-tabs-row .us-market-option-close { margin-left: auto; }
+#us-market-core-option-detail-pane { top: var(--usm-core-detail-top, 6px); }
+.usm-detail-kline {
+    max-height: calc(var(--usm-core-detail-max-height, 100vh) - 40px);
+    overflow-y: auto;
+    /* 宽度就是设置里的总宽度，不出现横向滚动；纵向滚动条预留位置，出现时不挤压图表。 */
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+}
+.usm-kline-toolbar { justify-content: flex-start; }
+.usm-kline-toolbar .us-market-option-stock-period { margin-left: 0; }
+.usm-kline-toolbar #us-market-core-option-stock-trend-settings { margin-left: auto; }
+.usm-detail-kline .us-market-option-stock-trend-section {
+    margin-top: 0;
+    border-top: 0;
+    padding: 0;
+}
+.us-market-option-detail-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+.us-market-option-detail-header > div:first-child {
+    display: grid;
+    min-width: 0;
+    max-width: 100%;
+    gap: 6px;
+}
+.us-market-option-detail-actions {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+.us-market-option-detail-title-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+:is(#us-market-option-detail-title, #us-market-core-option-detail-title) {
+    color: #4f46e5;
+    font-size: 16px;
+    line-height: 1.35;
+}
+.us-market-option-detail-date {
+    color: var(--qp-grey-purple-8, #6b5ca5);
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+:is(#us-market-option-detail-meta, #us-market-core-option-detail-meta) {
+    color: var(--qp-text-muted, #64748b);
+    font-size: 14px;
+    line-height: 1.35;
+}
+.us-market-option-detail-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    color: var(--qp-text-muted, #64748b);
+    font-size: 14px;
+    line-height: 1.3;
+}
+.us-market-option-detail-controls label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+.us-market-option-columns-wrap {
+    position: relative;
+    display: inline-block;
+}
+.us-market-option-columns-toggle {
+    height: 27px;
+    padding: 0 8px;
+    border: 1px solid #2f7fe0;
+    border-radius: 4px;
+    background: var(--qp-bg, #fff);
+    color: #2f7fe0;
+    font: inherit;
+    cursor: pointer;
+}
+.us-market-option-columns-toggle:hover,
+.us-market-option-columns-toggle[aria-expanded="true"] {
+    border-color: #2f7fe0;
+    background: #eef5ff;
+    color: #2f7fe0;
+}
+.us-market-option-columns-panel[hidden] { display: none !important; }
+.us-market-option-columns-panel {
+    position: absolute;
+    z-index: 10040;
+    top: calc(100% + 5px);
+    left: 0;
+}
+.us-market-option-t-display-controls {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+.us-market-option-t-display-controls[hidden] { display: none; }
+.us-market-option-t-display-controls::before {
+    content: '列展示';
+    color: var(--qp-text-muted, #64748b);
+    font-size: 13px;
+    font-weight: 600;
+}
+.us-market-option-t-quick-button {
+    min-height: 27px;
+    padding: 2px 8px;
+    border: 1px solid var(--qp-border, #cbd5e1);
+    border-radius: 4px;
+    background: var(--qp-bg, #fff);
+    color: var(--qp-text-muted, #64748b);
+    font-size: 13px;
+    cursor: pointer;
+}
+.us-market-option-t-quick-button.is-active {
+    border-color: #2f7fe0;
+    background: #eef5ff;
+    color: #2f7fe0;
+    font-weight: 700;
+}
+.us-market-hot-options-columns-wrap {
+    position: relative;
+    display: inline-block;
+    margin: 0 6px;
+}
+.us-market-hot-options-columns-toggle {
+    height: 27px;
+    padding: 0 8px;
+    border: 1px solid #2f7fe0;
+    border-radius: 4px;
+    background: var(--qp-bg, #fff);
+    color: #2f7fe0;
+    font: inherit;
+    cursor: pointer;
+}
+.us-market-hot-options-columns-toggle:hover,
+.us-market-hot-options-columns-toggle[aria-expanded="true"] {
+    background: #eef5ff;
+}
+.us-market-hot-options-columns-panel[hidden] { display: none !important; }
+.us-market-hot-options-columns-panel {
+    position: absolute;
+    z-index: 10040;
+    top: calc(100% + 5px);
+    left: 0;
+}
+.us-market-option-detail-controls input[type="number"] {
+    width: 54px;
+    height: 27px;
+    box-sizing: border-box;
+    padding: 0 5px;
+    border: 1px solid var(--qp-border, currentColor);
+    border-radius: 4px;
+    background: #fff;
+    color: var(--qp-text, #111827);
+    font-size: 14px;
+}
+.us-market-option-close {
+    min-width: 24px;
+    padding: 0 5px;
+    border: 1px solid var(--qp-border, #e5e7eb);
+    border-radius: 4px;
+    background: var(--qp-bg, Canvas);
+    color: var(--qp-text-muted, currentColor);
+    font: 700 17px/22px Arial, sans-serif;
+    cursor: pointer;
+}
+.us-market-option-catalog-quality[hidden] { display: none; }
+.us-market-option-catalog-quality {
+    margin: 8px 10px 0;
+    padding: 7px 9px;
+    border: 1px solid #f1d79a;
+    border-radius: 5px;
+    background: #fffaf0;
+    color: #7a5812;
+    font: 12px/1.45 Arial, sans-serif;
+}
+.us-market-option-replay-inline {
+    --usm-option-replay-width: 1180px;
+    --usm-option-replay-thumb-size: 16px;
+    --usm-option-replay-grid: 116px 92px 92px 48px minmax(300px, 9fr) minmax(72px, 1fr);
+    display: grid;
+    gap: 4px;
+    width: var(--usm-option-replay-width);
+    min-width: var(--usm-option-replay-width);
+    max-width: var(--usm-option-replay-width);
+    box-sizing: border-box;
+    padding: 5px 6px;
+    border: 1px solid var(--qp-border, #cbd5e1);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--qp-accent-soft, #f5f3ff) 68%, #fff);
+}
+.us-market-option-replay-controls {
+    display: grid;
+    grid-template-columns: var(--usm-option-replay-grid);
+    align-items: center;
+    column-gap: 5px;
+    min-width: 0;
+}
+.us-market-option-replay-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    min-width: 0;
+    padding-left: 2px;
+}
+.us-market-option-replay-label {
+    flex: 0 0 auto;
+    padding: 3px 6px;
+    border-radius: 4px;
+    background: var(--qp-accent-soft, #f5f3ff);
+    color: var(--qp-accent, #4f46e5);
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.us-market-option-replay-inline[hidden] { display: none; }
+/* 回放时间轴右侧：本根 5m / 15m 距收线倒计时。数字比正文大一号，进度条 4px。 */
+.us-market-option-replay-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+.us-market-bar-countdown {
+    display: grid;
+    align-content: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    min-width: 128px;
+    padding: 5px 10px;
+    border: 1px solid var(--qp-border, #cbd5e1);
+    border-radius: 6px;
+    background: var(--qp-bg, #fff);
+}
+.us-market-bar-countdown-item {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: baseline;
+    column-gap: 8px;
+    row-gap: 2px;
+}
+.us-market-bar-countdown-label {
+    color: var(--qp-text-muted, #64748b);
+    font-size: 12px;
+    white-space: nowrap;
+}
+.us-market-bar-countdown-value {
+    color: var(--qp-text, #1e293b);
+    font-size: 16px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+    text-align: right;
+}
+.us-market-bar-countdown-track {
+    grid-column: 1 / -1;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--qp-border, #e2e8f0);
+    overflow: hidden;
+}
+.us-market-bar-countdown-track > span {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--qp-accent, #4f46e5);
+}
+.us-market-bar-countdown-item.is-warning .us-market-bar-countdown-value { color: var(--qp-warning, #b45309); }
+.us-market-bar-countdown-item.is-warning .us-market-bar-countdown-track > span { background: var(--qp-warning, #b45309); }
+.us-market-bar-countdown.is-idle .us-market-bar-countdown-value { color: var(--qp-text-muted, #94a3b8); }
+.us-market-option-replay-controls > button:not(.qp-help-toggle) {
+    flex: 0 0 auto;
+    min-width: 58px;
+    height: 27px;
+    padding: 0 7px;
+    border: 1px solid var(--qp-border, #cbd5e1);
+    border-radius: 5px;
+    background: var(--qp-bg, #fff);
+    color: var(--qp-text, #334155);
+    font-size: 13px;
+    line-height: 18px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.us-market-option-replay-controls > button:not(.qp-help-toggle):disabled {
+    opacity: .45;
+    cursor: default;
+}
+/* 上一分钟 / 下一分钟：实心蓝底白字加粗，和灰白的其他控件拉开；颜色由面板按体系色注入。 */
+.us-market-option-replay-controls > button.us-market-option-replay-step {
+    min-width: 0;
+    padding: 0 6px;
+    border-color: var(--usm-replay-step-bg, currentColor);
+    background: var(--usm-replay-step-bg, transparent);
+    color: var(--usm-replay-step-text, inherit);
+    font-weight: 700;
+}
+.us-market-option-replay-controls > button.us-market-option-replay-step:not(:disabled):hover {
+    border-color: var(--usm-replay-step-hover, currentColor);
+    background: var(--usm-replay-step-hover, transparent);
+}
+.us-market-option-replay-controls > button.us-market-option-replay-step:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--usm-replay-step-bg, currentColor) 30%, transparent);
+    outline-offset: 2px;
+}
+.us-market-option-replay-time {
+    flex: 0 0 44px;
+    width: 44px;
+    color: var(--qp-accent, #2563eb);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 27px;
+    text-align: center;
+    white-space: nowrap;
+}
+.us-market-option-replay-meta [data-usm-option-replay-status],
+.us-market-option-replay-meta [data-usm-option-replay-coverage] {
+    flex: 0 1 auto;
+    min-width: 180px;
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--qp-text-muted, #64748b);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.us-market-option-replay-controls progress {
+    flex: 1 1 0;
+    width: 100%;
+    min-width: 0;
+    height: 7px;
+}
+.us-market-option-replay-controls input[type="range"] {
+    height: var(--usm-option-replay-thumb-size);
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    appearance: none;
+    background: transparent;
+    accent-color: var(--qp-accent, #4f46e5);
+}
+.us-market-option-replay-controls input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--qp-border-strong, #94a3b8);
+}
+.us-market-option-replay-controls input[type="range"]::-webkit-slider-thumb {
+    width: var(--usm-option-replay-thumb-size);
+    height: var(--usm-option-replay-thumb-size);
+    margin-top: -6px;
+    appearance: none;
+    border: 2px solid var(--qp-bg, #fff);
+    border-radius: 50%;
+    background: var(--qp-accent, #4f46e5);
+    box-shadow: 0 0 0 1px var(--qp-accent, #4f46e5);
+}
+.us-market-option-replay-controls input[type="range"]::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--qp-border-strong, #94a3b8);
+}
+.us-market-option-replay-controls input[type="range"]::-moz-range-thumb {
+    width: var(--usm-option-replay-thumb-size);
+    height: var(--usm-option-replay-thumb-size);
+    border: 2px solid var(--qp-bg, #fff);
+    border-radius: 50%;
+    background: var(--qp-accent, #4f46e5);
+    box-shadow: 0 0 0 1px var(--qp-accent, #4f46e5);
+}
+.us-market-option-replay-controls input[type="range"]:disabled { opacity: .45; }
+.us-market-option-replay-aux {
+    display: inline-flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+}
+.us-market-option-replay-live {
+    min-height: 27px;
+    padding: 2px 8px;
+    border: 1px solid var(--qp-accent, #4f46e5);
+    border-radius: 5px;
+    background: var(--qp-bg, #fff);
+    color: var(--qp-accent, #4f46e5);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.us-market-option-replay-live:hover:not(:disabled) {
+    background: var(--qp-accent-soft, #f5f3ff);
+}
+.us-market-option-replay-live:disabled {
+    border-color: var(--qp-border, #cbd5e1);
+    color: var(--qp-text-muted, #64748b);
+    cursor: default;
+}
+.us-market-hot-help-alert { color: #dc2626 !important; }
+.us-market-hot-help-chip {
+    display: inline-block;
+    margin: 4px 5px 0 0;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.us-market-hot-help-chip.is-strong { background: #fee2e2; color: #b91c1c; }
+.us-market-hot-help-chip.is-light { background: #fef3c7; color: #92400e; }
+/* 顶行加载指示：文字留给状态栏，这里只做可见的旋转指示，避免重复“读取中”。 */
+.us-market-option-replay-controls [data-usm-option-replay-loading] {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    vertical-align: -2px;
+    opacity: 0.75;
+    animation: us-market-replay-loading-spin 0.8s linear infinite;
+}
+.us-market-option-replay-controls [data-usm-option-replay-loading][hidden] {
+    display: none;
+}
+@keyframes us-market-replay-loading-spin {
+    to { transform: rotate(360deg); }
+}
+.us-market-option-replay-info {
+    --qp-help-size: 18px;
+    --qp-help-font-size: 12px;
+}
+
+@media (max-width: 720px) {
+    .us-market-option-replay-controls > button:not(.qp-help-toggle) {
+        min-width: 52px;
+        padding-left: 5px;
+        padding-right: 5px;
+    }
+}
+.us-market-option-detail-host,
+.us-market-realtime-table-host { overflow-x: auto; }
+
+.us-market-option-stock-trend-section[hidden],
+.us-market-option-contract-trend-section[hidden] { display: none; }
+.us-market-option-stock-trend-section,
+.us-market-option-contract-trend-section {
+    width: 1180px;
+    margin-top: 8px;
+    padding: 0 8px 8px;
+    border-top: 1px solid var(--qp-border, #e5e7eb);
+    background: var(--qp-bg, #fff);
+    box-sizing: border-box;
+}
+.us-market-option-trend-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    gap: 10px;
+    padding: 4px 1px;
+    box-sizing: border-box;
+    color: var(--qp-text-muted, #64748b);
+    font-size: 12px;
+    white-space: nowrap;
+}
+.us-market-option-stock-period {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+    color: var(--qp-text-muted, #64748b);
+}
+.us-market-option-stock-period-label { font-weight: 700; }
+.us-market-option-stock-period label {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    cursor: pointer;
+}
+.us-market-option-stock-period input { margin: 0; accent-color: var(--qp-accent, #2563eb); }
+.us-market-option-stock-trend-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+.us-market-option-trend-chart-card {
+    min-width: 0;
+    border: 1px solid var(--qp-border, #e5e7eb);
+    border-radius: 5px;
+    background: var(--qp-bg, #fff);
+    overflow: hidden;
+}
+.us-market-option-trend-chart-card > .chart-toggle-btn {
+    top: 4px;
+    left: 5px;
+    min-width: 20px;
+    padding: 1px 4px;
+    box-sizing: border-box;
+    font-size: 12px;
+    text-align: center;
+}
+.us-market-option-contract-trend-section > .us-market-option-trend-chart-card {
+    width: 100%;
+}
+.us-market-option-trend-card-title {
+    min-height: 28px;
+    padding: 5px 8px 5px 32px;
+    border-bottom: 1px solid var(--qp-border, #e5e7eb);
+    box-sizing: border-box;
+    color: var(--qp-text, #111827);
+    font-size: 13px;
+    font-weight: 700;
+}
+.us-market-option-trend-chart-card.chart-collapsed > .us-market-option-trend-card-title {
+    min-height: 26px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    border-bottom: 0;
+}
+.us-market-option-trend-chart {
+    width: 100%;
+    box-sizing: border-box;
+}
+.us-market-option-trend-chart.is-stock-daily { height: 360px; }
+.us-market-option-trend-chart.is-stock-turnover,
+.us-market-option-trend-chart.is-stock-iv { height: 300px; }
+.us-market-option-trend-chart.is-contract-intraday {
+    height: 690px;
+    min-height: 520px;
+}
+.us-market-option-trend-chart > .us-market-empty {
+    display: flex;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+}
+
+.us-option-t-board {
+    overflow: auto;
+    max-width: calc(100vw - 24px);
+    background: var(--qp-bg, #fff);
+}
+.us-option-t-table {
+    width: max-content;
+    border-collapse: separate;
+    border-spacing: 0;
+    color: var(--qp-text, #111827);
+    font: 12px/1.15 Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.us-option-t-table th,
+.us-option-t-table td {
+    min-width: 44px;
+    height: 22px;
+    padding: 1px 4px;
+    border-right: 1px solid var(--usopt-border);
+    border-bottom: 1px solid var(--usopt-border);
+    box-sizing: border-box;
+}
+.us-option-t-table th:first-child,
+.us-option-t-table td:first-child { border-left: 1px solid var(--usopt-border); }
+.us-option-t-table thead tr:first-child th { border-top: 1px solid var(--usopt-border); }
+.us-option-t-table th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    height: 24px;
+    font-weight: 700;
+    text-align: center;
+}
+.us-option-t-table .us-option-t-group-head th {
+    top: 0;
+    height: 26px;
+    font-size: 12px;
+    letter-spacing: .5px;
+}
+.us-option-t-table thead tr:nth-child(2) th { top: 26px; }
+.us-option-t-call-group,
+.us-option-t-call { background: var(--usopt-call-head); color: var(--usopt-call-text); }
+.us-option-t-put-group,
+.us-option-t-put { background: var(--usopt-put-head); color: var(--usopt-put-text); }
+.us-option-t-axis-group,
+.us-option-t-axis,
+.us-option-t-strike,
+.us-option-t-target { background: var(--usopt-axis-bg); color: var(--usopt-axis-text); }
+.us-option-t-call { background: var(--usopt-call-head); }
+.us-option-t-put { background: var(--usopt-put-head); }
+/* 表头三区底色：全站 `.container th` 的灰底优先级比单类名高，这里用 thead th 限定压过它。 */
+.us-option-t-table thead th.us-option-t-call-group,
+.us-option-t-table thead th.us-option-t-call { background: var(--usopt-call-head); }
+.us-option-t-table thead th.us-option-t-put-group,
+.us-option-t-table thead th.us-option-t-put { background: var(--usopt-put-head); }
+.us-option-t-table thead th.us-option-t-axis-group,
+.us-option-t-table thead th.us-option-t-axis { background: var(--usopt-axis-head); }
+.us-option-t-metric.us-option-t-call {
+    background: var(--usopt-call-bg);
+    text-align: right;
+}
+.us-option-t-metric.us-option-t-put {
+    background: var(--usopt-put-bg);
+    text-align: left;
+}
+.us-option-t-metric[data-contract-code] {
+    cursor: pointer;
+    transition: filter .12s ease, box-shadow .12s ease;
+}
+.us-option-t-metric[data-contract-code]:hover {
+    filter: brightness(.96);
+    box-shadow: inset 0 0 0 2px var(--qp-accent, #4f46e5);
+}
+.us-option-t-metric[data-metric="pct_change"],
+.us-option-t-metric[data-metric="price_pct_5m"],
+.us-option-t-metric[data-metric="price_pct_15m"] { min-width: 116px; }
+.us-option-t-metric[data-metric="last_price"] { min-width: 52px; }
+.us-option-t-metric[data-metric="volume"],
+.us-option-t-metric[data-metric="open_interest"] { min-width: 54px; }
+.us-option-t-composite {
+    display: grid;
+    width: 100%;
+    min-height: 1.15em;
+    grid-template-columns: minmax(0, 1fr) minmax(58px, auto);
+    align-items: stretch;
+}
+.us-option-t-composite-signal {
+    min-width: 0;
+    align-self: center;
+    white-space: nowrap;
+}
+.us-option-t-composite-signal.is-filled {
+    display: flex;
+    align-self: stretch;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 3px;
+}
+.us-option-t-composite-amount-wrap {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: flex-end;
+    padding-left: 4px;
+    margin-left: 4px;
+    border-left: 1px solid var(--usopt-border);
+}
+.us-option-t-composite-amount {
+    white-space: nowrap;
+}
+.us-option-t-table th[data-usm-option-t-column] { cursor: grab; }
+.us-option-t-table th[data-usm-option-t-column]:active { cursor: grabbing; }
+.us-option-t-table th[data-usm-option-t-column].is-dragover {
+    box-shadow: inset 0 -3px 0 var(--qp-accent, #4f46e5);
+}
+.us-option-t-strike {
+    min-width: 62px !important;
+    font-size: 13px;
+    font-weight: 700;
+    text-align: center;
+}
+.us-option-t-target {
+    min-width: 68px !important;
+    font-weight: 400;
+    text-align: center;
+}
+.us-option-t-target.is-up { color: var(--usopt-target-up); }
+.us-option-t-target.is-down { color: var(--usopt-target-down); }
+.us-option-t-table tr.is-atm td {
+    box-shadow: inset 0 1px 0 var(--usopt-axis-text), inset 0 -1px 0 var(--usopt-axis-text);
+}
+.us-option-t-table tr.is-replay-highlight-call td.us-option-t-call,
+.us-option-t-table td.us-option-t-call.is-replay-highlight {
+    background: color-mix(in srgb, var(--usopt-replay-call) 18%, var(--usopt-call-bg));
+    box-shadow: inset 0 0 0 1px var(--usopt-replay-call);
+}
+.us-option-t-table tr.is-replay-highlight-put td.us-option-t-put,
+.us-option-t-table td.us-option-t-put.is-replay-highlight {
+    background: color-mix(in srgb, var(--usopt-replay-put) 18%, var(--usopt-put-bg));
+    box-shadow: inset 0 0 0 1px var(--usopt-replay-put);
+}
+.us-option-t-table td.us-option-t-metric.is-default-focus {
+    position: relative;
+    z-index: 1;
+    font-weight: 800;
+    box-shadow: inset 0 0 0 2px var(--qp-accent, #4f46e5);
+}
+.us-option-t-table td.us-option-t-metric.is-selected-focus {
+    position: relative;
+    z-index: 2;
+    font-weight: 800;
+    box-shadow: inset 0 0 0 2px var(--qp-accent, #4f46e5),
+        0 0 0 1px color-mix(in srgb, var(--qp-accent, #4f46e5) 28%, transparent);
+}
+.us-option-t-table td.us-option-t-metric.is-user-selected-focus {
+    outline: 2px solid var(--qp-accent, #4f46e5);
+    outline-offset: -2px;
+}
+/* 用户选中的合约与分钟异动可以同时命中：保留两种背景/边框语义，
+   用户焦点用外圈强调，异动色仍由上面的 replay 规则提供。 */
+.us-option-t-table td.us-option-t-metric.is-selected-focus.is-replay-highlight {
+    box-shadow: inset 0 0 0 2px var(--qp-accent, #4f46e5),
+        inset 0 0 0 4px color-mix(in srgb, var(--qp-accent, #4f46e5) 36%, transparent),
+        0 0 0 1px color-mix(in srgb, var(--qp-accent, #4f46e5) 28%, transparent);
+}
+.us-option-t-table tr.is-replay-highlight-call td.us-option-t-strike,
+.us-option-t-table tr.is-replay-highlight-put td.us-option-t-strike {
+    font-weight: 800;
+}
+.us-option-t-table tbody tr:not(.us-option-t-spot-row):hover > td {
+    background-color: var(--qp-accent-soft, #f5f3ff);
+}
+.us-option-t-spot-row td {
+    height: 24px;
+    padding: 0;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--usopt-spot);
+    background: var(--qp-bg, #fff);
+}
+.us-option-t-spot-row td:nth-child(2) {
+    position: relative;
+    overflow: visible;
+    border-right-color: var(--usopt-spot);
+    text-align: center;
+}
+.us-option-t-spot-row > td:nth-child(2) > span {
+    display: inline-block;
+    transform: none;
+    padding: 1px 7px;
+    border: 1px solid var(--usopt-spot);
+    border-radius: 8px;
+    background: var(--qp-bg, #fff);
+    color: var(--usopt-spot);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 14px;
+}
+.us-option-t-spot-change {
+    margin-left: 6px;
+}
+.us-option-t-spot-change.is-up { color: var(--usopt-target-up); }
+.us-option-t-spot-change.is-down { color: var(--usopt-target-down); }
+.us-option-t-spot-change.is-flat { color: var(--usopt-target-flat); }
+/* 代码/股票/关注/期权异动四列是热门期权、核心期权与核心成分股共用的列配置，
+   悬停反馈与列宽一起共用，避免只改一边后几张表外观分叉。 */
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) td[data-col="name"] .us-market-realtime-stock,
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) td[data-col="ticker"] .us-market-realtime-ticker {
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-underline-offset: 2px;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) table.stock-table th[data-col="alert"],
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) table.stock-table td[data-col="alert"] {
+    width: 52px;
+    min-width: 52px;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) table.stock-table th[data-col="watch"],
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) table.stock-table td[data-col="watch"] {
+    width: 30px;
+    min-width: 30px;
+    max-width: 30px;
+    padding-left: 0;
+    padding-right: 0;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) table.stock-table th[data-col="ticker"],
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) table.stock-table td[data-col="ticker"] {
+    min-width: 58px;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) table.stock-table th[data-col="name"],
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) table.stock-table td[data-col="name"] {
+    min-width: 96px;
+    max-width: 148px;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) table.stock-table td[data-col="name"] .us-market-realtime-stock {
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) td[data-col="name"]:hover .us-market-realtime-stock,
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) td[data-col="ticker"]:hover .us-market-realtime-ticker {
+    text-decoration-color: currentColor;
+}
+.us-market-realtime-rank-pane {
+    margin-top: 0;
+}
+.us-market-realtime-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    white-space: nowrap;
+}
+.us-market-panel-header .qp-panel-header--split {
+    align-items: flex-start !important;
+    gap: 12px;
+    min-width: 0;
+}
+:is(#us-market-hot-options-title-row, #us-market-core-options-title-row) .qp-panel-header--split {
+    flex-wrap: wrap;
+}
+:is(#us-market-hot-options-title-row, #us-market-core-options-title-row) .qp-panel-header--split > div:first-child {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 10px;
+}
+:is(#us-market-hot-options-title-row, #us-market-core-options-title-row) .qp-panel-header--split > div:last-child {
+    display: flex;
+    flex: 1 1 420px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px 8px;
+    min-width: 260px;
+    margin-left: 0 !important;
+}
+:is(#us-market-hot-options-title-row, #us-market-core-options-title-row) :is(#us-market-hot-options-status, #us-market-core-options-status) {
+    /* 只显示时点与已过滤数，和右侧刷新信息同为 14px，不再用 12px 小字堆条件细节。 */
+    color: var(--qp-text-muted, #64748b);
+    font-size: 14px;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+:is(#us-market-hot-options-title-row, #us-market-core-options-title-row) :is(#us-market-hot-options-debug, #us-market-core-options-debug) {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+.us-market-realtime-meta {
+    color: var(--qp-text-muted, #64748b);
+    font-size: 12px;
+    font-weight: 400;
+}
+.us-market-debug-info {
+    color: var(--qp-text-muted, #64748b);
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+}
+.us-market-realtime-meta.us-market-mode-meta {
+    min-height: 20px;
+    padding-left: 14px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.45;
+}
+.us-market-realtime-stock,
+.us-market-realtime-ticker {
+    display: inline-flex;
+    align-items: baseline;
+    white-space: nowrap;
+}
+
+/* 盘中驾驶舱异动提示：等级由最近到期档期权的同合约 5 分钟涨幅增量决定；
+ * 正股动量和 Greeks 只作解释。动画只负责提醒，不改变数值本身。 */
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-alert-level-1 > td:first-child,
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-alert-level-2 > td:first-child,
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-alert-level-3 > td:first-child {
+    border-left: 3px solid var(--qp-danger, var(--qp-accent, currentColor)) !important;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert {
+    position: relative;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-alert-level-1 {
+    background: color-mix(in srgb, var(--qp-warning, #f59e0b) 5%, transparent);
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-alert-level-2 {
+    background: color-mix(in srgb, var(--qp-danger, var(--qp-accent, currentColor)) 5%, transparent);
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-alert-level-3 {
+    background: color-mix(in srgb, var(--qp-danger, var(--qp-accent, currentColor)) 10%, transparent);
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-alert-low-liquidity {
+    background: transparent;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-alert-low-liquidity > td:first-child {
+    border-left: 0 !important;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-alert-live {
+    /* 实盘提示使用两次慢呼吸：每次约1.5秒，总时长约3秒。 */
+    animation: us-market-hot-alert-breath 1.5s ease 2;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-replay-anomaly {
+    background: color-mix(in srgb, var(--qp-danger, #dc2626) 8%, transparent);
+    animation: us-market-hot-alert-breath 1.5s ease 2;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-replay-anomaly > td:first-child {
+    border-left: 4px solid var(--qp-danger, #dc2626) !important;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-replay-anomaly .us-market-realtime-ticker,
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-replay-anomaly .us-market-realtime-stock {
+    color: var(--qp-danger, #dc2626);
+    font-weight: 800;
+}
+/* 历史分钟回放只覆盖部分日榜标的时，保留完整 TopN 行但明确标记
+   当前分钟缺少该股归档，避免用户把日终静态字段误认为分钟事实。 */
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.is-replay-missing {
+    opacity: .62;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.is-replay-missing > td:first-child {
+    border-left: 4px solid #94a3b8 !important;
+}
+@keyframes us-market-hot-alert-breath {
+    /* 复用早期期权驾驶舱 Demo 的中段光晕曲线，并在起点补一段
+       透明到细边框的渐入：渐入 → 扩散光圈 → 淡回细边框；重复两次
+       形成约3秒的连续双呼吸，避免第一帧突然出现红框。 */
+    0% {
+        box-shadow: inset 0 0 0 0 transparent, 0 0 0 transparent;
+    }
+    18% {
+        box-shadow: inset 0 0 0 2px var(--qp-danger, #dc2626),
+            0 0 6px 1px color-mix(in srgb, var(--qp-danger, #dc2626) 24%, transparent);
+    }
+    50% {
+        box-shadow: inset 0 0 0 6px color-mix(in srgb, var(--qp-danger, #dc2626) 35%, transparent),
+            0 0 18px 4px color-mix(in srgb, var(--qp-danger, #dc2626) 45%, transparent);
+    }
+    100% {
+        box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--qp-danger, #dc2626) 30%, transparent),
+            0 0 6px 2px color-mix(in srgb, var(--qp-danger, #dc2626) 25%, transparent);
+    }
+}
+.us-market-option-alert-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--qp-danger, currentColor) 35%, transparent);
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--qp-danger, currentColor) 7%, transparent);
+    color: var(--qp-danger, var(--qp-accent, currentColor));
+    font: 700 12px/1 Arial, sans-serif;
+    cursor: pointer;
+}
+.us-market-option-alert-badge.is-alert-level-1 {
+    border-color: color-mix(in srgb, var(--qp-warning, #f59e0b) 65%, transparent);
+    background: color-mix(in srgb, var(--qp-warning, #f59e0b) 10%, transparent);
+    color: var(--qp-warning, #b45309);
+}
+.us-market-option-alert-badge.is-alert-level-2 {
+    border-color: color-mix(in srgb, var(--qp-orange, #f97316) 65%, transparent);
+    background: color-mix(in srgb, var(--qp-orange, #f97316) 10%, transparent);
+    color: var(--qp-orange, #c2410c);
+}
+.us-market-option-alert-badge.is-alert-level-3 {
+    border-color: color-mix(in srgb, var(--qp-danger, #dc2626) 65%, transparent);
+    background: color-mix(in srgb, var(--qp-danger, #dc2626) 12%, transparent);
+    color: var(--qp-danger, #b91c1c);
+}
+.us-market-option-alert-badge:hover,
+.us-market-option-alert-badge:focus-visible {
+    border-color: var(--qp-danger, currentColor);
+    background: color-mix(in srgb, var(--qp-danger, currentColor) 16%, transparent);
+    outline: 2px solid color-mix(in srgb, var(--qp-danger, currentColor) 30%, transparent);
+    outline-offset: 1px;
+}
+.us-market-option-alert-badge[data-alert-quality="low_liquidity"] {
+    border-color: color-mix(in srgb, var(--qp-warning, #f59e0b) 45%, transparent);
+    background: color-mix(in srgb, var(--qp-warning, #f59e0b) 9%, transparent);
+    color: var(--qp-warning, #b45309);
+}
+.us-market-hot-options-alert.is-alert-level-1 .us-market-option-alert-badge {
+    color: var(--qp-warning, #b45309);
+}
+
+/* 只剩闪电等级、不是回放异动的行：去掉底色，只留细边。 */
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert:not(.is-replay-anomaly) {
+    background: transparent;
+}
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert:not(.is-replay-anomaly) > td:first-child {
+    border-left: 2px solid color-mix(in srgb, var(--qp-warning, #f59e0b) 45%, transparent) !important;
+}
+/* 形态列：5m 形态之外同时成立的 15×N 次要标记；颜色与粗细由行内给（上涨紫色、下跌加粗绿字）。 */
+.us-market-trend-secondary {
+    font-size: 0.85em;
+}
+/* 形态·形成中：本根 5m 未收线，虚线框区别于已收线确认的实底；边框色由行内按方向给出。 */
+.us-market-trend-forming {
+    border: 1px dashed;
+    border-radius: 3px;
+    padding: 0 2px;
+}
+@keyframes us-market-hot-alert-pulse {
+    0%, 100% { box-shadow: inset 0 0 0 0 transparent; }
+    50% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--qp-danger, var(--qp-accent, currentColor)) 65%, transparent); }
+}
+@media (prefers-reduced-motion: reduce) {
+    :is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-alert-live,
+    :is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr.us-market-hot-options-alert.is-replay-anomaly {
+        animation: none;
+    }
+}
+
+.us-market-alert-debug-popover {
+    position: fixed;
+    z-index: 1300;
+    box-sizing: border-box;
+    padding: 13px 14px 12px;
+    border: 1px solid color-mix(in srgb, var(--qp-danger, #ef4444) 30%, var(--qp-border, #e5e7eb));
+    border-radius: 8px;
+    background: var(--qp-bg, #fff);
+    box-shadow: 0 12px 32px color-mix(in srgb, var(--qp-text, #111827) 20%, transparent);
+    color: var(--qp-text, #111827);
+    font: 14px/1.5 Arial, sans-serif;
+    overflow-y: auto;
+}
+.us-market-alert-debug-popover header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+.us-market-alert-debug-popover h3 {
+    margin: 0;
+    color: var(--qp-danger, var(--qp-accent, currentColor));
+    font-size: 16px;
+}
+.us-market-alert-debug-popover button[data-usm-alert-debug-close] {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--qp-border, #e5e7eb);
+    border-radius: 5px;
+    background: var(--qp-bg, #fff);
+    color: var(--qp-text-muted, #64748b);
+    font-size: 17px;
+    line-height: 20px;
+    cursor: pointer;
+}
+.us-market-alert-debug-popover dl {
+    display: grid;
+    grid-template-columns: 108px minmax(0, 1fr);
+    gap: 4px 10px;
+    margin: 0;
+}
+.us-market-alert-debug-popover dt { color: var(--qp-text-muted, #64748b); }
+.us-market-alert-debug-popover dd { margin: 0; font-variant-numeric: tabular-nums; }
+.us-market-alert-debug-popover .us-market-alert-debug-checks {
+    margin: 9px 0 0;
+    padding: 8px 9px;
+    border-radius: 5px;
+    background: var(--qp-accent-soft, #f5f3ff);
+    color: var(--qp-text, #334155);
+    white-space: normal;
+}
+.us-market-alert-debug-popover .us-market-alert-debug-note {
+    margin-top: 8px;
+    color: var(--qp-text-muted, #64748b);
+    font-size: 13px;
+}
+
+.us-market-concept-line { display: block; white-space: nowrap; }
+.us-market-empty { padding: 30px 8px; color: #64748b; text-align: center; }
+/* 游客可见窗口内没有美股交易日时的页面级空态（UsTop30Tab._setGuestWindowEmpty） */
+.us-market-guest-window-empty { padding: 80px 12px; font-size: 15px; line-height: 1.6; }
+
+.container #UsTop30-tab .us-market-option-detail-host table.stock-table,
+.container #UsTop30-tab .us-market-realtime-table-host table.stock-table {
+    width: max-content;
+    border-collapse: collapse;
+    background: #fff;
+    color: #000;
+    font: 13px/1.2 Arial, sans-serif;
+}
+.container #UsTop30-tab .us-market-option-detail-host table.stock-table th,
+.container #UsTop30-tab .us-market-realtime-table-host table.stock-table th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    height: 20px;
+    color: #000;
+    font-weight: 600;
+}
+.container #UsTop30-tab .us-market-option-detail-host table.stock-table td,
+.container #UsTop30-tab .us-market-realtime-table-host table.stock-table td {
+    height: 18px;
+    background-color: #fff;
+}
+.container #UsTop30-tab .us-market-option-detail-host table.stock-table tbody tr:hover td,
+.container #UsTop30-tab .us-market-realtime-table-host table.stock-table tbody tr:hover td {
+    background-color: #f5f3ff;
+}
+
+#us-market-realtime-table-host tbody tr[data-stock-code],
+:is(#us-market-hot-options-table-host, #us-market-core-options-table-host, #usm-core-members-table-host) tbody tr[data-stock-code] { cursor: pointer; }
+:is(#us-market-option-detail-host, #us-market-core-option-detail-host) table.stock-table,
+#us-market-realtime-table-host table.stock-table { font-size: 12px; }
+
+:is(#us-market-hot-options-workspace, #us-market-core-options-workspace) table.stock-table {
+    font-size: var(--usm-hot-options-font-size, 14px);
+}
+
+:is(#us-market-option-detail-pane, #us-market-core-option-detail-pane) .us-option-t-table {
+    font-size: var(--usm-hot-options-font-size, 14px);
+}
+
+/* 上面的通用表格规则使用了 font 简写且选择器优先级更高，会把字号按钮
+ * 设置的变量覆盖回 13px；这里用同一页面作用域明确覆盖，保证按钮真的改变
+ * 两张目标表的实际字号。T 形看板另外两个固定字号也必须跟随同一变量。 */
+.container #UsTop30-tab :is(#us-market-hot-options-workspace, #us-market-core-options-workspace) table.stock-table {
+    font-size: var(--usm-hot-options-font-size, 14px) !important;
+}
+.container #UsTop30-tab :is(#us-market-hot-options-workspace, #us-market-core-options-workspace) table.stock-table * {
+    font-size: var(--usm-hot-options-font-size, 14px) !important;
+}
+.container #UsTop30-tab :is(#us-market-option-detail-pane, #us-market-core-option-detail-pane) .us-option-t-table {
+    font-size: var(--usm-hot-options-font-size, 14px) !important;
+}
+.container #UsTop30-tab :is(#us-market-option-detail-pane, #us-market-core-option-detail-pane) .us-option-t-table * {
+    font-size: var(--usm-hot-options-font-size, 14px) !important;
+}
+
+.us-market-hot-options-font-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 4px;
+    white-space: nowrap;
+}
+.us-market-hot-options-font-btn,
+.us-market-hot-options-font-value {
+    min-width: 28px;
+    height: 24px;
+    padding: 1px 6px;
+    border: 1px solid var(--qp-border, #c4b5fd);
+    border-radius: 4px;
+    background: #fff;
+    color: var(--qp-accent, #4f46e5);
+    font: 600 13px/20px Arial, sans-serif;
+    cursor: pointer;
+}
+.us-market-hot-options-font-value { min-width: 46px; }
+.us-market-hot-options-font-btn:hover,
+.us-market-hot-options-font-value:hover {
+    background: var(--qp-accent-soft, #f5f3ff);
+}
+.us-market-hot-options-width-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 4px;
+    color: var(--qp-text-muted, #64748b);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.us-market-hot-options-width-controls input {
+    height: 24px;
+    width: 74px;
+    padding: 1px 5px;
+    border: 1px solid var(--qp-border, #c4b5fd);
+    border-radius: 4px;
+    background: #fff;
+    color: var(--qp-accent, #4f46e5);
+    font: 600 13px/20px Arial, sans-serif;
+    cursor: text;
+}
+.us-market-hot-options-width-controls > span {
+    margin-left: -2px;
+}
+
+.us-market-hot-options-config-row {
+    display: flex;
+    min-height: 38px;
+    padding: 7px 0 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px 10px;
+    border-top: 1px solid color-mix(in srgb, var(--qp-border, #e5e7eb) 72%, transparent);
+}
+.us-market-hot-options-filter-row {
+    /* 第一行专注筛选；展示/排序控件固定放到下一行。 */
+    border-top: 0;
+}
+.us-market-hot-options-display-row {
+    /* 与筛选行保持同一组控件样式，同时给两类操作提供清晰分隔。 */
+    padding-top: 6px;
+    padding-bottom: 7px;
+    gap: 7px 10px;
+}
+.us-market-hot-options-display-row > :is(#us-market-hot-options-display-controls, #us-market-core-options-display-controls) {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px 10px;
+}
+.us-market-hot-options-display-row .us-market-hot-options-settings-trigger {
+    margin-left: auto;
+}
+.us-market-hot-options-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 6px;
+    border: 1px solid color-mix(in srgb, var(--qp-border, #cbd5e1) 80%, transparent);
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--qp-bg-soft, #f8fafc) 80%, #fff);
+    color: var(--qp-text-muted, #475569);
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.us-market-hot-options-control select {
+    min-width: 92px;
+    height: 30px;
+    padding: 0 8px;
+    border: 1px solid var(--qp-border, currentColor);
+    border-radius: 5px;
+    color: var(--qp-text, currentColor);
+    background: var(--qp-bg, Canvas);
+    font-size: 14px;
+    font-weight: 700;
+}
+.us-market-hot-options-turnover-minute-control input {
+    width: 41px;
+    height: 30px;
+    box-sizing: border-box;
+    padding: 0 4px;
+    border: 1px solid var(--qp-border, currentColor);
+    border-radius: 5px;
+    color: var(--qp-text, currentColor);
+    background: var(--qp-bg, Canvas);
+    font: inherit;
+    font-weight: 700;
+}
+.us-market-hot-options-turnover-minute-control input::-webkit-inner-spin-button,
+.us-market-hot-options-turnover-minute-control input::-webkit-outer-spin-button {
+    /* 输入框只有 41px，隐藏步进箭头，把宽度留给数字。 */
+    -webkit-appearance: none;
+    margin: 0;
+}
+.us-market-hot-options-turnover-minute-control input[type="number"] {
+    -moz-appearance: textfield;
+}
+/* 筛选栏的“恢复默认”：描边次要按钮，和左侧控件同高。 */
+.us-market-hot-options-settings-reset {
+    min-height: 30px;
+    padding: 2px 10px;
+    border: 1px solid var(--qp-border, #cbd5e1);
+    border-radius: 5px;
+    background: var(--qp-bg, #fff);
+    color: var(--qp-text-muted, #475569);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.us-market-hot-options-settings-reset:hover {
+    border-color: var(--qp-accent, currentColor);
+    color: var(--qp-accent, currentColor);
+}
+.us-market-hot-options-settings-reset:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--qp-accent, currentColor) 22%, transparent);
+    outline-offset: 2px;
+}
+/* 结果筛选区：外框与按钮皮肤来自公共选择组（橙色筛选），这里只压紧高度、给内嵌的“形态”小组浅橙底。 */
+.us-market-hot-options-result-filters {
+    display: inline-flex;
+    min-width: 0;
+}
+.us-market-hot-options-result-filters-box.qp-choice-group {
+    gap: 6px;
+    padding: 2px 4px 2px 8px;
+}
+.us-market-hot-options-trend-group {
+    display: inline-flex;
+}
+.us-market-hot-options-trend-group > .qp-choice-group {
+    padding: 2px 4px 2px 7px;
+    background: var(--usm-result-filter-inner-bg, transparent);
+}
+.us-market-hot-options-search {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 2px;
+}
+.us-market-hot-options-search-label {
+    color: var(--qp-text, currentColor);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.us-market-hot-options-search-input {
+    width: 164px;
+    height: 27px;
+    box-sizing: border-box;
+    padding: 0 9px;
+    border: 1px solid var(--qp-border, #cbd5e1);
+    border-radius: 5px;
+    background: var(--qp-bg, #fff);
+    color: var(--qp-text, #111827);
+    font-size: 13px;
+}
+.us-market-hot-options-guide {
+    display: inline-flex;
+    align-items: center;
+    min-height: 27px;
+    padding: 0 7px;
+    color: var(--qp-text-muted, #64748b);
+    font-size: 13px;
+    line-height: 1.35;
+    white-space: nowrap;
+}
+.us-market-hot-options-search-results {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 62px;
+    z-index: 10050;
+    width: 300px;
+    max-height: 340px;
+    overflow: auto;
+    border: 1px solid var(--qp-border, #cbd5e1);
+    border-radius: 7px;
+    background: var(--qp-bg, #fff);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, .16);
+}
+.us-market-hot-options-search-results[hidden] { display: none; }
+.us-market-hot-options-search-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 40px;
+    padding: 5px 8px 5px 10px;
+    border-bottom: 1px solid color-mix(in srgb, var(--qp-border, #e5e7eb) 65%, transparent);
+    cursor: pointer;
+}
+.us-market-hot-options-search-item:last-child { border-bottom: 0; }
+.us-market-hot-options-search-item:hover { background: var(--qp-accent-soft, #f5f3ff); }
+.us-market-hot-options-search-main { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.us-market-hot-options-search-main b { color: var(--qp-text, #111827); font-size: 13px; }
+.us-market-hot-options-search-main small { overflow: hidden; color: var(--qp-text-muted, #64748b); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.us-market-hot-options-search-empty { padding: 12px; color: var(--qp-text-muted, #64748b); font-size: 13px; }
+.us-market-hot-options-star {
+    display: inline-flex;
+    width: 100%;
+    height: 14px;
+    max-height: 14px;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: var(--qp-text-muted, #94a3b8);
+    font: 14px/14px Arial, sans-serif;
+    cursor: pointer;
+}
+.us-market-hot-options-star:hover { color: var(--qp-accent, currentColor); }
+.us-market-hot-options-star.is-watched { color: currentColor; }
+.us-market-hot-options-settings-trigger {
+    display: inline-grid;
+    width: 32px;
+    height: 32px;
+    flex: 0 0 32px;
+    padding: 0;
+    place-items: center;
+    border: 1px solid var(--qp-border, currentColor);
+    border-radius: 8px;
+    background: var(--qp-bg, Canvas);
+    color: var(--qp-text-muted, currentColor);
+    cursor: pointer;
+    transition: border-color .14s ease, background .14s ease, color .14s ease,
+        transform .14s ease;
+}
+.us-market-hot-options-settings-trigger:hover,
+.us-market-hot-options-settings-trigger[aria-expanded="true"] {
+    border-color: var(--qp-accent, currentColor);
+    background: var(--qp-accent-soft, color-mix(in srgb, var(--qp-accent, currentColor) 10%, Canvas));
+    color: var(--qp-accent, currentColor);
+    transform: translateY(-1px);
+}
+.us-market-hot-options-settings-trigger:focus-visible {
+    outline: 3px solid var(--qp-focus-ring, color-mix(in srgb, var(--qp-accent, currentColor) 22%, transparent));
+    outline-offset: 2px;
+}
+.us-market-hot-options-settings-icon {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+}
+.us-market-hot-options-style-settings-popover {
+    position: fixed;
+    z-index: 10040;
+    display: flex;
+    flex-direction: column;
+    width: max-content;
+    max-width: calc(100vw - 16px);
+    box-sizing: border-box;
+    gap: 14px;
+    padding: 16px;
+    overflow: auto;
+    border: 1px solid var(--qp-accent-border, color-mix(in srgb, var(--qp-accent, currentColor) 45%, transparent));
+    border-radius: 13px;
+    background: var(--qp-bg, Canvas);
+    color: var(--qp-text, CanvasText);
+    box-shadow: 0 18px 46px color-mix(in srgb, CanvasText 18%, transparent),
+        0 4px 12px color-mix(in srgb, CanvasText 8%, transparent);
+}
+.us-market-hot-options-style-settings-popover[hidden] { display: none !important; }
+.us-market-hot-options-style-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--qp-accent, currentColor);
+}
+.us-market-hot-options-style-header > div {
+    display: grid;
+    gap: 4px;
+}
+.us-market-hot-options-rank-setting {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 10px;
+    border: 1px solid var(--qp-accent-border, #ddd6fe);
+    border-radius: 8px;
+    background: var(--qp-accent-soft, #f5f3ff);
+    font-size: 13px;
+    font-weight: 700;
+}
+.us-market-hot-options-panel-width-setting {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 4px 9px;
+    padding: 9px 10px;
+    border: 1px solid var(--qp-accent-border, #ddd6fe);
+    border-radius: 8px;
+    background: var(--qp-accent-soft, #f5f3ff);
+    font-size: 13px;
+    font-weight: 700;
+}
+.us-market-hot-options-panel-width-setting small {
+    grid-column: 1 / -1;
+    color: var(--qp-text-muted, currentColor);
+    font-size: 12px;
+    font-weight: 400;
+}
+.us-market-hot-options-rank-setting select {
+    min-width: 100px;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--qp-border, #cbd5e1);
+    border-radius: 5px;
+    background: var(--qp-bg, #fff);
+    color: var(--qp-text, #111827);
+}
+.us-market-hot-options-panel-width-input-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.us-market-hot-options-panel-width-setting input {
+    width: 112px;
+    height: 28px;
+    padding: 0 6px;
+    border: 1px solid var(--qp-border, #cbd5e1);
+    border-radius: 5px;
+    background: var(--qp-bg, #fff);
+    color: var(--qp-text, #111827);
+}
+.us-market-hot-options-style-header strong { font-size: 15px; }
+.us-market-hot-options-style-header small,
+.us-market-hot-options-style-section-head small,
+.us-market-hot-options-style-footer span {
+    color: var(--qp-text-muted, currentColor);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.45;
+    white-space: nowrap;
+}
+.us-market-hot-options-style-close {
+    display: grid;
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+    padding: 0;
+    place-items: center;
+    border: 0;
+    border-radius: 7px;
+    background: var(--qp-bg-muted, ButtonFace);
+    color: var(--qp-text-muted, ButtonText);
+    cursor: pointer;
+    font-size: 21px;
+    line-height: 1;
+}
+.us-market-hot-options-style-close:hover {
+    background: var(--qp-danger-soft, color-mix(in srgb, CanvasText 10%, Canvas));
+    color: var(--qp-danger, currentColor);
+}
+.us-market-hot-options-style-section {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--qp-border, color-mix(in srgb, CanvasText 16%, transparent));
+    border-radius: 9px;
+    background: var(--qp-bg-soft, color-mix(in srgb, CanvasText 4%, Canvas));
+}
+.us-market-hot-options-style-section-head {
+    display: grid;
+    gap: 3px;
+}
+.us-market-hot-options-style-section-head strong {
+    color: var(--qp-text, CanvasText);
+    font-size: 14px;
+}
+.us-market-hot-options-threshold-grid {
+    display: grid;
+    grid-template-columns: max-content;
+    gap: 8px;
+}
+.us-market-hot-options-threshold-row {
+    display: flex;
+    width: max-content;
+    min-width: 100%;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 8px;
+    border: 1px solid var(--qp-border, color-mix(in srgb, CanvasText 16%, transparent));
+    border-radius: 7px;
+    background: var(--qp-bg, Canvas);
+    white-space: nowrap;
+}
+.us-market-hot-options-fixed-swatch {
+    width: 15px;
+    height: 15px;
+    flex: 0 0 15px;
+    border: 1px solid color-mix(in srgb, CanvasText 24%, transparent);
+    border-radius: 4px;
+    background: var(--usm-hot-options-fixed-color, currentColor);
+}
+.us-market-hot-options-threshold-label {
+    min-width: 62px;
+    color: var(--qp-text, CanvasText);
+    font-size: 13px;
+    white-space: nowrap;
+}
+.us-market-hot-options-threshold-range {
+    color: var(--qp-text-muted, currentColor);
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+.us-market-hot-options-threshold-input {
+    width: 78px;
+    height: 27px;
+    margin: 0 2px;
+    box-sizing: border-box;
+    padding: 2px 6px;
+    border: 1px solid var(--qp-border-strong, currentColor);
+    border-radius: 6px;
+    background: var(--qp-bg, Canvas);
+    color: var(--qp-text, CanvasText);
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+    text-align: right;
+}
+.us-market-option-replay-width-setting {
+    display: flex;
+    width: max-content;
+    align-items: center;
+    gap: 8px;
+    color: var(--qp-text, CanvasText);
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.us-market-option-replay-width-setting input {
+    width: 92px;
+    height: 30px;
+    box-sizing: border-box;
+    padding: 2px 7px;
+    border: 1px solid var(--qp-border-strong, currentColor);
+    border-radius: 6px;
+    background: var(--qp-bg, Canvas);
+    color: var(--qp-text, CanvasText);
+    font-size: 13px;
+    text-align: right;
+}
+.us-market-option-replay-width-setting span {
+    color: var(--qp-text-muted, currentColor);
+    font-size: 12px;
+    font-weight: 400;
+}
+.us-market-hot-options-style-divider {
+    height: 1px;
+    background: var(--qp-border, currentColor);
+}
+.us-market-hot-options-atm-grid {
+    display: grid;
+    grid-template-columns: max-content max-content;
+    gap: 22px;
+}
+.us-market-hot-options-atm-side {
+    display: grid;
+    gap: 7px;
+    min-width: max-content;
+}
+.us-market-hot-options-atm-side h4 {
+    margin: 0;
+    color: var(--qp-text, CanvasText);
+    font-size: 13px;
+}
+.us-market-hot-options-style-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    white-space: nowrap;
+}
+.us-market-hot-options-style-reset {
+    min-height: 30px;
+    padding: 4px 10px;
+    border: 1px solid var(--qp-border, currentColor);
+    border-radius: 6px;
+    background: var(--qp-bg, Canvas);
+    color: var(--qp-text-muted, currentColor);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+}
+.us-market-hot-options-style-reset:hover {
+    border-color: var(--qp-accent, currentColor);
+    color: var(--qp-accent, currentColor);
+}
+.us-market-option-turnover-rank {
+    display: inline-block;
+    min-width: 14px;
+    margin-left: 3px;
+    padding: 0 3px;
+    border-radius: 2px;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.45;
+    text-align: center;
+    vertical-align: middle;
+}
+/* 期权总额最右侧的排名升降箭头：固定窄位，持平时留空位保持金额对齐。 */
+/* 结果筛选里的“≤N亿”阈值入口：视觉来自公共 .qp-dropdown-toggle，这里只压高度贴齐选择项。 */
+.us-market-hot-options-small-cap-setting {
+    margin-left: -2px;
+    padding: 1px 6px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+.us-market-option-rank-move {
+    display: inline-block;
+    width: 8px;
+    margin-left: 1px;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1;
+    text-align: center;
+    vertical-align: middle;
+}
+.us-market-hot-options-pct-value {
+    border-radius: 2px;
+    line-height: 1.35;
+    vertical-align: middle;
+}
+.us-market-hot-options-amount-value {
+    display: inline-block;
+    line-height: 1.35;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+.us-market-hot-options-atm-composite {
+    display: grid;
+    width: 100%;
+    min-height: 1.35em;
+    grid-template-columns: minmax(0, 1fr) minmax(56px, auto);
+    align-items: stretch;
+}
+.us-market-hot-options-atm-signal {
+    min-width: 0;
+    align-self: center;
+    white-space: nowrap;
+}
+.us-market-hot-options-atm-amount {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: flex-end;
+    padding-left: 4px;
+    margin-left: 4px;
+    border-left: 1px solid var(--qp-border, #cbd5e1);
+}
+.us-market-hot-options-atm-amount .is-empty {
+    color: var(--qp-text-muted, #64748b);
+}
+/* ATM量能：左子列今日额、右子列当前 5m 额，竖线分隔，与原 ATM 复合列的金额子列同一视觉。 */
+.us-market-hot-options-atm-liquidity {
+    display: grid;
+    width: 100%;
+    grid-template-columns: minmax(52px, 1fr) minmax(52px, 1fr);
+    align-items: center;
+}
+.us-market-hot-options-atm-liquidity > span {
+    min-width: 0;
+    text-align: right;
+    white-space: nowrap;
+}
+.us-market-hot-options-atm-liquidity > span + span {
+    padding-left: 4px;
+    margin-left: 4px;
+    border-left: 1px solid var(--qp-border, #cbd5e1);
+}
+.us-market-hot-options-atm-liquidity .is-empty {
+    color: var(--qp-text-muted, #64748b);
+}
+
+.us-market-stock-name {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.us-market-stock-name b { min-width: 43px; color: #111827; }
+.us-market-stock-name span {
+    max-width: 145px;
+    overflow: hidden;
+    color: #475569;
+    font-weight: 400;
+    text-overflow: ellipsis;
+}
+
+.us-market-loading { padding: 36px; color: #64748b; text-align: center; }

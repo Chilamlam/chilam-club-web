@@ -1,0 +1,425 @@
+/* 核心期权：左侧题材热力图 + 右侧「核心期权 / 成分股」小 Tab（core_theme_board.js，2026-10-07）。
+ * 热力格颜色只引用 JS 按体系色注入的 --usm-heat-* 变量；小 Tab 皮肤用公共 .qp-subtab。 */
+
+.usm-core-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.usm-core-main {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.usm-core-view-tabs {
+    margin-bottom: 6px;
+}
+
+/* ---- 热力图：照搬主线跟踪 report_template.html 的「主线地图」样式，限定在 .usm-theme-heatmap 内 ----
+ * 站内全局有 `.container td/th { width: auto; … }` 等规则，这里的选择器都写到 `.usm-theme-heatmap table td`
+ * 这一级（比全局规则更具体），并且整张表只用 td（不用 th），避开全站表头灰底。 */
+/* 吸顶：下滑时顶在全站吸顶区下方不动（偏移与可用高度由 core_theme_board.js 按吸顶区高度写在外壳上）；
+ * 热力图比窗口高时在框内纵向滚动。 */
+.usm-theme-heatmap-wrap {
+    flex: 0 0 auto;
+    position: sticky;
+    top: var(--usm-heatmap-sticky-top, 8px);
+    align-self: flex-start;
+    z-index: 2;
+}
+
+/* 收起 / 展开圆钮：外观逐项对齐 A 股整体情绪页概念列表的「概」圆钮（tab_sentiment.css .concept-toggle-btn）——
+ * 灰底灰字、28px、hover/展开态靛蓝实底带外圈。展开时压在热力图左上角，标题右移让位；收起后外壳只剩圆钮。 */
+.usm-theme-heatmap-toggle {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid #d0d5dd;
+    background: #e8ecf1;
+    color: #64748b;
+    font-size: 14px;
+    font-weight: 700;
+    font-family: inherit;
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+    transition: all 0.15s ease;
+}
+.usm-theme-heatmap-toggle:hover,
+.usm-theme-heatmap-toggle.active {
+    border-color: #4f46e5;
+    background: #4f46e5;
+    color: white;
+}
+.usm-theme-heatmap-toggle.active { box-shadow: 0 0 0 2px rgba(79,70,229,0.3); }
+.usm-theme-heatmap-wrap.is-collapsed .usm-theme-heatmap-toggle { position: static; }
+.usm-theme-heatmap-wrap.is-collapsed .usm-theme-heatmap { display: none; }
+.usm-theme-heatmap-wrap:not(.is-collapsed) .usm-map-head,
+.usm-theme-heatmap > .usm-theme-heatmap-empty { padding-left: 32px; }
+
+.usm-theme-heatmap {
+    width: 560px;
+    max-height: var(--usm-heatmap-max-height, none);
+    overflow-y: auto;
+    box-sizing: border-box;
+    padding: 10px 12px 8px;
+    border: 1px solid var(--usm-map-line);
+    border-radius: 8px;
+    background: var(--usm-map-surface);
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.usm-map-head {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: 4px;
+    white-space: nowrap;
+}
+
+.usm-map-head strong { font-size: 15px; }
+.usm-map-head small { color: var(--usm-map-muted); font-size: 12px; }
+
+.usm-theme-heatmap-empty,
+.usm-theme-members-empty {
+    padding: 12px 4px;
+    color: var(--qp-text-muted);
+}
+
+.usm-map-scroll { overflow-x: auto; }
+
+/* ui-contract-exception UI-LAYOUT-004：多日热力图按内容要上万像素，跟面板同宽是把各格压窄放进面板，不是撑开；
+   当日版面（.is-day-layout）另按内容宽度显示 */
+.usm-theme-heatmap table {
+    width: 100%;
+    min-width: 0;           /* 全站 .container table 是 min-width: max-content，会把这张表撑到上万像素 */
+    table-layout: auto;
+    border-collapse: separate;
+    border-spacing: 2px;
+    font-size: 13px;
+}
+
+.usm-theme-heatmap table td {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    font-size: inherit;
+    border: 0;
+    background: transparent;
+    text-align: center;
+    vertical-align: middle;
+}
+
+.usm-theme-heatmap table thead td {
+    height: 1.6em;
+    font-size: 12px;
+    color: var(--usm-map-muted);
+}
+
+/* 表头日期绝对定位在格子上方居中、可伸到相邻列，最后一列靠右对齐；不撑宽格子，也不被裁掉。 */
+.usm-theme-heatmap table thead td.dl { position: relative; overflow: visible; }
+.usm-theme-heatmap table thead td.dl span {
+    position: absolute;
+    left: 50%;
+    bottom: 2px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+}
+.usm-theme-heatmap table thead td.dl.last span { left: auto; right: 0; transform: none; }
+
+/* 最右列表头可点：在「20日」与「今均收」之间切换（core_theme_board.js）。 */
+.usm-theme-heatmap table thead td.vh { padding-left: 6px; text-align: right; white-space: nowrap; }
+.usm-theme-heatmap table thead td.vh button {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
+.usm-theme-heatmap table thead td.vh button:hover { color: var(--usm-map-accent); }
+
+.usm-theme-heatmap table td.fam {
+    padding: 8px 0 2px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    color: var(--usm-map-muted);
+}
+
+/* 方向名左边的焦点池档位只数（A-B-补位），右对齐，连字符用灰色。 */
+.usm-theme-heatmap table td.cnt {
+    width: 1%;
+    padding-right: 6px;
+    text-align: right;
+    white-space: nowrap;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--usm-map-muted);
+}
+.usm-theme-heatmap td.cnt span {
+    display: inline-block;
+    min-width: 1.2ch;
+    text-align: center;
+}
+/* 只有 A 档加粗，B 档与补位常规字重。 */
+.usm-theme-heatmap td.cnt .a, .usm-map-legend .cnt-a { color: var(--usm-map-cnt-a); font-weight: 700; }
+.usm-theme-heatmap td.cnt .b, .usm-map-legend .cnt-b { color: var(--usm-map-cnt-b); font-weight: 400; }
+.usm-theme-heatmap td.cnt .x, .usm-map-legend .cnt-x { color: var(--usm-map-cnt-extra); font-weight: 400; }
+
+.usm-theme-heatmap table td.lbl {
+    width: 1%;
+    max-width: 9em;
+    padding-right: 6px;
+    text-align: left;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.usm-theme-heatmap table td.lbl button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+/* 方向名限宽 7em，超出省略号，全名在按钮的悬停说明里（2026-10-07 用户定，两种版面都适用）。 */
+.usm-theme-heatmap table td.lbl button .nm {
+    max-width: 7em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.usm-theme-heatmap table td.lbl button:hover { text-decoration: underline; }
+.usm-theme-heatmap table tr.is-picked td.lbl button { font-weight: 700; }
+/* 主表点开的股票所属方向：淡蓝底只盖左侧只数、方向名与右侧数值格，红绿方块保持原色（2026-10-08 用户定）。 */
+.usm-theme-heatmap table tr.is-stock-theme > td:not(.cell) { background: var(--usm-map-stock-theme); }
+/* 方向行整行可点（非方块区域 = 今天的成分股）。 */
+.usm-theme-heatmap table tbody tr[data-usm-heat-theme] { cursor: pointer; }
+
+.usm-theme-heatmap .mk {
+    display: inline-block;
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+    box-sizing: border-box;
+}
+.usm-theme-heatmap .mk.main { background: var(--usm-map-accent); }
+.usm-theme-heatmap .mk.branch { border: 1.5px solid var(--usm-map-accent); }
+.usm-theme-heatmap .mk.emerging { border: 1.5px solid var(--usm-map-amber); }
+.usm-theme-heatmap .mk.fading { border: 1.5px dashed var(--usm-map-muted); }
+.usm-theme-heatmap .mk.weak { border: 1.5px solid var(--usm-map-dn3); }
+.usm-theme-heatmap .mk.watch { background: var(--usm-map-line); }
+
+.usm-theme-heatmap table td.cell {
+    min-width: 11px;
+    height: 17px;
+    border-radius: 3px;
+    position: relative;
+    cursor: pointer;
+}
+.usm-theme-heatmap table td.cell.c-na { cursor: default; }
+.usm-theme-heatmap table td.cell.is-selected {
+    outline: 2px solid var(--usm-map-accent);
+    outline-offset: 1px;
+}
+
+.usm-theme-heatmap .c-u1 { background: var(--usm-map-up1); }
+.usm-theme-heatmap .c-u2 { background: var(--usm-map-up2); }
+.usm-theme-heatmap .c-u3 { background: var(--usm-map-up3); }
+.usm-theme-heatmap .c-u4 { background: var(--usm-map-up4); }
+.usm-theme-heatmap .c-d1 { background: var(--usm-map-dn1); }
+.usm-theme-heatmap .c-d2 { background: var(--usm-map-dn2); }
+.usm-theme-heatmap .c-d3 { background: var(--usm-map-dn3); }
+.usm-theme-heatmap .c-d4 { background: var(--usm-map-dn4); }
+.usm-theme-heatmap .c-0 { background: var(--usm-map-nil); }
+.usm-theme-heatmap .c-na { background: transparent; }
+
+/* 共振：实心白点；集体下跌：空心圈（同主线地图）。 */
+.usm-theme-heatmap .cell.ru::after,
+.usm-theme-heatmap .cell.rd::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+}
+.usm-theme-heatmap .cell.ru::after { background: var(--usm-map-surface); }
+.usm-theme-heatmap .cell.rd::after {
+    width: 8px;
+    height: 8px;
+    border: 2px solid var(--usm-map-surface);
+    background: transparent;
+    box-sizing: border-box;
+}
+
+/* 「当日」版面「5分 15分」列（2026-10-08 方案第二十二节 22.6）：两个数各自判断，达到阈值的那个数背景在同色系的
+ * 淡、深两档之间慢慢来回（约 2.4 秒一个来回），文字固定黑色；没达到的数只是红绿字。
+ * 10-08 用户看效果后改：原来 1 秒在体系色与无底色之间切换、亮时白字，闪得太急，最亮时看不清字。 */
+.usm-theme-heatmap table td.pulse {
+    padding-left: 6px;
+    font-size: 12px;
+    text-align: right;
+    white-space: nowrap;
+}
+.usm-theme-heatmap .pv { padding: 0 2px; border-radius: 2px; }
+.usm-theme-heatmap .pv.up { color: var(--usm-map-up); }
+.usm-theme-heatmap .pv.down { color: var(--usm-map-down); }
+.usm-theme-heatmap .pv.is-pulse {
+    color: var(--usm-pulse-ink);
+    background-color: var(--usm-pulse-lo);
+    animation: usm-pulse-bg-breathe 1.2s ease-in-out infinite alternate;
+}
+.usm-theme-heatmap .pv.p-up { --usm-pulse-lo: var(--usm-pulse-up-lo); --usm-pulse-hi: var(--usm-pulse-up-hi); }
+.usm-theme-heatmap .pv.p-up2 { --usm-pulse-lo: var(--usm-pulse-up2-lo); --usm-pulse-hi: var(--usm-pulse-up2-hi); }
+.usm-theme-heatmap .pv.p-down { --usm-pulse-lo: var(--usm-pulse-dn-lo); --usm-pulse-hi: var(--usm-pulse-dn-hi); }
+.usm-theme-heatmap .pv.p-down2 { --usm-pulse-lo: var(--usm-pulse-dn2-lo); --usm-pulse-hi: var(--usm-pulse-dn2-hi); }
+@keyframes usm-pulse-bg-breathe {
+    from { background-color: var(--usm-pulse-lo); }
+    to { background-color: var(--usm-pulse-hi); }
+}
+
+.usm-theme-heatmap table td.val {
+    padding-left: 6px;
+    font-size: 12px;
+    text-align: right;
+    white-space: nowrap;
+}
+.usm-theme-heatmap table td.val.up { color: var(--usm-map-up); }
+
+/* 「当日」版面（2026-10-07）：只留最近 5 天，整块按内容收缩，把空间让给右侧核心期权与 T 形看板。
+ * 格宽与「近20日」版面一致（那边 560px 框里实测约 14px），不再给最小宽度把 5 天的格子撑宽；
+ * 图例宽度跟着表格走，放不下就换行，不反过来撑宽整块。 */
+.usm-theme-heatmap.is-day-layout { width: max-content; }
+.usm-theme-heatmap.is-day-layout table { width: auto; }
+.usm-theme-heatmap.is-day-layout table td.cell { width: 14px; min-width: 14px; }
+.usm-theme-heatmap.is-day-layout .usm-map-legend { width: 0; min-width: 100%; box-sizing: border-box; }
+/* 标题行「QQQ x% · SPY x%」：涨红跌绿，拿不到时灰色「—」。 */
+/* QQQ、SPY 的代码与涨幅比周围说明文字（12px）大两个字号并加粗（2026-10-07 用户定）。 */
+.usm-map-head small .bm { font-size: 14px; font-weight: 700; }
+.usm-map-head small .bm.up { color: var(--usm-map-up); }
+.usm-map-head small .bm.down { color: var(--usm-map-down); }
+.usm-map-head .usm-map-layout { margin-left: 4px; align-self: center; flex-shrink: 0; }
+/* 标题行放不下时说明文字整段换到下一行，任何情况下都不压缩、不盖住版面切换按钮（2026-10-07 用户要求）。 */
+.usm-map-head { flex-wrap: wrap; row-gap: 2px; }
+.usm-map-head > strong, .usm-map-head > .qp-help-toggle { flex-shrink: 0; }
+/* 当日版面整块按表格收缩：标题行不参与撑宽，宽度跟表格走，放不下的说明文字换行。 */
+.usm-theme-heatmap.is-day-layout .usm-map-head { width: 0; min-width: 100%; box-sizing: border-box; }
+.usm-theme-heatmap table thead td.eh { padding-left: 8px; text-align: left; white-space: nowrap; }
+.usm-theme-heatmap table td.ext {
+    padding-left: 8px;
+    font-size: 12px;
+    text-align: left;
+    white-space: nowrap;
+}
+.usm-theme-heatmap td.ext .tk { font-weight: 700; margin-right: 3px; }
+.usm-theme-heatmap td.ext .tk.a { color: var(--usm-map-cnt-a); }
+.usm-theme-heatmap td.ext .tk.b { color: var(--usm-map-cnt-b); }
+.usm-theme-heatmap td.ext .tk.x { color: var(--usm-map-cnt-extra); }
+.usm-theme-heatmap td.ext .tk.out { color: var(--usm-map-muted); }
+.usm-theme-heatmap td.ext .pc { margin-left: 3px; }
+.usm-theme-heatmap td.ext .pc.up { color: var(--usm-map-up); }
+.usm-theme-heatmap td.ext .pc.down { color: var(--usm-map-down); }
+.usm-theme-heatmap table td.val.down { color: var(--usm-map-down); }
+
+.usm-map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--usm-map-line);
+    font-size: 12px;
+    color: var(--usm-map-muted);
+}
+.usm-map-legend .sw { display: inline-flex; gap: 2px; vertical-align: middle; }
+.usm-map-legend .sw i {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 2px;
+    position: relative;
+}
+
+/* ---- 成分股 ---- */
+.usm-theme-members {
+    font-size: var(--usm-hot-options-font-size, 14px);
+}
+
+/* 20 日均额或股价不达标：只展示、不计入方向强度。 */
+.usm-theme-members tr.usm-theme-member-outside td {
+    opacity: 0.55;
+}
+
+/* ---- 核心期权按概念归类：相邻概念组交替底色、组首行分隔线（颜色由面板按体系色注入）---- */
+#us-market-core-options-table-host tr.usm-concept-band > td,
+#usm-core-overview-table-host tr.usm-concept-band > td {
+    background-color: var(--usm-concept-band-bg);
+}
+
+#us-market-core-options-table-host tr.usm-concept-group-start > td,
+#usm-core-overview-table-host tr.usm-concept-group-start > td {
+    border-top: 2px solid var(--usm-concept-group-line);
+}
+
+/* 盘前一览（2026-10-07）：档位格悬停看入选理由与概念画像。 */
+.usm-overview-tier { cursor: help; }
+
+
+/* ---- 核心期权的外框随内容变宽（2026-10-07 用户要求）----
+ * 热门期权的「左侧宽度」设置把结果区第一列定死；核心期权左边多了热力图，定死后表格只能在框内横向滚动。
+ * 核心期权可见时整组改回按内容定宽，并隐藏这个宽度输入框（对核心期权不起作用）。 */
+#UsTop30-tab .us-market-results-group:has(#us-market-core-options-workspace:not([hidden])) {
+    grid-template-columns: max-content max-content;
+}
+
+#UsTop30-tab #us-market-core-options-workspace {
+    width: max-content;
+    max-width: none;
+}
+
+#UsTop30-tab .usm-core-main #us-market-core-options-table-host,
+#UsTop30-tab .usm-core-main #usm-core-members-table-host {
+    max-width: none;
+    overflow-x: visible;
+}
+
+#us-market-core-options-scope .us-market-hot-options-width-controls {
+    display: none;
+}
+
+/* 美股页容器默认 overflow-x: auto（宽表在框内横向滚动），这会让它成为滚动容器，热力图的吸顶就只相对它生效、
+ * 跟着整页滚走。核心期权可见时改为不裁剪，横向超宽改由整页滚动，吸顶相对窗口生效。 */
+#UsTop30-tab .us-market-page:has(#us-market-core-options-workspace:not([hidden])) {
+    overflow: visible;
+}
+
+/* 核心期权分钟回放下方只留耗时（2026-10-08 晚用户定）：覆盖等状态收进旁边 i 说明，不再占一行、也不再一行两行来回跳。
+ * 脚本会反复把这段设为可见，所以用样式隐藏。 */
+#us-market-core-option-replay [data-usm-option-replay-coverage] { display: none; }
+#us-market-core-option-replay [data-usm-option-replay-status] { min-width: 0; }

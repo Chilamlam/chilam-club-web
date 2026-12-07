@@ -1,0 +1,30 @@
+[Unit]
+Description=Chilam research history and dated minute archive
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=chilam
+Group=chilam
+WorkingDirectory=/opt/chilam/current
+Environment=QP_CACHE_DIR=/var/lib/chilam/quantplay-cache
+Environment=QP_SECRETS_FILE=/etc/chilam/secrets.toml
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+Environment=MKL_NUM_THREADS=1
+ExecStart=/opt/chilam/venv/bin/python -m quantplay.server.collect_research --minutes --themes
+TimeoutStartSec=1200
+Nice=10
+CPUWeight=20
+MemoryHigh=900M
+MemoryMax=1200M
+TasksMax=128
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/chilam

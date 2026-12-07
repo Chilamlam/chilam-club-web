@@ -4,3 +4,4 @@ __pycache__/
 data/chilam.db
 .env
 .probe_tmp/
+quantplay/.cache/

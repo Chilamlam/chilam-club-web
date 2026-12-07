@@ -205,6 +205,14 @@ def _sync_feedback_identity(user_id=None) -> None:
 
 def _current_section() -> str:
     try:
+        from navigation import RESEARCH_PAGE, TAB_IDS, ITEMS, GROUPS, navigation_owner, clean_research_date
+        if st.query_params.get("view") == RESEARCH_PAGE:
+            tab = st.query_params.get("research_tab", "sentiment")
+            if tab in TAB_IDS:
+                group = GROUPS[navigation_owner(RESEARCH_PAGE, tab)]["label"]
+                day = clean_research_date(st.query_params.get("research_date"))
+                day = "最近完成交易日" if day == "latest" else day
+                return f"{group} / {ITEMS[tab]['label']} · 研究日期 {day}"
         return str(st.query_params.get("section", "") or "").strip()
     except Exception:
         return ""

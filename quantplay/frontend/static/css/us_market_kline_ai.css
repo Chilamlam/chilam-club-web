@@ -1,0 +1,419 @@
+/* 核心期权「AI 盯盘条」与表格闪烁（2026-10-08，kline_ai_strip.js）。
+   颜色全部来自体系色：JS 把 QP.c 的值写进 --usm-ai-* 变量，这里只写兜底。 */
+.usm-ai-strip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+    margin: 4px 0 6px;
+    padding: 3px 8px;
+    border: 1px solid var(--usm-ai-line, var(--qp-border, currentColor));
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 1.3;
+    overflow: hidden;
+    /* 核心期权版面按内容定宽：盯盘条不参与撑宽（否则所有条目排成一行把右侧 K 线挤出屏幕），宽度跟随下面的表格。 */
+    contain: inline-size;
+}
+.usm-ai-title {
+    flex: none;
+    font-weight: 700;
+}
+.usm-ai-strip-body {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.usm-ai-items {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;          /* 最多两行，第三行起由脚本整条去掉 */
+    gap: 4px 6px;
+    min-width: 0;
+    overflow: hidden;
+}
+.usm-ai-item {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border: 1px solid var(--usm-ai-line, currentColor);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+}
+/* 走马灯（方案 10.14）：条目不压缩，两行放不下的整条去掉；新条目从左滑入；再次提醒的首次时刻小号灰字。 */
+.usm-ai-item { flex: none; }
+/* 每行最多 5 条：脚本在第 5 条后插入占满整行的零高度元素，强制换到第二行。 */
+.usm-ai-row-break { flex-basis: 100%; height: 0; }
+.usm-ai-item.is-entering { animation: usm-ai-slide-in .3s ease-out; }
+@keyframes usm-ai-slide-in {
+    from { opacity: 0; transform: translateX(-24px); }
+    to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .usm-ai-item.is-entering { animation: none; }
+}
+.usm-ai-first { color: var(--usm-ai-muted, currentColor); font-size: 12px; }
+.usm-ai-item.is-long .usm-ai-dir { color: var(--usm-ai-long, currentColor); }
+.usm-ai-item.is-short .usm-ai-dir { color: var(--usm-ai-short, currentColor); }
+.usm-ai-item.is-key.is-long { background: var(--usm-ai-long-pale, transparent); }
+.usm-ai-item.is-key.is-short { background: var(--usm-ai-short-pale, transparent); }
+.usm-ai-item.is-key .usm-ai-level { font-weight: 700; }
+.usm-ai-item.is-withdrawn { color: var(--usm-ai-muted, currentColor); background: transparent; }
+.usm-ai-item.is-withdrawn .usm-ai-ticker,
+.usm-ai-item.is-withdrawn .usm-ai-pattern { text-decoration: line-through; }
+.usm-ai-time { color: var(--usm-ai-muted, currentColor); }
+.usm-ai-ticker { font-weight: 700; }
+.usm-ai-badge {
+    margin-left: 2px;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: 12px;
+    line-height: 15px;
+    color: var(--qp-surface, #fff);
+}
+.usm-ai-badge.is-correct { background: var(--usm-ai-correct, currentColor); }
+.usm-ai-badge.is-up { background: var(--usm-ai-up, currentColor); }
+.usm-ai-badge.is-down { background: var(--usm-ai-down, currentColor); }
+.usm-ai-badge.is-restore { background: var(--usm-ai-restore, currentColor); }
+.usm-ai-empty { color: var(--usm-ai-muted, currentColor); }
+.usm-ai-more {
+    position: relative;
+    flex: none;
+    padding: 2px 10px;
+    border: 1px solid var(--qp-accent, currentColor);
+    border-radius: 4px;
+    background: var(--qp-accent, transparent);
+    color: var(--qp-surface, #fff);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+/* 「全部」按钮用站内强调色实心，和盯盘条里的描边条目区分开（方案 10.9）；2 分钟内有新推送时右上角小圆点。 */
+.usm-ai-more:hover { background: var(--qp-accent-hover, var(--qp-accent, transparent)); }
+.usm-ai-more-dot {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 8px;
+    height: 8px;
+    border: 1px solid var(--qp-surface, #fff);
+    border-radius: 50%;
+    background: var(--usm-ai-long, currentColor);
+}
+/* 主表 / 成分股表「AI信号」格子里的文字可点：打开全部浮层并选中这只股票。 */
+.usm-ai-signal-link { cursor: pointer; }
+.usm-ai-signal-link:hover { text-decoration: underline; }
+
+.usm-ai-popover {
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid var(--usm-ai-line, var(--qp-border, currentColor));
+    border-radius: 8px;
+    background: var(--qp-surface, #fff);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    font-size: 13px;
+}
+.usm-ai-popover-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--usm-ai-line, currentColor);
+}
+.usm-ai-popover-body {
+    display: flex;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+/* 左目录表格：概念 | 代码 | 多 | 空 | 重点 | 末次，点表头排序（代码列除外），点一行只看这只股票（方案 10.13）。 */
+.usm-ai-directory {
+    flex: 0 0 auto;
+    max-width: 52%;
+    overflow: auto;
+    padding: 6px;
+    border-right: 1px solid var(--usm-ai-line, currentColor);
+}
+.usm-ai-dir-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+.usm-ai-dir-head > span { flex: 1 1 auto; font-weight: 700; }
+.usm-ai-dir-all {
+    padding: 1px 8px;
+    border: 1px solid var(--usm-ai-line, currentColor);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.usm-ai-dir-all.is-active { border-color: var(--qp-accent, currentColor); color: var(--qp-accent, inherit); font-weight: 700; }
+.usm-ai-dir-table {
+    border-collapse: collapse;
+    white-space: nowrap;
+}
+.usm-ai-dir-table th,
+.usm-ai-dir-table td {
+    padding: 3px 6px;
+    border-bottom: 1px solid var(--usm-ai-line, currentColor);
+    text-align: left;
+}
+.usm-ai-dir-table th {
+    position: sticky;
+    top: 0;
+    background: var(--qp-surface, #fff);
+    font-weight: 700;
+}
+.usm-ai-dir-table th.is-sortable { cursor: pointer; }
+.usm-ai-dir-table th.is-sortable:hover,
+.usm-ai-dir-table th.is-active { color: var(--qp-accent, inherit); }
+.usm-ai-dir-table td.usm-ai-num { text-align: center; }
+.usm-ai-dir-row { cursor: pointer; }
+.usm-ai-dir-row:hover td { background: var(--qp-accent-soft, transparent); }
+.usm-ai-dir-row:hover td.usm-ai-concept { background: inherit; }
+.usm-ai-dir-row.is-active td.usm-ai-ticker { box-shadow: inset 3px 0 0 var(--qp-accent, currentColor); }
+.usm-ai-concept { max-width: 120px; overflow: hidden; text-overflow: ellipsis; border-radius: 3px; }
+.usm-ai-count { font-weight: 700; }
+.usm-ai-count.is-long { color: var(--usm-ai-long, currentColor); }
+.usm-ai-count.is-short { color: var(--usm-ai-short, currentColor); }
+.usm-ai-count.is-key { color: var(--usm-ai-up, currentColor); }
+.usm-ai-tag {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 3px;
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+    color: var(--qp-surface, #fff);
+}
+.usm-ai-tag.is-long, .usm-ai-tag.is-long-key { background: var(--usm-ai-long, currentColor); }
+.usm-ai-tag.is-short, .usm-ai-tag.is-short-key { background: var(--usm-ai-short, currentColor); }
+.usm-ai-tag.is-long-key, .usm-ai-tag.is-short-key { font-weight: 700; }
+.usm-ai-tag.is-plain { background: transparent; color: var(--usm-ai-muted, currentColor);
+    border: 1px solid var(--usm-ai-line, currentColor); }
+.usm-ai-tag.is-correct { background: var(--usm-ai-correct, currentColor); }
+.usm-ai-tag.is-up { background: var(--usm-ai-up, currentColor); }
+.usm-ai-tag.is-down { background: var(--usm-ai-down, currentColor); }
+.usm-ai-tag.is-restore { background: var(--usm-ai-restore, currentColor); }
+/* 时间三档（以当前时刻为准）：1 分钟内强调色加粗 + 浅底小胶囊 + 前置小圆点；1～3 分钟强调色；更早灰色。 */
+.usm-ai-when { color: var(--usm-ai-muted, currentColor); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usm-ai-when.is-recent { color: var(--qp-accent, inherit); }
+.usm-ai-when.is-now {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--qp-accent-soft, transparent);
+    color: var(--qp-accent, inherit);
+    font-weight: 700;
+}
+.usm-ai-when-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.usm-ai-popover-list {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: auto;
+    padding: 6px 8px;
+}
+/* 消息卡片：标题行「时间 · 代码 · 类型小标签」，第二行起内容；3 分钟内实线（1 分钟内强调色），更早虚线、颜色略浅。 */
+.usm-ai-card {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    width: 100%;
+    margin: 0 0 6px;
+    padding: 5px 8px;
+    border: 1px solid var(--usm-ai-line, currentColor);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.usm-ai-card.is-now { border-color: var(--qp-accent, currentColor); }
+.usm-ai-card.is-old { border-style: dashed; border-color: color-mix(in srgb, var(--usm-ai-line, currentColor) 70%, transparent); }
+.usm-ai-card:hover { background: var(--qp-accent-soft, transparent); }
+.usm-ai-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.usm-ai-card-body {
+    color: var(--usm-ai-muted, currentColor);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+/* 3 分钟内（1 分钟内与 1～3 分钟两档）内容用正文黑字，更早保持灰色。 */
+.usm-ai-card.is-now .usm-ai-card-body, .usm-ai-card.is-recent .usm-ai-card-body { color: var(--usm-ai-text, inherit); }
+/* 形态名是这条消息的标题：加粗放在标题行末尾；放不下时整体换到下一行，过长时在词间折行，不截成省略号。 */
+.usm-ai-card-pattern {
+    min-width: 0;
+    max-width: 100%;
+    font-weight: 700;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+/* 推送 / 升级后 30 秒：主表与成分股表的代码、股票名双呼吸。曲线取回 2026-10-07 趋势信号与升购/升沽提示用过的
+   us-market-hot-alert-breath-tone（提交 8079ff0c3 加、74faea860 随趋势信号一起删），色调由 --usm-alert-tone 给出。 */
+/* 闪烁时代码后面的小标签（2026-10-10 晚）：个股 K 线信号 = 「信号」描边；盘面解读卡片点名 = 「领涨 / 领跌」实心；多红空绿。 */
+.usm-ai-flash-tags { white-space: nowrap; }
+.usm-ai-flash-tag {
+    display: inline-block;
+    margin-left: 4px;
+    padding: 0 4px;
+    border: 1px solid var(--usm-ai-long, currentColor);
+    border-radius: 3px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 16px;
+    white-space: nowrap;
+    vertical-align: middle;
+    color: var(--usm-ai-long, inherit);
+    background: var(--qp-surface, #fff);
+}
+.usm-ai-flash-tag.is-short { border-color: var(--usm-ai-short, currentColor); color: var(--usm-ai-short, inherit); }
+.usm-ai-flash-tag.is-solid { background: var(--usm-ai-long, currentColor); color: var(--qp-surface, #fff); }
+.usm-ai-flash-tag.is-solid.is-short { background: var(--usm-ai-short, currentColor); }
+.usm-ai-flash {
+    border-radius: 3px;
+    animation: usm-ai-breath-tone 1.5s ease var(--usm-ai-breaths, 20);
+}
+@keyframes usm-ai-breath-tone {
+    0% {
+        box-shadow: inset 0 0 0 0 transparent, 0 0 0 transparent;
+    }
+    18% {
+        box-shadow: inset 0 0 0 2px var(--usm-alert-tone, currentColor),
+            0 0 6px 1px color-mix(in srgb, var(--usm-alert-tone, currentColor) 24%, transparent);
+    }
+    50% {
+        box-shadow: inset 0 0 0 6px color-mix(in srgb, var(--usm-alert-tone, currentColor) 35%, transparent),
+            0 0 18px 4px color-mix(in srgb, var(--usm-alert-tone, currentColor) 45%, transparent);
+    }
+    100% {
+        box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--usm-alert-tone, currentColor) 30%, transparent),
+            0 0 6px 2px color-mix(in srgb, var(--usm-alert-tone, currentColor) 25%, transparent);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .usm-ai-flash { animation: none; box-shadow: inset 0 0 0 2px var(--usm-alert-tone, currentColor); }
+}
+/* AI 盯盘演练（2026-10-08，方案 10.11，kline_ai_rehearsal.js）：分钟回放控件右侧的按钮组与设置浮层。
+   描边强调色同「回到实时」；演练中的主按钮实心，提示正在自动推进。 */
+.usm-ai-rh {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.usm-ai-rh[hidden] { display: none; }
+.usm-ai-rh-btn {
+    min-height: 27px;
+    padding: 2px 8px;
+    border: 1px solid var(--qp-accent, currentColor);
+    border-radius: 5px;
+    background: var(--qp-bg, transparent);
+    color: var(--qp-accent, inherit);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.usm-ai-rh-btn:hover { background: var(--qp-accent-soft, transparent); }
+.usm-ai-rh-btn.is-on {
+    background: var(--qp-accent, transparent);
+    color: var(--qp-surface, #fff);
+}
+.usm-ai-rh-btn.is-on:hover { background: var(--qp-accent-hover, var(--qp-accent, transparent)); }
+.usm-ai-rh-note {
+    max-width: 260px;
+    overflow: hidden;
+    color: var(--qp-text-muted, inherit);
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.usm-ai-rh-popover {
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--qp-border, currentColor);
+    border-radius: 8px;
+    background: var(--qp-surface, #fff);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    font-size: 13px;
+    line-height: 1.5;
+}
+.usm-ai-rh-title { font-weight: 700; }
+.usm-ai-rh-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.usm-ai-rh-field input[type="time"] {
+    padding: 2px 6px;
+    border: 1px solid var(--qp-border, currentColor);
+    border-radius: 5px;
+    font: inherit;
+}
+.usm-ai-rh-voice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.usm-ai-rh-desc {
+    color: var(--qp-text-muted, inherit);
+    font-size: 13px;
+}
+.usm-ai-rh-actions {
+    display: flex;
+    gap: 8px;
+}
+.usm-ai-rh-state {
+    color: var(--qp-accent, inherit);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.usm-ai-rh .qp-choice-group { padding: 2px 6px; }
+
+/* 核心期权主表 / 成分股表 / 盘前一览的选中行（方案 10.14，core_options_panel.js 的 selectStock）：股票名格深蓝底白色粗字，
+   其余列淡蓝底（与题材热力图选中方向行同一淡蓝），概念列保留原有按只数着色（10.14 验收时主控定）。行内样式里的低价值灰底
+   等让位给选中色；闪烁是阴影，照常可见。 */
+#us-market-core-options-scope tr.usm-row-selected > td:not([data-col="focus_directions"]) {
+    background-color: var(--usm-row-selected-bg, transparent) !important;
+}
+#us-market-core-options-scope tr.usm-row-selected > td[data-col="name"] {
+    background-color: var(--usm-row-selected-name-bg, transparent) !important;
+    color: var(--usm-row-selected-name-text, inherit) !important;
+    font-weight: 700;
+}
+#us-market-core-options-scope tr.usm-row-selected > td[data-col="name"] * {
+    color: inherit !important;
+    font-weight: 700;
+}

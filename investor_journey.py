@@ -45,11 +45,16 @@ def apply_handoff(state) -> None:
     handoff = state.pop("journey_target", None)
     if not isinstance(handoff, dict):
         return
-    from navigation import PAGE_ALIASES
+    from navigation import PAGE_ALIASES, DEFAULT_PAGE, RESEARCH_PAGE
     page = PAGE_ALIASES.get(handoff.get("page"), handoff.get("page"))
     group = next((g for g, (_, pages) in NAV_GROUPS.items() if page in pages), None)
     if group is None:
         return
+    previous_page = state.get("active_page", DEFAULT_PAGE)
+    previous_key = state.get("research_tab", "sentiment") if previous_page == RESEARCH_PAGE else previous_page
+    if previous_key != page:
+        previous = {"key": previous_key, "date": state.get("research_date", "latest")}
+        state["workflow_history"] = (state.get("workflow_history", []) + [previous])[-50:]
     state["nav_group"] = group
     state["active_page"] = page
     state[f"nav_page_{group}"] = page

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>QuantPlay · 量化研究台</title><link rel="stylesheet" href="static/css/app_local_clone.css"><link rel="stylesheet" href="static/css/research_desk.css"><link rel="stylesheet" href="static/css/research_pages.css"><link rel="stylesheet" href="static/css/theme_workspace.css"><link rel="stylesheet" href="static/css/design_system.css?v=604dbf19"></head>
+<body data-qp-workbench="true" data-embedded="true">
+<a class="skip-link" href="#main-content">跳到内容</a>
+<aside class="sidebar"><a class="brand" href="#sentiment"><span class="brand-mark">C</span><span>Chilam.Club<small>量化研究</small></span></a>
+<div class="nav-label">研究流程</div><nav class="workflow-nav" aria-label="任务导航"><button class="nav-group" data-nav-group="market" aria-pressed="false" aria-controls="nav-section-market"><span>市场总览</span><small>先判断市场环境</small></button><button class="nav-group" data-nav-group="themes" aria-pressed="false" aria-controls="nav-section-themes"><span>题材研究</span><small>找到方向与催化</small></button><button class="nav-group" data-nav-group="stocks" aria-pressed="false" aria-controls="nav-section-stocks"><span>个股筛选</span><small>比较标的与风险</small></button><button class="nav-group" data-nav-group="review" aria-pressed="false" aria-controls="nav-section-review"><span>复盘计划</span><small>核对事实，记录计划</small></button><button class="nav-group" data-nav-group="derivatives" aria-pressed="false" aria-controls="nav-section-derivatives"><span>期货期权</span><small>合约与持仓</small></button><button class="nav-group" data-nav-group="us" aria-pressed="false" aria-controls="nav-section-us"><span>海外市场</span><small>海外样本与期权</small></button></nav><div class="sidebar-foot">市场 → 题材 → 个股 → 复盘</div></aside>
+<div class="app-main"><header class="toolbar"><div class="toolbar-context"><button id="workspace-back" class="quiet-button" disabled aria-label="返回上一研究页面">← 返回</button><div class="breadcrumb"><span id="current-group">市场总览</span> / <strong id="current-title">情绪与量能</strong></div></div><div class="toolbar-actions"><label for="trade-date">研究日期</label><input id="trade-date" type="date" aria-label="研究日期"><button id="latest-date" class="quiet-button">最新可用</button><button id="refresh" class="refresh-button" aria-label="刷新当前数据">↻ <span>刷新</span></button><button id="export" class="quiet-button">导出当前结果</button></div></header>
+<div class="workspace-views"><nav id="nav-section-market" class="tab-buttons" data-nav-section="market" aria-label="市场总览视图" role="tablist" hidden><button type="button" class="tab-button" id="nav-sentiment" data-tab="sentiment" role="tab" aria-controls="sentiment-tab" aria-selected="false">情绪与量能</button><button type="button" class="tab-button" id="nav-bidding" data-tab="bidding" role="tab" aria-controls="bidding-tab" aria-selected="false">开盘表现</button><button type="button" class="tab-button" id="nav-IntradayTimeline" data-tab="IntradayTimeline" role="tab" aria-controls="IntradayTimeline-tab" aria-selected="false">盘中回看</button></nav><nav id="nav-section-themes" class="tab-buttons" data-nav-section="themes" aria-label="题材研究视图" role="tablist" hidden><button type="button" class="tab-button" id="nav-CnThemeTracker" data-tab="CnThemeTracker" role="tab" aria-controls="CnThemeTracker-tab" aria-selected="false">题材强度</button><button type="button" class="tab-button" id="nav-ConceptMining" data-tab="ConceptMining" role="tab" aria-controls="ConceptMining-tab" aria-selected="false">概念交集</button></nav><nav id="nav-section-stocks" class="tab-buttons" data-nav-section="stocks" aria-label="个股筛选视图" role="tablist" hidden><button type="button" class="tab-button" id="nav-Ladder" data-tab="Ladder" role="tab" aria-controls="Ladder-tab" aria-selected="false">涨停梯队</button><button type="button" class="tab-button" id="nav-DragonMap" data-tab="DragonMap" role="tab" aria-controls="DragonMap-tab" aria-selected="false">题材代表股</button><button type="button" class="tab-button" id="nav-AbnScenarioV2" data-tab="AbnScenarioV2" role="tab" aria-controls="AbnScenarioV2-tab" aria-selected="false">异动窗口</button><button type="button" class="tab-button" id="nav-Lhb" data-tab="Lhb" role="tab" aria-controls="Lhb-tab" aria-selected="false">龙虎榜</button></nav><nav id="nav-section-review" class="tab-buttons" data-nav-section="review" aria-label="复盘计划视图" role="tablist" hidden><button type="button" class="tab-button" id="nav-AiReview" data-tab="AiReview" role="tab" aria-controls="AiReview-tab" aria-selected="false">收盘事实</button><button type="button" class="tab-button" id="nav-Opinion" data-tab="Opinion" role="tab" aria-controls="Opinion-tab" aria-selected="false">研究笔记</button></nav><nav id="nav-section-derivatives" class="tab-buttons" data-nav-section="derivatives" aria-label="期货期权视图" role="tablist" hidden><button type="button" class="tab-button" id="nav-IndexOption" data-tab="IndexOption" role="tab" aria-controls="IndexOption-tab" aria-selected="false">股指期权</button><button type="button" class="tab-button" id="nav-CnFutures" data-tab="CnFutures" role="tab" aria-controls="CnFutures-tab" aria-selected="false">国内期货</button></nav><nav id="nav-section-us" class="tab-buttons" data-nav-section="us" aria-label="海外市场视图" role="tablist" hidden><button type="button" class="tab-button" id="nav-UsTop30" data-tab="UsTop30" role="tab" aria-controls="UsTop30-tab" aria-selected="false">美股活跃榜</button><button type="button" class="tab-button" id="nav-UsAiReview" data-tab="UsAiReview" role="tab" aria-controls="UsAiReview-tab" aria-selected="false">美股复盘</button></nav></div><main id="main-content" tabindex="-1">
+    <section id="sentiment-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-sentiment" hidden>
+      <header class="page-heading"><div><div class="eyebrow">MARKET PULSE</div><h1>从市场广度读懂情绪</h1><p>涨跌分布、封板质量与概念强弱，在同一张看板上核对。</p></div><div class="page-number">01<span> / 15</span></div></header>
+      <div id="content-container-sentiment" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="市场广度"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>上证指数 · 日线</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>概念温度</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="bidding-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-bidding" hidden>
+      <header class="page-heading"><div><div class="eyebrow">OPENING AUCTION</div><h1>开盘，先看资金的选择</h1><p>观察竞价快照与开盘缺口，核对量价口径后再比较强弱。</p></div><div class="page-number">02<span> / 15</span></div></header>
+      <div id="content-container-bidding" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="快照概览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>开盘强弱分布</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>竞价观察名单</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="AbnScenarioV2-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-AbnScenarioV2" hidden>
+      <header class="page-heading"><div><div class="eyebrow">SCENARIO SCANNER</div><h1>偏离窗口与触线推演</h1><p>复权区间收益、历史名次与公告相互核对。</p></div><div class="page-number">03<span> / 15</span></div></header>
+      <div id="content-container-AbnScenarioV2" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="窗口概览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>价格条件</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>偏离排行</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="Ladder-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-Ladder" hidden>
+      <header class="page-heading"><div><div class="eyebrow">LIMIT-UP LADDER</div><h1>看清高度，也看晋级</h1><p>逐层观察连板结构，使用前一交易日样本核对晋级率。</p></div><div class="page-number">04<span> / 15</span></div></header>
+      <div id="content-container-Ladder" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="梯队总览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>连板梯队</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>晋级样本说明</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="AiReview-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-AiReview" hidden>
+      <header class="page-heading"><div><div class="eyebrow">DAILY REVIEW</div><h1>把收盘事实连成复盘</h1><p>结构化记录市场广度、连板与量能，保留每条结论的依据。</p></div><div class="page-number">05<span> / 15</span></div></header>
+      <div id="content-container-AiReview" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="复盘摘要"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>今日复盘</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>证据与观察</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="IntradayTimeline-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-IntradayTimeline" hidden>
+      <header class="page-heading"><div><div class="eyebrow">SESSION TIMELINE</div><h1>沿时间线，重看封板路径</h1><p>按首次封板时间还原当日事件，区分盘后记录与实时数据。</p></div><div class="page-number">06<span> / 15</span></div></header>
+      <div id="content-container-IntradayTimeline" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="事件总览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>首次封板时间轴</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>事件明细</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="IndexOption-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-IndexOption" hidden>
+      <header class="page-heading"><div><div class="eyebrow">INDEX OPTIONS</div><h1>两侧合约，一眼对照</h1><p>按标的、到期日与行权价配对，查看认购和认沽日线。</p></div><div class="page-number">07<span> / 15</span></div></header>
+      <div id="content-container-IndexOption" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="期权概览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>成交与持仓</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>T 型期权链</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="DragonMap-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-DragonMap" hidden>
+      <header class="page-heading"><div><div class="eyebrow">LEADERS ATLAS</div><h1>把强势标的放回行业</h1><p>以连板高度和成交额识别候选，观察行业内的聚集关系。</p></div><div class="page-number">08<span> / 15</span></div></header>
+      <div id="content-container-DragonMap" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="候选概览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>行业与候选关系</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>强势候选</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="Lhb-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-Lhb" hidden>
+      <header class="page-heading"><div><div class="eyebrow">CAPITAL FOOTPRINT</div><h1>从上榜原因走到席位</h1><p>净买入排序与买卖席位联动，保留重复上榜的原因。</p></div><div class="page-number">09<span> / 15</span></div></header>
+      <div id="content-container-Lhb" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="榜单概览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>净买入前列</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>上榜明细 · 点击查看席位</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="ConceptMining-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-ConceptMining" hidden>
+      <header class="page-heading"><div><div class="eyebrow">THEME EXPLORER</div><h1>从一个题材，找到交集</h1><p>搜索概念，选择最多三个题材，查看成分交集与当日行情。</p></div><div class="page-number">10<span> / 15</span></div></header>
+      <div id="content-container-ConceptMining" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="概念覆盖"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>概念目录</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>交集成分</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="Opinion-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-Opinion" hidden>
+      <header class="page-heading"><div><div class="eyebrow">RESEARCH NOTES</div><h1>让观察有依据，有边界</h1><p>将规则观察拆成事实、推论与待验证条件。</p></div><div class="page-number">11<span> / 15</span></div></header>
+      <div id="content-container-Opinion" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="观察概览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>研究记录</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>研究范围</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="CnThemeTracker-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-CnThemeTracker" hidden>
+      <header class="page-heading"><div><div class="eyebrow">THEME CYCLES</div><h1>观察主线的节奏变化</h1><p>以截至所选交易日的五日表现描述走强、震荡与回落。</p></div><div class="page-number">12<span> / 15</span></div></header>
+      <div id="content-container-CnThemeTracker" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="周期概览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>主线走势</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>周期观察</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="CnFutures-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-CnFutures" hidden>
+      <header class="page-heading"><div><div class="eyebrow">FUTURES DESK</div><h1>量、价与持仓一起看</h1><p>按交易所查看活跃合约，涨跌统一相对昨日结算价。</p></div><div class="page-number">13<span> / 15</span></div></header>
+      <div id="content-container-CnFutures" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="合约概览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>活跃合约成交</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>期货日线与期权链</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="UsTop30-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-UsTop30" hidden>
+      <header class="page-heading"><div><div class="eyebrow">US ACTIVE 30</div><h1>跟踪美股的活跃样本</h1><p>成交量前 30 个标的；美元日线与美国交易日独立标注。</p></div><div class="page-number">14<span> / 15</span></div></header>
+      <div id="content-container-UsTop30" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="样本概览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>活跃标的涨跌</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>美股活跃榜</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section>
+    <section id="UsAiReview-tab" class="tab-content" role="tabpanel" aria-labelledby="nav-UsAiReview" hidden>
+      <header class="page-heading"><div><div class="eyebrow">US DAILY REVIEW</div><h1>从活跃样本整理美股复盘</h1><p>基于日线生成事实摘要，明确盘前与期权数据的覆盖边界。</p></div><div class="page-number">15<span> / 15</span></div></header>
+      <div id="content-container-UsAiReview" class="workbench-content" data-workbench="true">
+        <div class="data-status" role="status" aria-live="polite"><span class="status-dot"></span><span data-slot="status">正在读取数据…</span></div>
+        <div class="metric-grid" data-slot="metrics" aria-label="复盘概览"></div>
+        <div class="workspace-grid"><article class="panel primary-panel"><div class="panel-heading"><h2>美股收盘观察</h2><span class="panel-caption" data-slot="chart-caption"></span></div><div data-slot="visual" class="visual-region"></div></article>
+        <article class="panel side-panel"><div class="panel-heading"><h2>观察手记</h2><span class="tiny-label">CONTEXT</span></div><div data-slot="insight"></div></article></div>
+        <article class="panel detail-panel"><div class="panel-heading"><h2>活跃样本</h2><span data-slot="count" class="panel-caption"></span></div><div data-slot="controls" class="table-controls"></div><div data-slot="table"></div></article>
+        <details class="method-note"><summary>数据口径与覆盖范围</summary><p data-slot="method"></p></details>
+      </div>
+    </section></main><footer class="main-footer"><span>QUANTPLAY · 每一条观察，都有数据可核对</span><span id="last-update"></span></footer></div>
+<dialog id="detail-dialog"><header><div><div class="eyebrow">DETAIL VIEW</div><h2 id="detail-title">明细</h2></div><button id="close-detail" aria-label="关闭明细">×</button></header><div id="detail-body"></div></dialog>
+<script src="static/js/echarts.min.js"></script><script src="static_shim/qp_core.js"></script><script src="static/js/theme_workspace.js?v=ea2aeb88"></script><script src="static/js/research_desk.js?v=a394e03d"></script><script src="static/js/app_main_tab_v3.js?v=5d9be0b6"></script><script src="static_shim/clone_guard.js"></script></body></html>

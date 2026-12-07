@@ -1,0 +1,157 @@
+/* 核心期权「期权前200」入口按钮与浮层（option_top_owners.js）。浮层脱离文档流，不改变主表位置。 */
+
+/* 入口放在「列展示」右边，青色（颜色变量由 core_options_panel.js 按体系色注入）。 */
+.us-market-core-entry-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: 10px;
+}
+.us-market-option-top {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+}
+.us-market-option-top-toggle [data-usm-option-top-count] {
+    font-variant-numeric: tabular-nums;
+}
+.us-market-core-entry-group .qp-dropdown-toggle.us-market-option-top-toggle {
+    border-color: var(--usm-entry-cyan);
+    color: var(--usm-entry-cyan);
+}
+.us-market-core-entry-group .qp-dropdown-toggle.us-market-option-top-toggle:hover {
+    background: var(--usm-entry-cyan-pale);
+}
+.us-market-core-entry-group .qp-dropdown-toggle.us-market-option-top-toggle[aria-expanded="true"] {
+    border-color: var(--usm-entry-cyan);
+    background: var(--usm-entry-cyan);
+    color: var(--usm-entry-on);
+}
+
+.us-market-option-top-popover {
+    position: fixed;
+    z-index: 1200;
+    /* 宽度由 JS 按内容量出（option_top_owners.js fitWidth），横向从不滚动；只在竖向超出时滚动。 */
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 10px 12px;
+    border: 1px solid var(--qp-border, #cbd5e1);
+    border-radius: 6px;
+    background: var(--qp-bg, #fff);
+    box-shadow: 0 6px 18px rgba(15, 23, 42, .16);
+    font-size: 13px;
+}
+.us-market-option-top-toolbar {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+    border-bottom: 1.5px solid var(--qp-border, #cbd5e1);
+}
+/* 列设置面板（公共 QPColumnSettings）浮在按钮下方，不撑高浮层。 */
+.us-market-option-top-columns-wrap {
+    position: relative;
+    margin-bottom: 3px;
+}
+.us-market-option-top-columns {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 3;
+    width: 260px;
+}
+.us-market-option-top-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 6px;
+}
+.us-market-option-top-head span,
+.us-market-option-top-note,
+.us-market-option-top-empty {
+    color: var(--qp-text-muted, #64748b);
+}
+.us-market-option-top-note {
+    margin: 0 0 4px;
+}
+.us-market-option-top-summary {
+    margin: 0 0 6px;
+    font-variant-numeric: tabular-nums;
+}
+/* ui-contract-exception UI-LAYOUT-004：浮层宽度由脚本按表格内容量出（fitWidth），表跟浮层同宽就是按内容的宽度 */
+.us-market-option-top-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.us-market-option-top-table thead th {
+    /* 浮层内滚动时表头吸顶；负值抵掉浮层上内边距，滚动时上方不露出行。 */
+    position: sticky;
+    top: -10px;
+    z-index: 1;
+    background: var(--qp-bg, #fff);
+}
+.us-market-option-top-table th.is-sortable {
+    cursor: pointer;
+    user-select: none;
+}
+.us-market-option-top-sort-mark {
+    display: inline-block;
+    min-width: 1em;
+    font-size: 12px;
+}
+.us-market-option-top-table th,
+.us-market-option-top-table td {
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--qp-border, #e2e8f0);
+    white-space: nowrap;
+    text-align: left;
+}
+.us-market-option-top-table .is-num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+.us-market-option-top-table .is-left {
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+}
+.us-market-option-top-pct,
+.us-market-option-top-rank-hit {
+    display: inline-block;
+    padding: 0 3px;
+    border-radius: 2px;
+}
+.us-market-option-top-clip {
+    display: inline-block;
+    max-width: 14em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+}
+/* 宽度到上限时依次压缩名称、方向列（单元格带 title，悬停看全文）。 */
+.us-market-option-top-popover.is-tight-1 .us-market-option-top-clip {
+    max-width: 8em;
+}
+.us-market-option-top-popover.is-tight-2 .us-market-option-top-clip {
+    max-width: 4.5em;
+}
+.us-market-option-top-table .is-stock button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: underline dotted;
+}
+/* 平值最强涨幅前的 C / P：加粗颜色字、无底色（颜色由 JS 按体系色写在行内：C 红、P 绿）。 */
+.us-market-option-top-side {
+    display: inline-block;
+    min-width: 1em;
+    margin-right: 3px;
+    font-weight: 700;
+}

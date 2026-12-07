@@ -1,0 +1,182 @@
+/* 核心期权左侧「盘面解读」（sector_watch_panel.js，2026-10-10）。
+ * 与题材热力图共用左侧外壳：顶部小 Tab 切换。一列：标题行 → 走势与板块色带（sector_watch_chart.js，可收起）→ 卡片区；
+ * 宽度由 JS 按用户设定写在外框上（默认 640px），整块不超过窗口高、整块一起纵向滚动（10-10 晚用户定），标题行吸顶。
+ * 颜色由 JS 按体系色写成 --usm-sw-* 变量；字号正文 14px、辅助 13px，不用 12px 及以下（10-10 晚用户：字号红线）。 */
+.usm-left-tabs {
+    margin: 0 0 6px 40px;     /* 左侧让出「热」字圆钮的位置 */
+}
+.usm-theme-heatmap-wrap.is-collapsed .usm-left-tabs,
+.usm-theme-heatmap-wrap.is-collapsed .usm-sector-watch { display: none; }
+/* 小 Tab 那一行已经给圆钮让了位，热力图标题不必再缩进。 */
+.usm-theme-heatmap-wrap.has-left-tabs:not(.is-collapsed) .usm-map-head,
+.usm-theme-heatmap-wrap.has-left-tabs .usm-theme-heatmap > .usm-theme-heatmap-empty { padding-left: 0; }
+
+.usm-sector-watch {
+    display: flex;
+    flex-direction: column;
+    width: 640px;
+    max-height: var(--usm-heatmap-max-height, none);
+    box-sizing: border-box;
+    overflow-y: auto;
+    padding: 0 12px;
+    border: 1px solid var(--usm-sw-line, #d0d4dc);
+    border-radius: 8px;
+    background: var(--usm-sw-on, #fff);
+    font-size: 14px;
+    line-height: 1.5;
+}
+.usm-sector-watch[hidden] { display: none; }
+.usm-sw-main { flex: 0 0 auto; padding-bottom: 12px; }
+.usm-sw-chart { flex: 0 0 auto; margin: 0 -4px 6px; padding: 4px 0 0; border-bottom: 1px solid var(--usm-sw-line); }
+.usm-sw-chart[hidden] { display: none; }
+/* 走势标题行固定一行不换行（用户 10-10 晚：选中后冒出的「✕ 选中」把 WiFi 挤到下一行、整块往下跳）：
+ * 图例在问号里，中间的空白可以被压短，按钮与 WiFi 不收缩。 */
+.usm-sw-chart-head { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 0 4px 2px; }
+.usm-sw-chart-head > * { flex: 0 0 auto; }
+.usm-sw-chart-head strong { font-size: 15px; }
+.usm-sw-chart-head .usm-sw-chart-spacer { flex: 1 1 auto; min-width: 0; }   /* 图例收进问号后，把按钮推到右边 */
+.usm-sw-chart-canvas { width: 100%; min-height: 200px; }
+/* WiFi 调试图标的控件区放进走势标题行、排在按钮后面（公共样式是绝对定位在右上角，会压住「全部方向」按钮）。 */
+.usm-sw-chart-head .chart-top-actions.usm-sw-chart-actions { position: static; flex: 0 0 auto; }
+.usm-sw-chart-actions:empty { display: none; }
+.usm-sw-clear { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usm-sw-width { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; color: var(--usm-sw-muted); }
+.usm-sw-width input { width: 64px; font: inherit; font-size: 13px; }
+.usm-sw-seek { cursor: pointer; }
+button.usm-sw-seek { padding: 0; border: 0; background: none; font-family: inherit; }
+.usm-sw-seek:hover, .usm-sw-history li.usm-sw-seek:hover .usm-sw-clock { text-decoration: underline; }
+.usm-sw-history li.usm-sw-seek:hover { background: var(--usm-sw-soft); }
+.usm-sw-notice { margin: 4px 0 6px; padding: 4px 8px; border-radius: 4px; background: var(--usm-sw-soft); font-size: 13px;
+    color: var(--usm-sw-warn); }
+
+.usm-sw-head { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px 6px;
+    margin-bottom: 6px; padding-top: 10px; padding-bottom: 4px; background: var(--usm-sw-on, #fff); }
+.usm-sw-head strong { font-size: 15px; }
+.usm-sw-head small { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--usm-sw-muted); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+.usm-sw-head > * { flex: 0 0 auto; }
+.usm-sw-head > small { flex: 1 1 auto; }   /* 标题行同样固定一行：「回到最新」出现时压短来源说明，不换行 */
+
+/* 按钮按用途分色（用户 10-10 晚：全是蓝框分不清）。公共 .qp-dropdown-toggle 只给蓝框白底，这里按类别覆盖：
+ * 动作（回到最新）蓝实心；模式（实盘演练）紫；版面（走势图开关）灰、亮着深灰实心；当前选中浅蓝底；
+ * 筛选（只看核心期权 / 只看有行情）橙、排序（按评分排）青——这两类是选中态开关，亮着 = 实心。 */
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--action { border-color: var(--usm-sw-clock); background: var(--usm-sw-clock);
+    color: var(--usm-sw-on); }
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--mode { border-color: var(--usm-sw-key); color: var(--usm-sw-key); }
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--layout { border-color: var(--usm-sw-line); color: var(--usm-sw-ink); font-weight: 400; }
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--select { border-color: var(--usm-sw-clock); background: var(--usm-sw-select);
+    color: var(--usm-sw-clock); }
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--filter { border-color: var(--usm-sw-warn); color: var(--usm-sw-warn); }
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--sort { border-color: var(--usm-sw-sort); color: var(--usm-sw-sort); }
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--mode:hover,
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--layout:hover,
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--filter:hover,
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--sort:hover { background: var(--usm-sw-soft); }
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--filter.active { background: var(--usm-sw-warn); color: var(--usm-sw-on); }
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--layout.active { border-color: var(--usm-sw-ink); background: var(--usm-sw-ink);
+    color: var(--usm-sw-on); font-weight: 600; }
+.usm-sector-watch .qp-dropdown-toggle.usm-sw-btn--sort.active { background: var(--usm-sw-sort); color: var(--usm-sw-on); }
+.usm-sector-watch .qp-dropdown-toggle[hidden] { display: none; }
+
+.usm-sw-time { font-size: 13px; color: var(--usm-sw-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usm-sw-empty { padding: 12px 4px; font-size: 13px; color: var(--usm-sw-muted); }
+
+/* 此刻盘面一句话：常驻在右侧 AI 盯盘条上方（不在盘面解读外框里，颜色变量由 JS 单独写到这一行上）。
+ * 和盯盘条一样只跟随表格宽度、不参与撑宽版面；句子放不下就换行。 */
+.usm-sw-market-bar { display: flex; align-items: baseline; gap: 8px; margin: 0 0 4px; padding: 5px 8px;
+    border: 1px solid var(--usm-sw-line, #d0d4dc); border-radius: 6px; background: var(--usm-sw-soft, #f5f6f8);
+    font-size: 15px; font-weight: 600; line-height: 1.45; contain: inline-size; }
+.usm-sw-market-bar-empty { font-weight: 400; color: var(--usm-sw-muted, #8a8f99); }   /* 没有记录时的占位，这一行不隐藏 */
+.usm-sw-market-bar-title { flex: 0 0 auto; font-size: 13px; font-weight: 700; }
+.usm-sw-market-bar-text { flex: 1 1 auto; min-width: 0; }
+.usm-sw-market-bar .usm-sw-clock { flex: 0 0 auto; }
+.usm-sw-market-bar .usm-sw-drill-badge { flex: 0 0 auto; font-size: 13px; font-weight: 600; }
+/* 此刻盘面一句话里的方向名与多空用词：偏多红、偏空绿（深一档的字色，浅灰底上看得清），方向名加粗；中性的方向名只加粗。 */
+.usm-sw-tone.is-up { color: var(--usm-sw-up-ink); }
+.usm-sw-tone.is-down { color: var(--usm-sw-down-ink); }
+.usm-sw-tone.is-board { font-weight: 700; }
+/* 时刻是看盘时最先找的信息：体系蓝、加粗，不用灰色（用户 10-10 定）。 */
+.usm-sw-clock { font-size: 14px; font-weight: 700; color: var(--usm-sw-clock); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.usm-sw-updated { margin-left: auto; font-size: 13px; color: var(--usm-sw-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+
+.usm-sw-stats { margin-top: 8px; padding: 6px 8px; border: 1px dashed var(--usm-sw-line); border-radius: 6px; font-size: 13px;
+    color: var(--usm-sw-muted); }
+.usm-sw-stats-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.usm-sw-budget b { color: var(--usm-sw-warn); font-size: 14px; }
+.usm-sw-stats-toggle, .usm-sw-history-toggle { padding: 0; border: 0; background: none; font: inherit;
+    color: var(--usm-sw-link); cursor: pointer; }
+.usm-sw-stats-toggle { margin-left: auto; }
+/* 按内容最紧凑，不铺满统计框（UI-LAYOUT-004） */
+.usm-sector-watch table.usm-sw-rounds { min-width: 0; margin-top: 6px; border-collapse: collapse; font-size: 13px; }
+.usm-sector-watch table.usm-sw-rounds td { width: auto; min-width: 0; padding: 2px 6px; border: 0; background: transparent;
+    font-size: inherit; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.usm-sector-watch table.usm-sw-rounds thead td { font-size: 13px; color: var(--usm-sw-muted); }
+.usm-sector-watch table.usm-sw-rounds tr.is-failed td { color: var(--usm-sw-warn); }
+
+.usm-sw-section { display: block; margin: 12px 0 6px; font-size: 13px; color: var(--usm-sw-muted); }
+
+.usm-sw-card { margin-bottom: 8px; padding: 8px 10px; border: 1px solid var(--usm-sw-line); border-left-width: 4px;
+    border-radius: 6px; background: var(--usm-sw-on); }
+.usm-sw-card.is-up { border-left-color: var(--usm-sw-up); }
+.usm-sw-card.is-down { border-left-color: var(--usm-sw-down); }
+.usm-sw-card.is-key { box-shadow: 0 0 0 1px var(--usm-sw-line); }
+.usm-sw-card.is-dead { border-left-color: var(--usm-sw-line); border-style: dashed; color: var(--usm-sw-muted); }
+.usm-sw-card.is-dead .usm-sw-title { text-decoration: line-through; font-weight: 400; }
+.usm-sw-card.is-fresh { animation: usm-sw-fresh 2.4s ease-out 1; }
+@keyframes usm-sw-fresh { 0% { background: var(--usm-sw-soft); box-shadow: 0 0 0 2px var(--usm-sw-key); } 100% { box-shadow: none; } }
+.usm-sw-card header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.usm-sw-board { padding: 0; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.usm-sw-board:hover { color: var(--usm-sw-link); }
+.usm-sw-card { cursor: pointer; }
+.usm-sw-card.is-focus { box-shadow: 0 0 0 2px var(--usm-sw-clock); }
+.usm-sw-kind { padding: 0 6px; border-radius: 3px; font-size: 13px; color: var(--usm-sw-on); background: var(--usm-sw-muted); }
+.usm-sw-card.is-up .usm-sw-kind { background: var(--usm-sw-up); }
+.usm-sw-card.is-down .usm-sw-kind { background: var(--usm-sw-down); }
+.usm-sw-card.is-dead .usm-sw-kind { background: var(--usm-sw-muted); }
+.usm-sw-status { padding: 0 6px; border: 1px solid currentColor; border-radius: 3px; font-size: 13px; color: var(--usm-sw-muted); }
+.usm-sw-status.is-确认 { color: var(--usm-sw-key); font-weight: 600; }
+.usm-sw-status.is-初现 { color: var(--usm-sw-warn); }
+.usm-sw-status.is-减弱 { color: var(--usm-sw-warn); font-weight: 600; }
+.usm-sw-status.is-结束 { color: var(--usm-sw-muted); }
+.usm-sw-level { font-size: 13px; font-weight: 600; color: var(--usm-sw-key); }
+.usm-sw-title { margin-top: 4px; font-weight: 600; }
+.usm-sw-body { margin-top: 2px; }
+.usm-sw-stocks { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 6px; }
+.usm-sw-role { font-size: 13px; font-weight: 600; }   /* 「领涨 / 跟风 / 掉队」用正常字色（用户 10-10 晚：别用灰色） */
+.usm-sw-role:not(:first-child) { margin-left: 6px; }
+/* 走势图悬停提示（挂在 body 上）：文字提示限宽；变化图标的提示直接复用板块事件卡片，和下面的卡片同宽同样式。 */
+.usm-swc-tip { max-width: 440px; }
+.usm-sw-tipcard { font-size: 14px; line-height: 1.5; white-space: normal; }
+.usm-sw-tipcard .usm-sw-card { margin: 0; cursor: default; }
+.usm-sw-tipcard-foot { margin-top: 6px; font-size: 13px; color: var(--usm-sw-muted); }
+.usm-sw-stock { padding: 0 6px; border: 1px solid var(--usm-sw-line); border-radius: 3px; background: none; font: inherit;
+    font-size: 13px; font-weight: 600; cursor: pointer; }
+.usm-sw-stock:hover { border-color: var(--usm-sw-link); color: var(--usm-sw-link); }
+.usm-sw-card.is-up .usm-sw-stock.is-lead { color: var(--usm-sw-up); border-color: var(--usm-sw-up); }
+.usm-sw-card.is-down .usm-sw-stock.is-lead { color: var(--usm-sw-down); border-color: var(--usm-sw-down); }
+.usm-sw-stock.is-lag { font-weight: 400; color: var(--usm-sw-muted); }
+.usm-sw-history-toggle { margin-left: auto; font-size: 13px; }
+.usm-sw-history { margin: 6px 0 0; padding: 6px 0 0; border-top: 1px dashed var(--usm-sw-line); list-style: none; font-size: 13px; }
+.usm-sw-history li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: 4px; }
+.usm-sw-tier { font-size: 13px; color: var(--usm-sw-muted); }
+.usm-sw-history-text { flex: 1 1 100%; color: var(--usm-sw-muted); }
+
+.usm-sw-drill { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 8px; padding: 6px 8px;
+    border: 1px solid var(--usm-sw-key); border-radius: 6px; font-size: 13px; }
+.usm-sw-drill-badge { padding: 0 6px; border-radius: 3px; color: var(--usm-sw-on); background: var(--usm-sw-key); }
+.usm-sw-drill label { display: inline-flex; align-items: center; gap: 4px; }
+.usm-sw-drill input, .usm-sw-drill select { font: inherit; font-size: 13px; }
+.usm-sw-drill-state { flex: 1 1 auto; min-width: 0; color: var(--usm-sw-muted); overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+.usm-sw-drill-note { flex: 1 1 100%; font-size: 13px; color: var(--usm-sw-muted); }
+/* 演练条里的模型调用一行：最近一次的耗时与费用、累计次数与费用。 */
+.usm-sw-drill-cost { flex: 1 1 100%; font-size: 13px; }
+.usm-sw-drill-cost b { color: var(--usm-sw-warn); font-variant-numeric: tabular-nums; }
+.usm-sw-drill-cost span { color: var(--usm-sw-muted); }
+
+/* 外壳的可用高度是按整块算的，小 Tab 那一行占掉约 36px。 */
+.usm-theme-heatmap-wrap.has-left-tabs .usm-theme-heatmap,
+.usm-theme-heatmap-wrap.has-left-tabs .usm-sector-watch {
+    max-height: calc(var(--usm-heatmap-max-height, 100vh) - 36px);
+}

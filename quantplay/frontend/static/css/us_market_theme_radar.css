@@ -1,0 +1,156 @@
+/*
+ * 美股「主线雷达」工作区（2026-10-03 重做版式）：顶部四档状态总览 → 左排名表 → 右详情卡。
+ * 字号统一挂在 --usm-radar-fs（标题栏 A− / A+ 调整，默认 14px，范围 12–20）；辅助文字比正文小 1px，下限 13px。
+ * 状态色由 JS 写进 --radar-tone（来自 QP.c 色板），这里只用 color-mix 派生浅底与描边，不另造色值。
+ */
+#UsTop30-tab .us-market-theme-radar-workspace {
+    --usm-radar-fs: 14px;
+    --usm-radar-meta: max(13px, calc(var(--usm-radar-fs) - 1px));
+    --usm-radar-line: var(--qp-border, #e2e8f0);
+    --usm-radar-muted: var(--qp-text-muted, #64748b);
+    /* 美股工作区整体按内容定宽：左表按内容宽、右卡定宽；总览条不参与内容宽度计算，只铺满两者之和 */
+    width: max-content;
+    min-width: 1180px;
+    font-size: var(--usm-radar-fs);
+}
+#UsTop30-tab .us-market-theme-radar-host { padding: 10px 12px 14px; }
+#UsTop30-tab .us-radar { display: flex; flex-direction: column; gap: 12px; }
+#UsTop30-tab .us-radar-muted { color: var(--usm-radar-muted); font-size: var(--usm-radar-meta); font-weight: 400; }
+
+/* ---------- 四档状态总览 ---------- */
+#UsTop30-tab .us-radar-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    /* width:0 + min-width:100%：不把说明文字的单行长度算进父级宽度，只按下面表格+详情卡的宽度铺开 */
+    width: 0;
+    min-width: 100%;
+}
+#UsTop30-tab .us-radar-sum-card {
+    padding: 10px 12px;
+    border: 1px solid color-mix(in srgb, var(--radar-tone) 22%, transparent);
+    border-top: 3px solid var(--radar-tone);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--radar-tone) 4%, var(--qp-bg, #fff));
+}
+#UsTop30-tab .us-radar-sum-head { display: flex; align-items: baseline; gap: 8px; }
+#UsTop30-tab .us-radar-sum-name { color: var(--radar-tone); font-weight: 700; }
+#UsTop30-tab .us-radar-sum-count { color: var(--radar-tone); font-weight: 700; font-variant-numeric: tabular-nums; }
+#UsTop30-tab .us-radar-sum-rule {
+    margin-top: 2px;
+    color: var(--usm-radar-muted);
+    font-size: var(--usm-radar-meta);
+    line-height: 1.45;
+}
+#UsTop30-tab .us-radar-sum-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#UsTop30-tab .us-radar-chip {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    padding: 2px 8px;
+    border: 1px solid color-mix(in srgb, var(--radar-tone) 30%, transparent);
+    border-radius: 999px;
+    background: var(--qp-bg, #fff);
+    color: var(--qp-text, #1e293b);
+    font: inherit;
+    cursor: pointer;
+}
+#UsTop30-tab .us-radar-chip em { color: var(--usm-radar-muted); font-size: var(--usm-radar-meta); font-style: normal; }
+#UsTop30-tab .us-radar-chip:hover,
+#UsTop30-tab .us-radar-chip.is-selected { border-color: var(--radar-tone); background: color-mix(in srgb, var(--radar-tone) 10%, var(--qp-bg, #fff)); }
+
+/* ---------- 左表 + 右卡 ---------- */
+#UsTop30-tab .us-radar-layout { display: grid; grid-template-columns: max-content 640px; gap: 12px; align-items: start; }
+#UsTop30-tab .us-radar-board,
+#UsTop30-tab .us-radar-card { border: 1px solid var(--usm-radar-line); border-radius: 8px; background: var(--qp-bg, #fff); }
+#UsTop30-tab .us-radar-board { padding: 8px 8px 4px; }
+#UsTop30-tab .us-radar-board-title,
+#UsTop30-tab .us-radar-section-title { display: flex; align-items: baseline; gap: 10px; margin: 2px 2px 8px; font-weight: 700; }
+#UsTop30-tab .us-market-theme-radar-workspace .stock-table,
+#UsTop30-tab .us-market-theme-radar-workspace .stock-table th,
+#UsTop30-tab .us-market-theme-radar-workspace .stock-table td { font-size: var(--usm-radar-fs) !important; }
+/* 表格在雷达里换成细线、浅表头，与卡片同一套边框色（只作用于本工作区，不动全站表格） */
+#UsTop30-tab .us-market-theme-radar-workspace .stock-table { border-collapse: collapse; border: 0 !important; }
+#UsTop30-tab .us-market-theme-radar-workspace .stock-table th,
+#UsTop30-tab .us-market-theme-radar-workspace .stock-table td {
+    border: 0 !important;
+    border-bottom: 1px solid var(--usm-radar-line) !important;
+    padding: 6px 10px !important;
+    vertical-align: middle;
+}
+#UsTop30-tab .us-market-theme-radar-workspace .stock-table th {
+    background: color-mix(in srgb, var(--qp-text-muted, #64748b) 7%, var(--qp-bg, #fff)) !important;
+    color: var(--usm-radar-muted) !important;
+    font-weight: 600;
+    white-space: nowrap;
+}
+#UsTop30-tab .us-market-theme-radar-workspace .stock-table tbody tr:last-child td { border-bottom: 0 !important; }
+#UsTop30-tab .us-radar-board .stock-table tbody tr { cursor: pointer; }
+#UsTop30-tab .us-radar-board .stock-table tbody tr:hover td { background: var(--qp-accent-soft, #f5f3ff); }
+#UsTop30-tab .us-radar-board .stock-table tbody tr.is-selected td {
+    background: var(--qp-accent-soft, #f5f3ff);
+    box-shadow: inset 0 1px 0 var(--qp-accent, #4f46e5), inset 0 -1px 0 var(--qp-accent, #4f46e5);
+}
+#UsTop30-tab .us-radar-name { font-weight: 600; }
+#UsTop30-tab .us-radar-tag {
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: 4px;
+    background: var(--qp-accent-soft, #eef2ff);
+    color: var(--qp-accent, #4f46e5);
+    font-size: var(--usm-radar-meta) !important;
+    font-weight: 600;
+    white-space: nowrap;
+}
+#UsTop30-tab .us-radar-tag.is-leader { background: color-mix(in srgb, var(--qp-danger, #dc2626) 10%, transparent); color: var(--qp-danger, #dc2626); }
+#UsTop30-tab .us-radar-status {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: var(--usm-radar-meta) !important;
+    font-weight: 700;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+#UsTop30-tab .us-radar-sub { margin-left: 6px; color: var(--usm-radar-muted); font-size: var(--usm-radar-meta) !important; font-weight: 400; }
+#UsTop30-tab .us-radar-bar { display: inline-block; width: 64px; height: 6px; margin-right: 8px; border-radius: 3px; background: var(--usm-radar-line); vertical-align: middle; overflow: hidden; }
+#UsTop30-tab .us-radar-bar-fill { display: block; height: 100%; border-radius: 3px; opacity: .85; }
+#UsTop30-tab .us-radar-bar-value { display: inline-block; min-width: 56px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#UsTop30-tab .us-radar-spark { display: block; overflow: visible; }
+#UsTop30-tab .us-radar-leader { display: inline-flex; gap: 3px; margin-right: 10px; white-space: nowrap; }
+#UsTop30-tab .us-radar-leader b { font-weight: 600; }
+
+/* ---------- 详情卡 ---------- */
+#UsTop30-tab .us-radar-detail { min-width: 0; }
+#UsTop30-tab .us-radar-detail #us-radar-members { overflow-x: auto; }
+#UsTop30-tab .us-radar-card { overflow: hidden; border-top: 3px solid var(--radar-tone); }
+#UsTop30-tab .us-radar-card-head { padding: 12px 16px 10px; background: color-mix(in srgb, var(--radar-tone) 5%, var(--qp-bg, #fff)); }
+#UsTop30-tab .us-radar-card-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+#UsTop30-tab .us-radar-card-title strong { font-size: calc(var(--usm-radar-fs) + 4px); }
+#UsTop30-tab .us-radar-source { color: var(--usm-radar-muted); font-size: var(--usm-radar-meta); }
+#UsTop30-tab .us-radar-card-sub { margin-top: 6px; color: var(--usm-radar-muted); font-size: var(--usm-radar-meta); }
+#UsTop30-tab .us-radar-link { padding: 0; border: 0; background: none; color: var(--qp-accent, #4f46e5); font: inherit; font-weight: 600; cursor: pointer; }
+#UsTop30-tab .us-radar-link:hover { text-decoration: underline; }
+#UsTop30-tab .us-radar-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--usm-radar-line); border-bottom: 1px solid var(--usm-radar-line); }
+#UsTop30-tab .us-radar-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; }
+#UsTop30-tab .us-radar-tile + .us-radar-tile { border-left: 1px solid var(--usm-radar-line); }
+#UsTop30-tab .us-radar-tile-label,
+#UsTop30-tab .us-radar-tile-sub { color: var(--usm-radar-muted); font-size: var(--usm-radar-meta); }
+#UsTop30-tab .us-radar-tile-value { font-size: calc(var(--usm-radar-fs) + 6px); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; }
+#UsTop30-tab .us-radar-section { padding: 12px 16px; }
+#UsTop30-tab .us-radar-section + .us-radar-section { border-top: 1px solid var(--usm-radar-line); }
+#UsTop30-tab .us-radar-why { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; line-height: 1.55; }
+#UsTop30-tab .us-radar-why li { display: grid; grid-template-columns: 3.5em 1fr; gap: 10px; }
+#UsTop30-tab .us-radar-why-key { color: var(--radar-tone); font-weight: 700; }
+#UsTop30-tab .us-radar-rule {
+    margin-top: 10px;
+    padding: 6px 10px;
+    border-left: 3px solid var(--radar-tone);
+    border-radius: 0 6px 6px 0;
+    background: color-mix(in srgb, var(--radar-tone) 6%, var(--qp-bg, #fff));
+    color: var(--usm-radar-muted);
+    font-size: var(--usm-radar-meta);
+}
+#UsTop30-tab .us-radar-trend .us-radar-spark { width: 100%; height: auto; max-width: 640px; }
+#UsTop30-tab .us-radar-spark-rank { fill: var(--qp-text, #1e293b); font-size: 13px; font-weight: 600; }
+#UsTop30-tab .us-radar-spark-day { fill: var(--usm-radar-muted); font-size: 13px; }

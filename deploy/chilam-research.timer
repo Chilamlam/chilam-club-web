@@ -1,0 +1,12 @@
+[Unit]
+Description=Archive completed research sessions in Beijing time
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 19:20:00 Asia/Shanghai
+OnCalendar=Mon..Fri *-*-* 21:40:00 Asia/Shanghai
+Persistent=true
+AccuracySec=30s
+Unit=chilam-research.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,16 @@
+/* 盘中解析 · 量能与题材资金（timeline_watch.js 的卡片与分钟详情明细，timeline_volume.js 悬停提示里的量能几行）。
+   卡片沿用事件卡片 .itl-ev 的骨架（tab_intraday_timeline.css），这里只加浅灰蓝底和自己的几行；
+   量能带本身画在主图画布里，没有 DOM 样式。 */
+.itl-wev { background: #f3f6fb; border-color: #c9d4e5; }
+.itl-wev:hover { background: #eaf0f9; }
+.itl-wev.itl-ev--active { background: #fffaf0; }
+.itl-wev.itl-ev--focus { background: #fff4e0; }
+.itl-wev__say { margin-top: 4px; font-size: 15px; font-weight: 600; color: #1f2a3a; line-height: 1.5; }
+.itl-wev__say--minor { margin-top: 2px; font-size: 14px; font-weight: 400; color: #485365; }
+.itl-wev__focus { margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 13px; }
+.itl-wev__k { color: #6b7585; }
+.itl-wev__chip { padding: 0 6px; border-radius: 4px; background: #fff; border: 1px solid #c9d4e5; color: #2c3a50; }
+.itl-wev__mark { font-size: 14px; font-weight: 600; }
+
+/* 悬停提示里的量能一行（分隔线与留白在 tab_intraday_timeline.css 的 .itl-tip__vol--line） */
+.itl-tip__vol { color: #17202c; }

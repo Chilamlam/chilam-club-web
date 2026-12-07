@@ -1,0 +1,209 @@
+/* 全站帮助问号与说明卡片：概念雷达定稿是唯一视觉真相源。 */
+:root {
+    --qp-help-bg: #ede9fe;
+    --qp-help-hover-bg: #ddd6fe;
+    --qp-help-fg: #6d28d9;
+    --qp-help-active-bg: #7c3aed;
+    --qp-help-active-fg: #fff;
+    --qp-help-pop-bg: #f8f7fc;
+    --qp-help-pop-border: #c4b5fd;
+    --qp-help-pop-text: #555;
+    --qp-help-font-size: 14px;
+}
+
+/* 关键视觉属性强制收口；业务层只能通过变量微调尺寸，不能另造皮肤。 */
+.qp-help-toggle {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: var(--qp-help-size, 20px) !important;
+    height: var(--qp-help-size, 20px) !important;
+    min-width: var(--qp-help-size, 20px) !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 50% !important;
+    background: var(--qp-help-bg) !important;
+    color: var(--qp-help-fg) !important;
+    font-family: inherit !important;
+    font-size: max(13px, var(--qp-help-font-size, 13px)) !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    text-align: center !important;
+    vertical-align: middle !important;
+    box-sizing: border-box !important;
+    cursor: pointer !important;
+    user-select: none !important;
+    flex: 0 0 auto !important;
+}
+
+.qp-help-toggle:hover { background: var(--qp-help-hover-bg) !important; }
+.qp-help-toggle:is(.is-open, [aria-expanded="true"]) {
+    background: var(--qp-help-active-bg) !important;
+    color: var(--qp-help-active-fg) !important;
+}
+.qp-help-toggle:focus-visible {
+    outline: 2px solid var(--qp-help-active-bg) !important;
+    outline-offset: 2px;
+}
+
+.qp-help-popover {
+    padding: 8px 12px !important;
+    border: 1px solid var(--qp-help-pop-border) !important;
+    border-radius: 6px !important;
+    background: var(--qp-help-pop-bg) !important;
+    color: var(--qp-help-pop-text) !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, .12) !important;
+    font-size: max(13px, var(--qp-help-font-size, 14px)) !important;
+    font-weight: 400 !important;
+    line-height: 1.7 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    box-sizing: border-box !important;
+}
+
+/* 复杂帮助说明的公共内容排版；业务模块只提供静态内容，不复制卡片视觉。 */
+.qp-help-popover .qp-help-title {
+    margin-bottom: 6px;
+    color: var(--qp-help-fg);
+    font-size: max(15px, var(--qp-help-font-size, 14px)) !important;
+    font-weight: 700;
+}
+.qp-help-popover .qp-help-intro {
+    margin-bottom: 8px;
+    color: var(--qp-help-pop-text);
+    font-size: max(13px, var(--qp-help-font-size, 14px)) !important;
+}
+.qp-help-popover .qp-help-list {
+    display: grid;
+    gap: 5px;
+}
+/* 键值项是「标题领起、正文接着排」，不做固定左右两栏（2026-11-13 用户定）：
+   两栏时标题列占掉三分之一宽，长正文挤在右边排七八行、左边标题孤零零一行。
+   现在标题加粗领起，正文从同一行接着写，换行后回到整行宽；短正文看起来仍是一行左右排。 */
+.qp-help-popover .qp-help-item {
+    display: block;
+    padding: 5px 7px;
+    border-radius: 4px;
+    background: rgba(237, 233, 254, .55);
+}
+.qp-help-popover .qp-help-key {
+    margin-right: .6em;
+    color: var(--qp-help-fg);
+    font-size: max(13px, var(--qp-help-font-size, 14px)) !important;
+    font-weight: 700;
+}
+.qp-help-popover .qp-help-desc {
+    color: var(--qp-help-pop-text);
+    font-size: max(13px, var(--qp-help-font-size, 14px)) !important;
+}
+.qp-help-popover .qp-help-note {
+    margin-top: 8px;
+    color: #777;
+    font-size: max(13px, var(--qp-help-font-size, 14px)) !important;
+}
+
+/* 关键数字条：帮助卡片里表达“几个数”的公共排版，业务只提供数值与标签。 */
+.qp-help-popover .qp-help-figures {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 6px;
+    margin: 0 0 8px;
+}
+.qp-help-popover .qp-help-figure {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 5px 7px;
+    border: 1px solid color-mix(in srgb, var(--qp-help-pop-border) 70%, transparent);
+    border-radius: 5px;
+    background: #fff;
+    text-align: center;
+}
+.qp-help-popover .qp-help-figure b {
+    color: var(--qp-help-fg);
+    font-size: max(17px, calc(var(--qp-help-font-size, 14px) + 3px)) !important;
+    line-height: 1.25;
+}
+.qp-help-popover .qp-help-figure span {
+    color: var(--qp-help-pop-text);
+    font-size: max(13px, var(--qp-help-font-size, 14px)) !important;
+    line-height: 1.35;
+}
+
+/* 业务弹窗有些正文使用自己的包裹元素或历史 inline style。继承统一字号，
+   并把遗留的 10/11/12px 说明文字抬到 13px；字号控制条本身保持独立尺寸。 */
+.qp-help-popover > *:not(.qp-help-font-controls),
+.qp-help-popover [style*="font-size:10px"],
+.qp-help-popover [style*="font-size: 10px"],
+.qp-help-popover [style*="font-size:11px"],
+.qp-help-popover [style*="font-size: 11px"],
+.qp-help-popover [style*="font-size:12px"],
+.qp-help-popover [style*="font-size: 12px"],
+.qp-help-popover .eo-f,
+.qp-help-popover p,
+.qp-help-popover small,
+.qp-help-popover li,
+.qp-help-popover .opt-dim2,
+.qp-help-popover .dm-concept-attribution-help-panel__recommend,
+.qp-help-popover .dm-concept-attribution-help-panel__section p,
+.qp-help-popover .dm-concept-attribution-help-panel__choice p {
+    font-size: max(13px, var(--qp-help-font-size, 14px)) !important;
+}
+.qp-help-popover .qp-help-title {
+    font-size: max(15px, var(--qp-help-font-size, 14px)) !important;
+}
+
+/* 所有问号说明共用一个字号调节条；字号状态由 HelpPopover 持久化，
+   因此从任意一个问号调整后，其他弹窗下次打开也会使用同一字号。 */
+.qp-help-font-controls {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid color-mix(in srgb, var(--qp-help-pop-border) 65%, transparent);
+    color: var(--qp-help-pop-text);
+    font-size: 13px !important;
+    line-height: 1.2;
+}
+.qp-help-font-label {
+    margin-right: 2px;
+    white-space: nowrap;
+}
+.qp-help-font-controls button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--qp-help-pop-border);
+    border-radius: 4px;
+    background: var(--qp-help-pop-bg);
+    color: var(--qp-help-fg);
+    font: 700 16px/1 Arial, sans-serif;
+    cursor: pointer;
+}
+.qp-help-font-controls button:hover:not(:disabled),
+.qp-help-font-controls button:focus-visible {
+    border-color: var(--qp-help-active-bg);
+    background: var(--qp-help-hover-bg);
+    outline: 2px solid color-mix(in srgb, var(--qp-help-active-bg) 28%, transparent);
+    outline-offset: 1px;
+}
+.qp-help-font-controls button:disabled {
+    cursor: not-allowed;
+    opacity: .42;
+}
+.qp-help-font-controls output {
+    min-width: 38px;
+    color: var(--qp-help-pop-text);
+    font: 700 13px/1.2 Menlo, Monaco, Consolas, monospace;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.qp-help-popover[data-qp-help-multiline="true"] {
+    white-space: pre-line !important;
+}

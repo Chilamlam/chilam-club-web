@@ -1,0 +1,412 @@
+#CnFutures-tab .cn-futures-page {
+    min-width: 2500px;
+    padding-top: 10px;
+}
+
+#cn-futures-freshness-dialog {
+    width: max-content;
+    max-width: min(820px, 90vw);
+    max-height: 80vh;
+    padding: 12px;
+    border: 1px solid var(--qp-help-pop-border);
+    border-radius: 8px;
+    background: var(--qp-help-pop-bg);
+    color: var(--qp-help-pop-text);
+    font-size: var(--cnf-info-font-size, 16px);
+}
+#cn-futures-freshness-dialog form { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#cn-futures-freshness-dialog p { font-size: inherit; margin: 8px 0; max-width: 48em; }
+#cn-futures-freshness-dialog .cnf-freshness-actions { display: flex; align-items: center; gap: 6px; }
+#cn-futures-freshness-dialog button { font-size: inherit; }
+#cn-futures-freshness-dialog output { min-width: 3em; text-align: center; }
+#cn-futures-freshness-dialog .cnf-freshness-table-wrap { max-height: 55vh; overflow: auto; }
+#cn-futures-freshness-dialog table { width: max-content; border-collapse: collapse; font-size: inherit; }
+#cn-futures-freshness-dialog th, #cn-futures-freshness-dialog td {
+    padding: 5px 7px; white-space: nowrap; text-align: left; font-size: inherit;
+    border-bottom: 1px solid var(--qp-help-pop-border);
+}
+#cn-futures-freshness-dialog th { position: sticky; top: 0; background: var(--qp-help-pop-bg); }
+#cn-futures-freshness-dialog [data-cnf-time-sort] { cursor: pointer; }
+#cn-futures-freshness-dialog [aria-sort="ascending"]::after { content: ' ▲'; }
+#cn-futures-freshness-dialog [aria-sort="descending"]::after { content: ' ▼'; }
+
+#CnFutures-tab .cn-futures-date-area {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    width: max-content;
+    margin-bottom: 4px;
+}
+
+/* 主表节奏保持单行：放大色块、收紧间隙，上涨次数沿用表格字号。 */
+#CnFutures-tab .cnf-iv-rhythm {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 5px;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+#CnFutures-tab .cnf-iv-steps {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+#CnFutures-tab .cnf-iv-step {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    flex: 0 0 14px;
+}
+
+#CnFutures-tab .cnf-iv-count {
+    padding: 0 4px;
+    border-radius: 3px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+}
+
+#CnFutures-tab .cn-futures-date-section {
+    margin: 0;
+}
+
+/* 浮层挂到body，沿用热门期权设置皮肤；不占用主表高度。 */
+.cn-futures-amount-settings {
+    font-size: 13px;
+}
+.cn-futures-amount-settings p {
+    margin: 8px 0;
+}
+
+/* 与美股热门期权同一工作区契约：主表在左，当前品种详情在右。 */
+#CnFutures-tab .cn-futures-hot-options-workspace { display: contents; }
+#CnFutures-tab .cn-futures-master-pane {
+    grid-column: 1;
+    grid-row: 2;
+    align-self: start;
+    width: max-content;
+    min-width: max-content;
+}
+#CnFutures-tab #cn-futures-option-detail-pane {
+    grid-column: 2;
+    grid-row: 2;
+    position: sticky;
+    top: 6px;
+    align-self: start;
+    width: 1180px;
+    min-width: 1180px;
+    margin-top: 0;
+}
+
+/* 左侧标的图组与美股热门期权保持同一宽度，并固定在标的表格之后。 */
+#CnFutures-tab #cn-futures-underlying-trend-section {
+    width: 1180px;
+    min-width: 1180px;
+}
+
+/* 右侧 T 形盘下方的单合约图组独立占满详情列。 */
+#CnFutures-tab #cn-futures-option-contract-trend-section {
+    width: 1180px;
+    min-width: 0;
+}
+
+#CnFutures-tab .cn-futures-option-atm-daily-card {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+}
+#CnFutures-tab #cn-futures-contract-trend-settings {
+    position: absolute;
+    top: 5px;
+    right: 8px;
+    z-index: 5;
+}
+
+#CnFutures-tab .cn-futures-title-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 28px;
+}
+
+/* 日期、覆盖池数量属于页面主状态，不能沿用美股通用的 12px 辅助字。 */
+#CnFutures-tab .cn-futures-status-meta {
+    color: var(--qp-text-muted, #64748b);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#CnFutures-tab .cn-futures-data-note,
+#CnFutures-tab .cn-futures-t-column-note {
+    color: var(--cnf-muted);
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+/* 与美股 SelectionControls 对齐：列设置之后紧接“列展示”，左侧使用蓝色粗竖线。 */
+#CnFutures-tab #cn-futures-hot-options-display-controls,
+#CnFutures-tab #cn-futures-option-t-display-controls {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+    padding: 5px 6px;
+    border: 1px solid var(--qp-grey-3, #d1d5db);
+    border-radius: 8px;
+    background: var(--qp-bg, #fff);
+}
+
+#CnFutures-tab #cn-futures-hot-options-display-controls::before,
+#CnFutures-tab #cn-futures-option-t-display-controls::before {
+    content: '列展示';
+    display: inline-flex;
+    align-items: center;
+    min-height: 16px;
+    margin-right: 3px;
+    padding-left: 6px;
+    border-left: 4px solid var(--qp-blue-7, #2563eb);
+    color: var(--qp-text, #111827);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+#CnFutures-tab .us-market-hot-options-columns-wrap {
+    margin: 0;
+}
+
+#CnFutures-tab #cn-futures-hot-options-display-controls[hidden],
+#CnFutures-tab #cn-futures-option-t-display-controls[hidden] {
+    display: none;
+}
+
+#CnFutures-tab #cn-futures-hot-options-table-host table.stock-table,
+#CnFutures-tab #cn-futures-hot-options-table-host table.stock-table * {
+    font-size: var(--cnf-hot-options-font-size, 14px) !important;
+}
+
+#CnFutures-tab #cn-futures-hot-options-table-host tbody tr[data-product-key] {
+    cursor: pointer;
+}
+
+#CnFutures-tab #cn-futures-hot-options-table-host tbody tr[data-product-key]:hover td {
+    background-color: var(--cnf-row-hover);
+}
+
+#CnFutures-tab #cn-futures-hot-options-table-host tbody tr.is-selected td {
+    box-shadow: inset 0 1px 0 var(--cnf-row-selected-line),
+        inset 0 -1px 0 var(--cnf-row-selected-line);
+    background-color: var(--cnf-row-selected);
+}
+
+#CnFutures-tab #cn-futures-hot-options-table-host tbody tr.is-selected td:first-child {
+    box-shadow: inset 4px 0 0 var(--cnf-row-selected-line),
+        inset 0 1px 0 var(--cnf-row-selected-line),
+        inset 0 -1px 0 var(--cnf-row-selected-line);
+}
+
+#CnFutures-tab .cn-futures-watch-star {
+    font-size: 19px;
+}
+
+#CnFutures-tab .cn-futures-watch-star.is-watched {
+    color: var(--cnf-watch);
+}
+
+#CnFutures-tab .cn-futures-watch-star:hover { color: var(--cnf-watch); }
+
+#CnFutures-tab #cn-futures-columns-panel {
+    top: calc(100% + 6px);
+    right: 0;
+    left: auto;
+    z-index: 60;
+}
+
+#CnFutures-tab #cn-futures-hot-options-table-host .us-market-realtime-stock {
+    font-size: calc(var(--cnf-hot-options-font-size, 14px) + 1px);
+    font-weight: 700;
+}
+
+#CnFutures-tab .cn-futures-trend-grid {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+#CnFutures-tab .cn-futures-atm-side,
+#CnFutures-tab .cn-futures-atm-iv-toggle {
+    margin-left: 6px;
+    padding: 2px 8px;
+    border: 1px solid var(--cnf-muted);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--cnf-muted);
+    cursor: pointer;
+}
+#CnFutures-tab .cn-futures-atm-side.is-active,
+#CnFutures-tab .cn-futures-atm-iv-toggle.is-active {
+    color: var(--cnf-accent);
+    border-color: var(--cnf-accent);
+}
+#CnFutures-tab .us-market-option-trend-card-title {
+    text-align: center;
+    padding: 7px 150px 5px;
+    min-height: 30px;
+    box-sizing: border-box;
+}
+#CnFutures-tab .cn-futures-chart-controls {
+    position: absolute;
+    z-index: 2;
+    top: 30px;
+    left: 8px;
+}
+#CnFutures-tab #cn-futures-daily-title {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+#CnFutures-tab .cn-futures-daily-iv-controls {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+}
+#CnFutures-tab #cn-futures-underlying-trend-section.is-loading .us-market-option-trend-chart {
+    visibility: hidden;
+}
+#CnFutures-tab .cn-futures-iv-basis-controls {
+    display: inline-flex;
+    gap: 4px;
+}
+#CnFutures-tab .cn-futures-iv-basis-controls .cn-futures-atm-iv-toggle {
+    margin-left: 0;
+}
+
+#CnFutures-tab .cn-futures-trend-grid .us-market-option-trend-chart.is-stock-daily {
+    height: 360px;
+}
+
+#CnFutures-tab .cn-futures-trend-grid .us-market-option-trend-chart.is-stock-turnover {
+    height: 300px;
+}
+
+#CnFutures-tab .cn-futures-trend-grid .us-market-option-trend-chart.is-option-atm-daily {
+    height: 300px;
+}
+
+#CnFutures-tab #cn-futures-contract-intraday-chart {
+    min-height: 560px;
+}
+
+#CnFutures-tab #cn-futures-option-replay {
+    /* 国内期货回放条独立于右侧 T 形盘宽度，固定为约 1180px 的 70%。
+       不随调试按钮显隐、异动状态或窄视口重新计算，避免条体忽宽忽窄。 */
+    --usm-option-replay-width: 830px;
+    inline-size: var(--usm-option-replay-width);
+    width: var(--usm-option-replay-width);
+    min-width: var(--usm-option-replay-width);
+    max-width: var(--usm-option-replay-width);
+    min-height: 39px;
+    height: 39px;
+    box-sizing: border-box;
+    flex: 0 0 var(--usm-option-replay-width);
+}
+
+#CnFutures-tab #cn-futures-option-replay .us-market-option-replay-controls {
+    --usm-option-replay-grid: 92px 76px 76px 58px 48px minmax(320px, 1fr) 72px 20px;
+    width: 100%;
+    min-height: 27px;
+}
+
+/* 国内期货额外有“实时”和 debug 调试按钮。实时按钮属于左侧导航组，
+   调试按钮固定在回放滑块右侧，i 入口再固定在发送按钮右侧；这样
+   debug=1 隐藏时也不会让主控条重新排版。 */
+#CnFutures-tab #cn-futures-option-replay .us-market-option-replay-label {
+    grid-column: 1;
+}
+
+#CnFutures-tab #cn-futures-option-replay [data-cnf-option-replay-prev] {
+    grid-column: 2;
+}
+
+#CnFutures-tab #cn-futures-option-replay [data-cnf-option-replay-next] {
+    grid-column: 3;
+}
+
+#CnFutures-tab #cn-futures-option-replay [data-cnf-option-replay-live] {
+    grid-column: 4;
+}
+
+#CnFutures-tab #cn-futures-option-replay [data-cnf-option-replay-time] {
+    grid-column: 5;
+}
+
+#CnFutures-tab #cn-futures-option-replay [data-cnf-option-replay-slider] {
+    grid-column: 6;
+}
+
+#CnFutures-tab #cn-futures-option-replay [data-cnf-anomaly-debug-send] {
+    grid-column: 7;
+}
+
+#CnFutures-tab #cn-futures-option-replay [data-qp-help="cn-futures-option-replay-info"] {
+    grid-column: 8;
+    --qp-help-size: 20px;
+    --qp-help-font-size: 12px;
+}
+
+/* 状态、估算金额和本地分钟覆盖只在 i 入口中查看，不再占用主控条下方的一行。 */
+#CnFutures-tab #cn-futures-option-replay .us-market-option-replay-meta {
+    display: none;
+}
+
+#CnFutures-tab [data-cnf-anomaly-status] {
+    margin-left: 10px;
+    color: var(--qp-text-muted, #64748b);
+    font-size: 12px;
+}
+
+#CnFutures-tab [data-cnf-anomaly-debug-send] {
+    border-color: var(--cnf-watch);
+    color: var(--cnf-watch);
+}
+
+#CnFutures-tab #cn-futures-option-replay.is-anomaly-active {
+    border: 1px solid var(--cnf-watch);
+    border-radius: 8px;
+    padding: 4px 6px;
+    box-sizing: border-box;
+    background: color-mix(in srgb, var(--cnf-watch) 8%, transparent);
+}
+
+/* 读取帧时仍然禁用导航，避免重复请求，但不再用整条半透明来暴露内部状态。 */
+#CnFutures-tab #cn-futures-option-replay[aria-busy="true"]
+    .us-market-option-replay-controls > button:not(.qp-help-toggle):disabled,
+#CnFutures-tab #cn-futures-option-replay[aria-busy="true"]
+    .us-market-option-replay-controls input[type="range"]:disabled {
+    opacity: 1;
+}
+
+#CnFutures-tab #cn-futures-option-t-columns-panel {
+}
+
+#CnFutures-tab #cn-futures-option-t-display-controls {
+    min-height: 27px;
+}
+
+#CnFutures-tab #cn-futures-option-t-board-host {
+    overflow-x: auto;
+}
+
+#CnFutures-tab .cn-futures-empty {
+    padding: 32px;
+    color: var(--cnf-muted);
+    text-align: center;
+}
+
+@media (max-width: 1500px) {
+    #CnFutures-tab .cn-futures-page { min-width: 2050px; }
+}

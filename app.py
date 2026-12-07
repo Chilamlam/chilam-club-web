@@ -30,7 +30,7 @@ from ui_compat import image_stretch, html_embed
 import data_freshness as freshness
 from publication_status import publication_status
 import auth
-from navigation import NAV_GROUPS, SECTION_PAGE, render_navigation
+from navigation import NAV_GROUPS, SECTION_PAGE, render_navigation, render_context_navigation
 from ladder_themes import attribution_for, source_status_text
 from investor_journey import apply_handoff, candidate_actions, page_link, WATCH_PAGE, REVIEW_PAGE
 from stock_search import stock_mask
@@ -65,7 +65,17 @@ def inject_ga_safe():
     # 走 ui_compat.html_embed 统一降级（同 image_stretch 的处理思路）
     html_embed(ga_code, width=10, height=10)
 
+
+def inject_site_design_system():
+    css_path = Path(__file__).resolve().parent / "assets" / "site_design_system.css"
+    st.markdown(
+        f"<style>{css_path.read_text(encoding='utf-8')}</style>",
+        unsafe_allow_html=True,
+    )
+
+
 inject_ga_safe()
+inject_site_design_system()
 
 # ================= 2. 核心辅助函数 =================
 
@@ -780,7 +790,11 @@ def main():
       [data-testid="stMainMenu"] {display:none !important;}
     </style>""", unsafe_allow_html=True)
     with st.sidebar:
-        st.markdown("### Chilam.Club")
+        st.markdown(
+            '<div class="site-brand"><span class="site-brand-mark">C</span>'
+            '<span><strong>Chilam.Club</strong><small>CHILAM · CLUB</small></span></div>',
+            unsafe_allow_html=True,
+        )
         page = render_navigation()
         st.page_link("pages/membership.py", label="会员服务 · 收盘摘要推送", icon="📮")
         with st.expander("账号与站点"):
@@ -822,6 +836,8 @@ def main():
 
         feedback_ui.render_sidebar_feedback(page)
 
+    render_context_navigation(page)
+
     # ================= 路由 =================
     # 门禁原则（2026-08-29 调整）：
     #   全市场客观数据（强势股/投机套利/机构持仓披露/战绩回看）一律开放——
@@ -844,6 +860,9 @@ def main():
     elif page == "📒 研究档案":
         from page_decision_workbench import render_decision_workbench_page
         render_decision_workbench_page("tracking")
+    elif page == "🔬 量化研究台":
+        from page_quantplay import render_quantplay_page
+        render_quantplay_page()
     elif page == "🛸 全市场看板":
         render_market_dashboard()
     elif page == "🔄 板块轮动":

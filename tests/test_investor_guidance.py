@@ -25,10 +25,14 @@ def journey_app():
     import pandas as pd
     import streamlit as st
     import investor_journey as journey
-    from navigation import NAV_GROUPS
+    from navigation import render_navigation, render_context_navigation
+    pending = bool(st.session_state.get("journey_target"))
     journey.apply_handoff(st.session_state)
-    group = st.selectbox("功能分组", list(NAV_GROUPS), key="nav_group")
-    page = st.radio("导航菜单", NAV_GROUPS[group][1], key=f"nav_page_{group}")
+    if pending:
+        st.query_params["view"] = st.session_state.active_page
+    with st.sidebar:
+        page = render_navigation()
+    render_context_navigation(page)
     if page == journey.QUOTE_PAGE:
         journey.render_symbol_workspace(st.session_state.active_symbol, "测试标的", key="test")
     else:
@@ -117,10 +121,13 @@ class JourneyTests(unittest.TestCase):
         self.assertEqual(journey.explicit_symbol("000905"), "000905")
         self.assertEqual(journey.equity_symbol("000905"), "sz000905")
         self.assertEqual(journey.equity_symbol("920002"), "bj920002")
-        state = {"journey_target": {"page": journey.QUOTE_PAGE, "symbol": "000905.SZ"}}
+        state = {"active_page": "🔬 量化研究台", "research_tab": "Ladder",
+                 "research_date": "2026-12-04",
+                 "journey_target": {"page": journey.QUOTE_PAGE, "symbol": "000905.SZ"}}
         journey.apply_handoff(state)
-        self.assertEqual(state["nav_group"], "找标的")
-        self.assertEqual(state["nav_page_找标的"], journey.QUOTE_PAGE)
+        self.assertEqual(state["nav_group"], "stocks")
+        self.assertEqual(state["nav_page_stocks"], journey.QUOTE_PAGE)
+        self.assertEqual(state["workflow_history"], [{"key": "Ladder", "date": "2026-12-04"}])
         self.assertEqual(state["active_symbol"], "sz000905")
         self.assertEqual(state["period_A_SHARE"], "日K")
         self.assertNotIn("journey_target", state)
@@ -149,7 +156,9 @@ class JourneyTests(unittest.TestCase):
             app.selectbox(key="test_pick_pick").select("sz000905").run(timeout=30)
             app.button(key="test_pick_chart").click().run(timeout=30)
             self.assertFalse(app.exception)
-            self.assertEqual(app.selectbox(key="nav_group").value, "找标的")
+            self.assertEqual(app.session_state["active_page"], journey.QUOTE_PAGE)
+            self.assertEqual(app.query_params["view"], journey.QUOTE_PAGE)
+            self.assertEqual(app.session_state["workflow_memory"]["stocks"], journey.QUOTE_PAGE)
             self.assertEqual(app.session_state["active_symbol"], "sz000905")
             write.assert_not_called()
             next(w for w in app.text_area if w.label == "下一步要等什么").input("重新站回前高")
@@ -160,6 +169,9 @@ class JourneyTests(unittest.TestCase):
             self.assertTrue(saved["_dirty"])
             self.assertEqual(saved["plan"], record["plan"])
             self.assertTrue(any("账号暂时无法" in e.value for e in app.error))
+            self.assertFalse(app.exception)
+            app.button(key="workflow_back").click().run(timeout=30)
+            self.assertEqual(app.session_state["active_page"], "🗂 我的复盘")
             self.assertFalse(app.exception)
 
     def test_review_plan_survives_failed_save_without_overwriting_draft(self):

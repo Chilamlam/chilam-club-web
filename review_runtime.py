@@ -25,7 +25,7 @@ REVIEW_MODULES = (
     "page_evening_plan", "convertible", "page_convertible",
     "pe_band", "pe_band_data", "page_pe_band",
     "page_live_quote", "page_fibonacci", "page_watchlist", "page_core_driver",
-    "page_sector_rotation", "page_macro_erp", "page_market_observatory",
+    "page_sector_rotation", "page_macro_erp", "page_market_observatory", "quantplay_bridge", "page_quantplay",
 )
 _ROOT = Path(__file__).resolve().parent
 # Keep the lock stable when app.py refreshes this helper itself.

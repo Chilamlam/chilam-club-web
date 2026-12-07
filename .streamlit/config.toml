@@ -3,10 +3,10 @@ toolbarMode = "minimal"
 showSidebarNavigation = false
 
 [theme]
-primaryColor = "#176B5B"
+primaryColor = "#2F6FED"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F4F7F6"
-textColor = "#172B28"
+secondaryBackgroundColor = "#F3F6FB"
+textColor = "#172033"
 font = "sans serif"
 
 [browser]

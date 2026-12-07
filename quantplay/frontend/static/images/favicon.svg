@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="qp-navy" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2a4a"/>
+      <stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="qp-accent" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff9a5c"/>
+      <stop offset=".6" stop-color="#ff6b35"/>
+      <stop offset="1" stop-color="#f0541f"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#qp-navy)"/>
+  <circle cx="21" cy="31" r="10" fill="none" stroke="#f1f5f9" stroke-width="5"/>
+  <path d="M24.5 34.5 L32.5 42.5" stroke="#f1f5f9" stroke-width="5" stroke-linecap="round"/>
+  <path d="M40 47 V18 h7 a8 8 0 0 1 0 16 h-7" fill="none" stroke="url(#qp-accent)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

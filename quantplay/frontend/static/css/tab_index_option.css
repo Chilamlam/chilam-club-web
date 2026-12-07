@@ -1,0 +1,207 @@
+/* A 股「股指期权」Tab（tab_index_option.js + tabs/index_option/*）。涨红跌绿，卡片与色带的配色和盘中解析一致。
+   版面：市场概览 → 三栏：左事件流（定宽、吸顶在块内滚动）；中间上下两张同宽的走势图（A 股、美股夜盘，各带泳道，宽度由标题旁按钮定）；
+   右边标的表（自然宽度、吸顶），窗口放不下时往右伸出去、横向滑动看（用户定）。页面标题行 2026-12-02 整行去掉（同 A股盯盘）。
+   字号：正文与表格 15px，标签、按钮与辅助说明 14px（用户按 67%～75% 缩放看；全站对 td 另有字号规则，表格这里显式写死）。 */
+.iow { display: flex; flex-direction: column; gap: 8px; font-size: 15px; color: #17202c; padding: 0 8px 16px; }
+/* 事件流小 Tab 一行：小 Tab、事件说明的问号，右边剩下的宽度给「正在播」的那句（放不下截断，不挤动前面的按钮） */
+.iow-side-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.iow-side-head .iow-feed-tabs { flex: 0 0 auto; }
+.iow-voice-now { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: #c2410c; }
+/* A 股走势图标题行（12-02）：尺寸按钮、「轻量演练」和演练的问号是一组；进入演练时演练条换下这一组，图的位置不变。
+   入口按钮与演练条的样子用盘中解析的 .itl-drill-enter / .itl-drill（全站已加载），这里只补位置 */
+.iow-tools { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 400; }
+.iow-tools[hidden] { display: none; }
+.iow .iow-drill-enter { margin-left: 0; }   /* 和前面的按钮只隔 8px，最窄宽度下这一组仍能一行放下 */
+/* 演练条：起始宽度和尺寸按钮那一组差不多（约 690px），标题行放不下时两者一样换到第二行，进出演练图都不跳；高度同那一组（32px）。
+   进度条先让位（最少 60px），说明再放不下就截断，退出按钮不出卡片。写成两级选择器，压过后加载的 .itl-drill / .itl-drill__slider */
+.iow-drillbar[hidden] { display: none; }
+.iow-card__title .iow-drillbar { flex: 1 1 690px; height: 32px; font-weight: 400; }
+.iow-drillbar .itl-drill__slider { flex: 1 1 0; min-width: 60px; }
+.iow-drillbar .itl-drill__note { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* 最上面的市场概览（2026-11-02，同 A股盯盘顶部）：卡片样式在 sentiment_market_overview.css，这里只管外框 */
+.iow-market-ref .sentiment-overview-upper { margin-bottom: 0; }
+.iow-blank { padding: 60px 0; text-align: center; color: #6b7585; font-size: 15px; background: #fafbfc; border: 1px dashed #dde2ea;
+    border-radius: 10px; }
+.iow-muted { color: #8a93a3; }
+.iow-up { color: #d4380d; }
+.iow-down { color: #2f8f3a; }
+.iow-strong { font-weight: 700; }
+.iow-sep { color: #c9d2df; margin: 0 6px; }
+
+/* 三栏 */
+.iow__body { display: flex; gap: 12px; align-items: flex-start; }
+.iow__body[hidden] { display: none; }
+.iow__side { flex: 0 0 400px; width: 400px; position: sticky; top: 8px; height: calc(100vh - 120px); min-height: 420px;
+    display: flex; flex-direction: column; gap: 6px; }
+.iow__charts { flex: 0 0 1100px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+/* 右栏：上面标的表，下面个股区（异动权重股 io_movers.js / 成分股涨速榜 io_members.js 两个小 Tab）；整栏随页面滚动 */
+.iow__right { flex: 0 0 auto; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.iow-card { position: relative; background: #fff; border: 1px solid #dde2ea; border-radius: 10px; padding: 6px 8px 4px; min-width: 0; }
+.iow-card__title { font-size: 15px; font-weight: 600; color: #283244; padding: 2px 4px 2px; display: flex; align-items: center; gap: 12px;
+    flex-wrap: wrap; }
+.iow-card__note { font-size: 14px; font-weight: 400; color: #8a93a3; }
+/* 宽度、高度增减：锚在标题旁（不随图变宽右移），和盘中解析的尺寸按钮同一套样子；每一项「名字 − 数值 +」圈在一个框里，一眼分得清 */
+.iow-size { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 400; color: #485365; flex-wrap: wrap; }
+.iow-size__group { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px 2px 8px; border: 1px solid #d3d9e2;
+    border-radius: 6px; background: #f6f7fb; }
+.iow-size__label { color: #283244; font-weight: 600; }
+.iow-size__val { min-width: 40px; text-align: center; font-family: Menlo, Consolas, monospace; font-size: 14px; color: #6b7585; }
+.iow-size__btn { min-width: 28px; height: 26px; padding: 0 8px; border: 1px solid #c9d2df; border-radius: 5px; background: #fff;
+    color: #485365; font-size: 14px; cursor: pointer; }
+.iow-size__btn:hover:not(:disabled) { border-color: #f08c00; color: #b45309; }
+.iow-size__btn:disabled { opacity: .4; cursor: default; }
+.iow-size__reset { margin-left: 2px; }
+.iow-chart { width: 100%; height: 520px; }
+.iow-chart[data-empty]::after { content: attr(data-empty); display: block; padding: 100px 0; text-align: center; color: #8a93a3; font-size: 14px; }
+
+/* 标的表：一行一只，标的名用线的颜色；数字列表头可点排序。11-03 用户：行间分割线要看得出（个股贡献两行，不加线对不齐），
+   左右上下留白收紧（表太宽、最右一列跑出屏幕）；只压留白不缩字号 */
+.iow-board { padding: 4px 6px; }
+.iow-board__head { display: flex; align-items: baseline; gap: 10px; padding: 0 2px 4px; font-size: 14px; }
+.iow-board__title { font-size: 15px; font-weight: 600; color: #283244; }
+/* 11-09 用户：表要紧凑、不被下面的长快讯拉宽——按内容自然宽度排；列宽同一交易日只增不减（io_panels.js 把量到的最大宽度写回表头），
+   所以表头必须 border-box，否则写回的宽度每轮多出两边留白、表越刷越宽 */
+.iow .iow-grid { width: auto; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.iow .iow-grid th { box-sizing: border-box; padding: 4px 5px; text-align: right; font-weight: 600; font-size: 14px; color: #6b7585;
+    background: #f6f7fb; border-bottom: 1px solid #c9d2df; white-space: nowrap; }
+.iow .iow-grid td { padding: 3px 5px; text-align: right; border-bottom: 1px solid #d3d9e2; white-space: nowrap; vertical-align: middle;
+    line-height: 1.35; font-size: 15px; }
+.iow-grid tbody tr:last-child td { border-bottom: 0; }
+.iow .iow-grid .iow-l { text-align: left; }
+.iow .iow-grid .iow-sep-l { border-left: 2px solid #e6e9ef; }
+.iow .iow-grid th.iow-sortable { cursor: pointer; user-select: none; }
+.iow .iow-grid th.iow-sortable:hover { color: #283244; background: #eceff5; }
+.iow .iow-grid th.is-sorted { color: #283244; }
+.iow-sort { margin-left: 3px; color: #f08c00; }
+/* 标的列（11-03 用户：一眼找到这一列）：表头 BLUE_1，内容 BLUE_0 调到三成五（白底上约 #eef5ff） */
+.iow .iow-grid th.iow-col-name { background: #b3d1ff; color: #17202c; }
+.iow .iow-grid td.iow-col-name { background: rgba(204, 224, 255, 0.35); }
+.iow-name__text { font-size: 17px; font-weight: 700; color: var(--iow-c, #17202c); margin-right: 4px; }
+.iow .iow-grid td.iow-pct { font-size: 18px; font-weight: 700; }
+.iow-weights { color: #283244; }
+.iow-weights small { font-size: 14px; margin-left: 2px; }
+.iow-weights .iow-sep { margin: 0 4px; }
+.iow-legs b { font-weight: 700; color: #17202c; }
+.iow-legs small { font-size: 14px; margin-left: 2px; }
+.iow .iow-grid td.iow-num--down { background: #e3f4e6; }
+.iow .iow-grid td.iow-num--up { background: #fde4e4; }
+.iow-dte--hot { color: #d4380d; font-weight: 700; }
+.iow-tag { font-size: 14px; padding: 0 4px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
+.iow-tag--weak { background: #e3f4e6; color: #237a36; }
+.iow-tag--strong { background: #fde4e4; color: #cf1322; }
+
+/* 事件流：卡片样式和盘中解析一致——左边框跟方向走，首行时刻 + 主角 + 方向色块 + 淡色标签 */
+.iow-feed { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 6px; background: #eef1f5; border-radius: 8px;
+    display: flex; flex-direction: column; gap: 6px; }
+.iow-feed__empty { padding: 20px 0; text-align: center; font-size: 14px; }
+.iow-ev { background: #fff; border: 1px solid #d3d9e2; border-left: 4px solid var(--iow-ev-color, #999); border-radius: 6px;
+    padding: 7px 9px; cursor: pointer; }
+.iow-ev:hover { background: #f7f9fc; }
+.iow-ev.is-picked { background: #fffaf0; border-color: #f0c47a; border-left-color: var(--iow-ev-color, #999); }
+.iow-ev.is-focus { box-shadow: 0 0 0 2px #f08c00; background: #fff4e0; }
+.iow-ev.is-new { animation: iow-ev-new 2.4s ease-out; }
+@keyframes iow-ev-new { from { background: #fff1b8; } to { background: #fff; } }
+.iow-ev--read { background: #f4f5ff; }
+.iow-ev__head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.iow-ev__t { font-family: Menlo, Consolas, monospace; font-size: 14px; color: #485365; }
+.iow-name { font-size: 14px; font-weight: 700; color: var(--iow-c, #485365); padding: 0 6px; border-radius: 4px; line-height: 1.5;
+    background: color-mix(in srgb, var(--iow-c, #485365) 9%, #fff); border: 1px solid color-mix(in srgb, var(--iow-c, #485365) 35%, #fff); }
+.iow-chip { font-size: 14px; font-weight: 700; padding: 0 7px; border-radius: 4px; line-height: 1.6; white-space: nowrap; }
+.iow-chip--up { background: #fde4e4; color: #cf1322; }
+.iow-chip--down { background: #e3f4e6; color: #237a36; }
+.iow-chip--read { background: #4f46e5; color: #fff; }
+.iow-chip--warn { background: #fff7ef; color: #d9620a; border: 1px dashed #ff9d4d; }
+.iow-chip--flat { background: #eef1f6; color: #485365; }
+.iow-ev__tag { font-size: 14px; color: #6b7585; border: 1px solid #dfe3ea; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.iow-ev__merged { margin-left: auto; font-size: 14px; color: #8a93a3; }
+/* 没被分钟流程认领的方向快讯（未延续）：卡片变淡，事件流照显示 */
+.iow-ev.is-stale { opacity: .6; }
+.iow-ev__play { margin-left: auto; height: 24px; padding: 0 8px; border: 1px solid #c9d2df; border-radius: 4px; background: #fff;
+    color: #4f46e5; font-size: 14px; cursor: pointer; }
+.iow-ev__text { margin-top: 4px; font-size: 15px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; }   /* 卡片不展开，正文最多两行，悬停看全文 */
+.iow-ev--read .iow-ev__text { font-size: 15px; font-weight: 600; }
+.iow-ev__read { margin-top: 5px; display: flex; flex-direction: column; gap: 3px; font-size: 15px; color: #283244; }
+.iow-ev__read > div { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.iow-ev__k { display: inline-block; min-width: 34px; margin-right: 4px; color: #4f46e5; font-weight: 600; }
+.iow-pick { font-weight: 700; padding: 0 6px; border-radius: 4px; }
+.iow-pick--up { background: #fde4e4; color: #cf1322; }
+.iow-pick--down { background: #e3f4e6; color: #237a36; }
+.iow-pick--flat { background: #eef1f6; color: #283244; }
+.iow-ev__stocks { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.iow-stk { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 15px; }
+.iow-stk b { font-weight: 600; color: #283244; }
+.iow-ev__detail { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #dde2ea; display: flex; flex-direction: column; gap: 3px;
+    font-size: 14px; color: #485365; line-height: 1.5; }
+
+/* 右栏成分股涨速榜（io_members.js，11-17）：宽度跟上面的标的表对齐——不让这一块参与右栏的宽度计算（右栏只由标的表定宽），
+   表比标的表宽时在自己框里横向滑动（表格样式是盘中解析涨速榜那一套，在 tab_intraday_timeline.css） */
+.iow-stockpane { contain: inline-size; padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 6px; }
+.iow-members { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.iow-members[hidden] { display: none; }
+.iow-members__head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 0 2px 2px; font-size: 14px; }
+.iow-members__title { font-size: 15px; font-weight: 700; color: var(--iow-c, #283244); }
+.iow-members__tools { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.iow-members__empty { padding: 10px 4px; font-size: 14px; }
+.iow-members__table { overflow-x: auto; }
+/* 异动权重股（io_movers.js）：拉升、下杀上下两块，各自一行汇总当表头（按标的的色块可点，只看那只标的）+ 这个方向的表；
+   所属ETF 格里一只标的一个小色块，一行最多两个 */
+.iow-side { display: flex; flex-direction: column; gap: 4px; padding-top: 2px; }
+.iow-side + .iow-side { margin-top: 6px; padding-top: 8px; border-top: 1px dashed #c9d2df; }
+.iow-sum__line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 15px; }
+.iow-sum__k { min-width: 92px; font-weight: 600; padding: 1px 8px; border-radius: 4px; }
+.iow-sum__k b { font-size: 18px; }
+.iow-sum__k--up { background: #fde4e4; color: #cf1322; }
+.iow-sum__k--down { background: #e3f4e6; color: #237a36; }
+.iow-sum__chip { display: inline-flex; align-items: baseline; gap: 4px; padding: 1px 8px; border-radius: 4px; font-size: 15px; cursor: pointer;
+    color: var(--iow-c, #485365); background: color-mix(in srgb, var(--iow-c, #485365) 9%, #fff);
+    border: 1px solid color-mix(in srgb, var(--iow-c, #485365) 35%, #fff); font-weight: 600; }
+.iow-sum__chip b { font-size: 17px; }
+.iow-sum__chip small { font-size: 14px; font-weight: 400; color: #485365; margin-left: 2px; }
+.iow-sum__chip:hover { border-color: var(--iow-c, #485365); }
+.iow-sum__chip.is-on { background: var(--iow-c, #485365); color: #fff; border-color: var(--iow-c, #485365); }
+.iow-sum__chip.is-on small { color: #fff; }
+.iow-etfs { display: inline-flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.iow-etfs__line { display: inline-flex; gap: 4px; flex-wrap: nowrap; }
+.iow-etf { display: inline-flex; align-items: baseline; gap: 3px; padding: 0 5px; border-radius: 4px; white-space: nowrap; font-size: 14px;
+    color: var(--iow-c, #485365); background: color-mix(in srgb, var(--iow-c, #485365) 9%, #fff);
+    border: 1px solid color-mix(in srgb, var(--iow-c, #485365) 35%, #fff); }
+.iow-etf b { font-weight: 700; }
+.iow-etf.is-small { opacity: .55; }
+.iow-etf__c { font-size: 14px; }
+.iow-etf__c.is-strong { font-weight: 700; }
+/* 「刚发生」的闪烁（io_flash.js，11-17 第二期）：两张权重股表里这一分钟刚触发单只异动的行、标的表里这一分钟权重股成批异动的那只标的，
+   涨红跌绿的淡底呼吸约 20 秒后自己停——次数写在行的 --iow-flash-n 上（重画时只给剩下的次数），一次 1.3 秒要和 io_flash.js 的 PERIOD 一致。
+   只动底色：关键帧只写中点，起止回到格子自己的底色；自己带着色底的格子（概念、异动、涨跌额这些，表格组件把底色写在格子的 style 里）不跟着闪，
+   颜色的含义和白字都不受影响。 */
+.iow tr[data-iow-flash] > td:not([style*="background"]) { animation: iow-flash-up 1.3s ease-in-out var(--iow-flash-n, 15); }
+.iow tr[data-iow-flash="down"] > td:not([style*="background"]) { animation-name: iow-flash-down; }
+@keyframes iow-flash-up { 50% { background-color: #ffb3ad; } }
+@keyframes iow-flash-down { 50% { background-color: #a9dcb3; } }
+@media (prefers-reduced-motion: reduce) {
+    .iow tr[data-iow-flash] > td { animation: none; box-shadow: inset 0 2px 0 #cf1322, inset 0 -2px 0 #cf1322; }
+    .iow tr[data-iow-flash="down"] > td { box-shadow: inset 0 2px 0 #237a36, inset 0 -2px 0 #237a36; }
+}
+/* 左栏选中的事件涉及的个股：这一行最左边一条橙线 */
+.iow-members__table tr[data-iow-hit] > td:first-child { box-shadow: inset 4px 0 0 #f08c00; }
+/* 标的表：点一行切成分股，选中的那一行标的格加橙框 */
+.iow .iow-grid tbody tr[data-iow-index] { cursor: pointer; }
+.iow .iow-grid tbody tr[data-iow-index]:hover td { background-color: #f7f9fc; }
+.iow .iow-grid tbody tr.is-picked td.iow-col-name { box-shadow: inset 0 0 0 2px #f08c00; background: #fff4e0; }
+/* 成批异动卡片收着的同向信号（io_feed.js）：卡片底部一行可点的提示，展开后被收的卡片缩进排在下面 */
+.iow-ev__fold { display: block; margin-top: 5px; padding: 1px 8px; border: 1px dashed #c9d2df; border-radius: 4px; background: #f7f9fc;
+    color: #485365; font-size: 14px; cursor: pointer; }
+.iow-ev__fold:hover { border-color: #8a93a3; color: #17202c; }
+.iow-ev--folded { margin-left: 16px; }
+/* 左栏卡片的「详」与它的小弹框（io_detail.js）：外盘成员、快讯原文、方向事件的期权对应表；弹框挂在 body 下，表格样式单写一份 */
+.iow-ev__more { flex: 0 0 auto; }
+.iow-more { display: flex; flex-direction: column; gap: 6px; color: #17202c; }
+.iow-more .iow-grid { width: auto; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.iow-more .iow-grid th { padding: 3px 6px; text-align: right; font-weight: 600; color: #6b7585; border-bottom: 1px solid #d3d9e2; white-space: nowrap; }
+.iow-more .iow-grid td { padding: 3px 6px; text-align: right; border-bottom: 1px solid #e6e9ef; white-space: nowrap; }
+.iow-more .iow-grid .iow-l { text-align: left; }
+.iow-detail__head { display: flex; align-items: baseline; gap: 10px; }
+.iow-detail__title { font-weight: 600; color: #283244; }
+.iow-detail__empty { padding: 6px 2px; }
+.iow-detail__news { display: flex; flex-direction: column; gap: 4px; line-height: 1.55; }
+.iow-detail__news-title { font-weight: 600; }

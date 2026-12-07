@@ -93,6 +93,25 @@ def _seed_feedback_state(app, identity):
     app.session_state[feedback_ui._ADMIN_FILTER_KEY] = "old filter"
 
 
+class FeedbackContextTests(unittest.TestCase):
+    def test_research_feedback_identifies_view_and_date(self):
+        from navigation import RESEARCH_PAGE
+        with patch.object(feedback_ui.st, "query_params", {"view": RESEARCH_PAGE, "research_tab": "Ladder", "research_date": "2026-12-04"}):
+            section = feedback_ui._current_section()
+        self.assertIn("个股筛选", section)
+        self.assertIn("涨停梯队", section)
+        self.assertIn("2026-12-04", section)
+
+    def test_latest_and_invalid_research_date_do_not_inject_arbitrary_text(self):
+        from navigation import RESEARCH_PAGE
+        with patch.object(feedback_ui.st, "query_params", {"view": RESEARCH_PAGE, "research_tab": "sentiment", "research_date": "invalid"}):
+            self.assertIn("最近完成交易日", feedback_ui._current_section())
+
+    def test_native_page_preserves_its_section(self):
+        with patch.object(feedback_ui.st, "query_params", {"view": "📒 研究档案", "section": "已结束", "research_tab": "Ladder"}):
+            self.assertEqual(feedback_ui._current_section(), "已结束")
+
+
 class FeedbackDatabaseTests(unittest.TestCase):
     def test_authenticated_feedback_sends_user_id_without_visitor_key(self):
         row = {

@@ -1,0 +1,1002 @@
+/* sentiment tab 专属样式 — 2026-07-02 R1.5-P3 自 templates/tabs/tab_sentiment.html 内联外置（原 821 行 <style>，内容零改动） */
+/* Bar 宽度：只改 #sentiment-tab 上这三个变量即可（与高低切页思路一致） */
+#sentiment-tab {
+    --bar-ui-chart-width: 800px;
+    --bar-ui-chart-min-width: 600px;
+    /* 右侧「分时强概念」内层 chart 原先 min-width 较大，单独可调 */
+    --bar-ui-intraday-minute-chart-min-width: 960px;
+}
+
+/* 情绪页面专用样式 */
+#sentiment-tab .echart-container {
+    width: auto;
+    flex-shrink: 0;
+}
+
+/* 整体情绪：左侧一列堆叠 Bar 的外层宽度 */
+#sentiment-tab #LineUiIntradayThemeStrength-container,
+#sentiment-tab #LineUiIntradayThemeStrengthV3-container,
+#sentiment-tab #BarUiMarketEarnLoss-container,
+#sentiment-tab #BarUiCnt3DaysBigPctUpDown-container,
+#sentiment-tab #BarUiConceptTopEarn-container,
+#sentiment-tab #BarUiConceptTopLoss-container,
+#sentiment-tab #BarUiConceptTopAbnCtn-container,
+#sentiment-tab #BarUiNineTurn-container,
+/* 涨停三件套 + 日内涨停图：宽度与上面已有表对齐 */
+#sentiment-tab #LineUiDaysZtAmountCnt-container,
+#sentiment-tab #BarUiLbZtAmount-container,
+#sentiment-tab #BarUiZtCntAndHeight-container,
+#sentiment-tab #LineUiIntradayZtAmountCnt-container {
+    width: var(--bar-ui-chart-width) !important;
+    min-width: var(--bar-ui-chart-min-width);
+    max-width: 100%;
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+
+
+#sentiment-tab #BarUiMarketEarnLoss-container .chart-container,
+#sentiment-tab #BarUiCnt3DaysBigPctUpDown-container .chart-container,
+#sentiment-tab #BarUiConceptTopEarn-container .chart-container,
+#sentiment-tab #BarUiConceptTopLoss-container .chart-container {
+    width: 100% !important;
+    height: 400px;
+    min-height: 300px;
+}
+
+/* 日内主力流入折线图 + 日内题材强度图 + 日内涨停金额数量图（日内多为上下双向图，统一 500 更舒展） */
+#sentiment-tab #LineUiIntradayThemeStrength-container .chart-container,
+#sentiment-tab #LineUiIntradayThemeStrengthV3-container .chart-container,
+#sentiment-tab #LineUiIntradayZtAmountCnt-container .chart-container {
+    width: 100% !important;
+    height: 500px;
+    min-height: 450px;
+}
+
+/* 多日图多为单向图，统一 400（图多，省屏、一屏多显） */
+#sentiment-tab #BarUiConceptTopEarn-container .chart-container,
+#sentiment-tab #BarUiConceptTopLoss-container .chart-container,
+#sentiment-tab #BarUiConceptTopAbnCtn-container .chart-container,
+#sentiment-tab #BarUiNineTurn-container .chart-container {
+    height: 400px;
+}
+
+
+
+	/* ==================== 图表级别 Tab（日线级别/日内级别） ==================== */
+
+/* 切 tab 布局稳定：锚定 + 按需高度补偿（JS 运行时精确测量缺口，动态设 min-height）。
+ * CSS 静态 min-height 只留小值防空态视觉塌陷，不再承担"稳文档高度"职责。
+ * overflow-anchor: none 防浏览器自带 scroll anchoring 与 JS 动态补偿双重调整。 */
+#sentiment-tab {
+    --chart-level-min-h: 400px;
+}
+#sentiment-tab #chart-level-day-content,
+#sentiment-tab #chart-level-intraday-content,
+#sentiment-tab #chart-level-radar-content,
+#sentiment-tab #chart-level-premarket-catalyst-content {
+    min-height: var(--chart-level-min-h);
+    overflow-anchor: none;
+}
+
+#sentiment-tab .chart-level-tab-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+    margin-top: 8px;
+}
+
+#sentiment-tab .chart-level-tabs {
+    display: flex;
+    gap: 2px;
+}
+
+/* 图表级别 Tab 统一消费全站 .qp-subtabs/.qp-subtab；此处只保留容器布局。 */
+
+/* 全市场量能环比图 container */
+#sentiment-tab #AllMarketTurnoverSumAndDiffChart-container {
+    width: var(--bar-ui-chart-width) !important;
+    min-width: var(--bar-ui-chart-min-width);
+    max-width: 100%;
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+#sentiment-tab #AllMarketTurnoverSumAndDiffChart-container .chart-container {
+    width: 100% !important;
+    height: 500px;
+    min-height: 400px;
+}
+
+/* 日内级别 tab 内的强股数分钟图 */
+#sentiment-tab #BarUiConceptIntradayStrongCnt-Minute-V3-DayTab-container {
+    width: var(--bar-ui-chart-width) !important;
+    min-width: var(--bar-ui-chart-min-width);
+    max-width: 100%;
+    flex-shrink: 0;
+    overflow: visible;
+}
+
+#sentiment-tab #BarUiConceptIntradayStrongCnt-Minute-V3-DayTab-container .chart-container {
+    width: 100% !important;
+    height: 450px;
+    min-width: var(--bar-ui-chart-min-width);
+    min-height: 400px;
+}
+
+/* ==================== 日内强股数图控制按钮组 ==================== */
+/* 悬浮在图表上方（和 chart-toggle-btn 一样用 absolute），在 toggle 下方 */
+#sentiment-tab .chart-zoom-controls {
+    position: absolute;
+    top: 24px;
+    left: 4px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* 折叠时隐藏控制按钮组 */
+#sentiment-tab .content-section.chart-collapsed .chart-zoom-controls {
+    display: none;
+}
+
+/* 两个开关按钮共用样式 — 橙色 toggle 风格 */
+#sentiment-tab .zoom-size-btn,
+#sentiment-tab .zoom-toggle-btn {
+    padding: 3px 10px;
+    font-size: 12px;
+    border-radius: 4px;
+    border: 1px solid #ea580c;
+    background: rgba(255, 255, 255, 0.92);
+    color: #ea580c;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 500;
+    transition: all 0.15s ease;
+    line-height: 1.6;
+}
+
+#sentiment-tab .zoom-size-btn:hover,
+#sentiment-tab .zoom-toggle-btn:hover {
+    background: #f97316;
+    color: white;
+    border-color: #f97316;
+}
+
+/* 选中态：橙底白字 + 勾号 */
+/* 勾号用固定宽度占位，未选中时透明，避免选中后按钮跳动 */
+#sentiment-tab .zoom-size-btn::before,
+#sentiment-tab .zoom-toggle-btn::before {
+    content: '✓';
+    display: inline-block;
+    width: 13px;
+    text-align: center;
+    color: transparent;
+    font-weight: 700;
+    font-size: 13px;
+    margin-right: 2px;
+}
+
+#sentiment-tab .zoom-size-btn.active::before,
+#sentiment-tab .zoom-toggle-btn.active::before {
+    color: white;
+}
+
+#sentiment-tab .zoom-size-btn.active,
+#sentiment-tab .zoom-toggle-btn.active {
+    background: #ea580c;
+    color: white;
+    border-color: #ea580c;
+    box-shadow: 0 1px 4px rgba(234, 88, 12, 0.3);
+}
+
+/* 全市场偏龙走势按钮 — 紫色变体（默认紫边框白底紫字，hover 紫底白字） */
+#sentiment-tab #market-dragon-trend-btn {
+    border-color: #7c3aed;
+    color: #7c3aed;
+}
+#sentiment-tab #market-dragon-trend-btn:hover {
+    background: #7c3aed;
+    color: #fff;
+    border-color: #7c3aed;
+}
+
+/* 龙种表「列展示」工具条：紧凑，仅与上方保留 5px 间距，与表格紧贴 */
+.sentiment-fly-dragons-section.content-section {
+    margin-top: 5px;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+
+.sentiment-fly-dragons-section #fly-dragons-container {
+    margin-top: 0;
+    padding-top: 0;
+}
+
+/* ==================== 龙种表布局 ==================== */
+#sentiment-tab .fly-dragons-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+/* ==================== 个股细节汇总区域（3 Tab 切换） ==================== */
+#sentiment-tab .stock-detail-sector-container {
+    margin-top: 8px;
+    /* 吸顶 + 内部滚动（2026-10-09 用户定）：页面被左侧多日图、概念列表拉长时，右侧整块（Tab 行 + 表格）停在顶部导航下方，
+       Tab 行不动、只有表格在区域内上下滚；--sentiment-sticky-top 由 tab_sentiment.js 按顶部导航实际高度写入。 */
+    position: sticky;
+    top: var(--sentiment-sticky-top, 0px);
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - var(--sentiment-sticky-top, 0px) - var(--sentiment-sticky-gap, 0px));
+}
+/* 今日拉升例外（2026-11-04 用户）：表格区默认 2400px 高，大约一次看完 120～150 只，再多在表内滚。整块比一屏高，
+   不再吸顶、跟着页面往下拉（吸顶的块比一屏高时下半截要等整行滚完才露出来）；其余小 Tab 仍是一屏高吸顶。
+   竞价强势股同样例外（2026-12-03 用户：150 只以内不出现表内上下滑，超过再滚）：行高约 19～21px，
+   150 行按最高行高约 3210px，加标题、工具行、表头约 150px，定 3400px */
+#sentiment-tab .stock-detail-sector-container:has(#stock-detail-sector-tabs .sector-tab.active:is([data-sector="今日拉升-新"], [data-sector="竞价强势股"])) {
+    position: relative;
+    top: auto;
+    max-height: none;
+}
+#sentiment-tab .stock-detail-sector-container:has(#stock-detail-sector-tabs .sector-tab.active[data-sector="今日拉升-新"]) #stock-detail-sector-content {
+    max-height: 2400px;
+}
+#sentiment-tab .stock-detail-sector-container:has(#stock-detail-sector-tabs .sector-tab.active[data-sector="竞价强势股"]) #stock-detail-sector-content {
+    max-height: 3400px;
+}
+
+/* 概念面板展开按钮（在图表 tab 栏右侧） */
+#chart-level-tab-bar .concept-toggle-btn {
+    margin-left: auto;  /* 推到 tab 栏最右侧 */
+}
+.concept-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: #e8ecf1;
+    color: #64748b;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 700;
+    font-family: inherit;
+    border: 1px solid #d0d5dd;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+    user-select: none;
+    line-height: 1;
+}
+.concept-toggle-btn:hover {
+    background: #4f46e5;
+    color: white;
+    border-color: #4f46e5;
+}
+.concept-toggle-btn.active {
+    background: #4f46e5;
+    color: white;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 2px rgba(79,70,229,0.3);
+}
+
+/* 概念名默认深色 + hover 下划线（提示可点击查看成分股） */
+.cp-name {
+    color: #1e1e1e;
+}
+.cp-name:hover {
+    text-decoration: underline;
+    color: #4f46e5;
+}
+
+/* ==================== 概念列表表格样式 ==================== */
+
+/* 表头吸顶 — 无边框、浅灰底、小字体 */
+.concept-list-table {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+.concept-list-table thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+}
+.concept-list-table thead th {
+    position: sticky;
+    top: 0;
+    background: #f1f3f5;
+    border: none;
+    border-bottom: 1.5px solid #e0e0e0;
+    padding: 6px 8px;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+    color: #868e96;
+    z-index: 2;
+}
+
+/* 默认行 */
+.cp-row td {
+    padding: 7px 8px;
+    font-size: 12.5px;
+    border-bottom: 1px solid #f0edf5;
+    transition: background 0.12s ease;
+}
+.cp-row {
+    transition: background 0.12s ease;
+}
+.cp-row:hover td {
+    background: #f5f2ff;
+}
+
+/* 交替行底色 */
+.cp-row.cp-even td {
+    background: #fafafa;
+}
+.cp-row.cp-odd td {
+    background: #fff;
+}
+
+/* 选中行：只有概念名格紫底白字，其余列保持原色 */
+.cp-row.cp-selected td:first-child {
+    background: #7c6fce;
+    border-radius: 6px;
+}
+.cp-row.cp-selected .cp-name {
+    font-weight: 700;
+    color: #fff;
+}
+.cp-row.cp-selected:hover td:first-child {
+    background: #6a5db8;
+}
+
+/* 子概念选中时父行：只有概念名格淡紫底 */
+.cp-row.cp-parent-selected td:first-child {
+    background: #f5f3ff;
+}
+.cp-row.cp-parent-selected .cp-name {
+    font-weight: 600;
+    color: #7c6fce;
+}
+.cp-row.cp-parent-selected:hover td:first-child {
+    background: #ede9fe;
+}
+
+/* ==================== 概念右键菜单 ==================== */
+.cp-context-menu {
+    position: fixed;
+    z-index: 9999;
+    background: #fff;
+    border: 1px solid #e0dbf5;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(79, 70, 229, 0.15), 0 2px 6px rgba(0,0,0,0.08);
+    padding: 6px;
+    min-width: 130px;
+    animation: cp-menu-in 0.15s ease;
+}
+
+
+/* ==================== 拖拽插入指示线（Review 4.1）==================== */
+.sector-tab-drop-indicator {
+    width: 3px;
+    min-width: 3px;
+    height: 28px;
+    background: #4f46e5;
+    border-radius: 2px;
+    box-shadow: 0 0 8px rgba(79, 70, 229, 0.5), 0 0 2px rgba(79, 70, 229, 0.3);
+    pointer-events: none;
+    flex-shrink: 0;
+    margin: 0 1px;
+    animation: drop-indicator-pulse 0.6s ease-in-out infinite alternate;
+}
+@keyframes drop-indicator-pulse {
+    from { opacity: 0.7; box-shadow: 0 0 6px rgba(79, 70, 229, 0.4); }
+    to   { opacity: 1;   box-shadow: 0 0 12px rgba(79, 70, 229, 0.7); }
+}
+
+/* ==================== Sector 颜色右键菜单（Review 4.2）==================== */
+.sector-color-menu {
+    position: fixed;
+    z-index: 9999;
+    background: #fff;
+    border: 1px solid #e0dbf5;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(79, 70, 229, 0.15), 0 2px 6px rgba(0, 0, 0, 0.08);
+    padding: 6px;
+    min-width: 140px;
+    animation: cp-menu-in 0.15s ease;
+}
+.sector-color-menu .scm-item {
+    padding: 8px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    border-radius: 6px;
+    color: #334155;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: background 0.1s ease;
+}
+.sector-color-menu .scm-item:hover {
+    background: #f3f0ff;
+}
+.sector-color-menu .scm-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+}
+.sector-color-menu .scm-check {
+    margin-left: auto;
+    color: #4f46e5;
+    font-weight: 700;
+    font-size: 14px;
+}
+.sector-color-menu .scm-separator {
+    height: 1px;
+    background: #e0dbf5;
+    margin: 4px 8px;
+}
+.sector-color-menu .scm-reset {
+    color: #94a3b8;
+}
+.sector-color-menu .scm-reset:hover {
+    color: #64748b;
+}
+@keyframes cp-menu-in {
+    from { opacity: 0; transform: scale(0.92); }
+    to   { opacity: 1; transform: scale(1); }
+}
+.cp-context-menu .cp-menu-item {
+    padding: 8px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    border-radius: 6px;
+    color: #334155;
+    white-space: nowrap;
+    transition: all 0.1s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.cp-context-menu .cp-menu-item:hover {
+    background: #f3f0ff;
+    color: #4f46e5;
+}
+.cp-context-menu .cp-menu-item .cp-menu-icon {
+    font-size: 14px;
+}
+
+/* 强度指示：概念名左侧小色条 */
+.cp-row .cp-strength-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+
+/* ==================== 子概念标签样式 ==================== */
+
+/* 默认：白底紫字圆角标签 */
+.cp-sub-tag {
+    display: block;
+    padding: 3px 8px;
+    background: #fff;
+    border: 1px solid #d4cdf0;
+    border-radius: 14px;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #4a3f9e;
+    text-align: center;
+    transition: all 0.12s ease;
+    user-select: none;
+}
+.cp-sub-tag:hover {
+    background: #e0dbff;
+    color: #4a3f9e;
+    border-color: #c4b5fd;
+}
+
+/* 选中态：淡紫底白字 */
+.cp-sub-tag.cp-sub-sel {
+    background: #7c6fce;
+    color: #fff;
+    border-color: #7c6fce;
+}
+.cp-sub-tag.cp-sub-sel:hover {
+    background: #6a5db8;
+    color: #fff;
+    border-color: #6a5db8;
+}
+/* 选中标签内的数量文字 */
+.cp-sub-tag.cp-sub-sel .cp-sub-count {
+    color: #d4cdf0;
+}
+
+/* ==================== 成分股区域左侧子概念竖列 ==================== */
+.cs-sub-item {
+    padding: 6px 12px;
+    font-size: 12.5px;
+    cursor: pointer;
+    white-space: nowrap;
+    border-radius: 6px;
+    margin-bottom: 3px;
+    transition: all 0.12s ease;
+    color: #4a3f9e;
+    background: #fff;
+    border: 1px solid #e0dbf5;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.cs-sub-item:hover {
+    background: #e0dbff;
+    border-color: #c4b5fd;
+}
+.cs-sub-item.cs-sub-sel {
+    background: #7c6fce;
+    color: #fff;
+    border-color: #7c6fce;
+}
+.cs-sub-item.cs-sub-sel:hover {
+    background: #6a5db8;
+    border-color: #6a5db8;
+}
+.cs-sub-count {
+    font-size: 12px;
+    color: #999;
+    flex-shrink: 0;
+}
+.cs-sub-item.cs-sub-sel .cs-sub-count {
+    color: #d4cdf0;
+}
+
+/* Sector Tab 栏 */
+.sector-tab-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+
+/* 个股细节区内部 Tab 视觉已收口到 filter_table.css；此处只保留布局与内容区规则。 */
+
+/* 内容区边框 = 当前 active tab 的颜色（--content-border 由 _applyAllSectorColors 写入） */
+#sentiment-tab .stock-detail-sector-content {
+    border: 1.5px solid var(--content-border, #4f46e5);
+    border-radius: 0 6px 6px 6px;
+    padding: 12px;
+    margin-top: 0;
+    background: #fff;
+    display: inline-block;
+    width: auto;
+    box-sizing: border-box;
+    /* 吸顶容器里的内容区：宽度仍按内容收口，高度超出时在区域内滚动 */
+    align-self: flex-start;
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    /* 滚到底/顶或内容不足一屏时，滚轮继续带动整页（2026-10-13 用户定），不能用 contain 截住滚动传递 */
+    overscroll-behavior-y: auto;
+}
+
+/*
+ * 空表没有 max-content 表格来撑开宿主，因此只在空状态下让标题重新参与内在宽度计算。
+ * 外框会按「标题 + 日期 + 调试信息」和小幽灵中较宽的一方收口，不再铺满整行；
+ * 有数据时继续沿用 Filter 表的 width:100% 与标题宽度隔离契约。
+ */
+#sentiment-tab .stock-detail-sector-content:has(.stock-table-empty-state) .filter-table-view {
+    width: max-content;
+    max-width: 100%;
+}
+
+#sentiment-tab .stock-detail-sector-content:has(.stock-table-empty-state) .filter-table-view__title {
+    width: max-content;
+    max-width: 100%;
+    contain: layout style;
+}
+
+
+/* ==================== Review8.1/9/11 锁按钮 ====================
+ * 锁紧挨 tab 放。复用 .concept-toggle-btn 的灰底小按钮约定。
+ * Review9.1 锁放大（34px）、手画 SVG 锁图标（锁/开锁两态）。Review9.3 hover 即时弹 .lock-tip。
+ * Review11.1 删掉样式切换器（Aa），字体变色样式定为唯一常态。Review11.2 去掉解锁态的发光(box-shadow)。
+ */
+#sentiment-tab .sector-drag-lock {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #f1f5f9;
+    color: #94a3b8;
+    cursor: pointer;
+    font-weight: 700;
+    border: 1px solid #d0d5dd;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    flex-shrink: 0;
+    user-select: none;
+    line-height: 1;
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+}
+#sentiment-tab .sector-drag-lock svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+#sentiment-tab .sector-drag-lock:hover {
+    background: #e2e8f0;
+    color: #475569;
+}
+/* 锁解锁态：蓝紫填充（Review11.2 去掉 box-shadow 发光透视，保留纯填色即可） */
+#sentiment-tab .sector-drag-lock.unlocked {
+    background: #4f46e5;
+    color: #fff;
+    border-color: #4f46e5;
+}
+
+/* Review9.3 锁 hover 即时提示：自定义浮窗（不用原生 title，避免延迟）。
+ * 风格对齐 .sector-color-menu / .cp-context-menu（白底圆角阴影）。hover 锁容器即显示。 */
+#sentiment-tab .sector-drag-lock-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+}
+#sentiment-tab .lock-tip {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 6px);     /* 浮在锁上方 */
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 9999;
+    background: #fff;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    padding: 6px 10px;
+    border-radius: 6px;
+    border: 1px solid #e0dbf5;
+    box-shadow: 0 4px 14px rgba(79, 70, 229, 0.15), 0 1px 4px rgba(0, 0, 0, 0.06);
+    white-space: nowrap;
+    pointer-events: none;          /* 不挡 hover */
+}
+/* 小三角 */
+#sentiment-tab .lock-tip::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-top-color: #fff;
+}
+#sentiment-tab .sector-drag-lock-wrap:hover .lock-tip {
+    display: block;
+    animation: cp-menu-in 0.12s ease;
+}
+
+/* ==================== 排序/列展示按钮组 — 定制样式 ==================== */
+
+/* --- 基础布局：清掉全局灰色背景 --- */
+#sentiment-tab .stock-detail-sector-content .hide_and_sort_btn_controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: none;
+    border: none;
+    padding: 0;
+}
+#sentiment-tab .stock-detail-sector-content .btn_group_description_label {
+    font-size: 13px;
+    font-weight: 500;
+    user-select: none;
+    flex-shrink: 0;
+    line-height: 1.5;
+}
+
+/* 覆盖 RadioButtonGroup 注入的渐变背景和边框 */
+#sentiment-tab .stock-detail-sector-content .radio-button-group-panel {
+    background: #fff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+}
+#sentiment-tab .stock-detail-sector-content .radio-button-group-container {
+    background: #fff !important;
+    border: none !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+}
+/* 去掉 RadioButtonGroup 添加的蓝色分割线 */
+#sentiment-tab .stock-detail-sector-content .radio-button-item:not(:last-child) .radio-button-label {
+    border-right: none !important;
+}
+
+/* 排序方式 label → 紫色 */
+#sentiment-tab .stock-detail-sector-content .hide_and_sort_btn_controls .btn_group_description_label:first-child {
+    color: #7c3aed;
+}
+/* 标签后加竖线分隔 */
+#sentiment-tab .stock-detail-sector-content .hide_and_sort_btn_controls .btn_group_description_label::after {
+    content: "|";
+    color: #94a3b8;
+    font-weight: 300;
+    margin: 0 3px 0 2px;
+}
+/* 列展示 label → 蓝色 */
+#sentiment-tab .stock-detail-sector-content .hide_and_sort_btn_controls:first-child .btn_group_description_label {
+    color: #2563eb;
+}
+
+/* --- 按钮共用样式：极简 Outline 风格 --- */
+#sentiment-tab .stock-detail-sector-content .radio-button-item .radio-button-label,
+#sentiment-tab .stock-detail-sector-content .column-toggle-btn-row .radio-button-item .radio-button-label {
+    display: inline-block;
+    padding: 3px 10px;
+    font-size: 13px;
+    line-height: 1.6;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    background: #fff;
+    color: #64748b;
+    transition: all 0.15s ease;
+    cursor: pointer;
+    white-space: nowrap;
+}
+/* 列展示按钮（有勾）：左边 padding 更小 */
+#sentiment-tab .stock-detail-sector-content .column-toggle-btn-row .radio-button-item .radio-button-label {
+    padding: 3px 10px 3px 4px;
+}
+#sentiment-tab .stock-detail-sector-content .radio-button-item:hover .radio-button-label {
+    border-color: #cbd5e1;
+    color: #475569;
+    background: #f8fafc;
+}
+
+/* --- 列展示按钮：用 fixed-width 占位符避免勾号导致宽度抖动 --- */
+#sentiment-tab .stock-detail-sector-content .column-toggle-btn-row .radio-button-item .radio-button-label::before {
+    content: "✓";
+    display: inline-block;
+    width: 12px;
+    text-align: center;
+    color: transparent;
+    font-weight: 600;
+    font-size: 12px;
+}
+#sentiment-tab .stock-detail-sector-content .column-toggle-btn-row .radio-button-item.selected .radio-button-label::before {
+    color: #2563eb;
+}
+#sentiment-tab .stock-detail-sector-content .column-toggle-btn-row .radio-button-item.selected .radio-button-label {
+    border-color: #93c5fd;
+    color: #2563eb;
+    background: #eff6ff;
+}
+
+/* --- 排序方式按钮：选中时淡紫色背景 --- */
+#sentiment-tab .stock-detail-sector-content .radio-button-item.selected .radio-button-label {
+    background: #ede9fe;
+    color: #6d28d9;
+    border-color: #c4b5fd;
+    font-weight: 500;
+}
+
+/* ==================== 概念指标浮层（ConceptMetricsPopup）改版 ====================
+ * 2026-07-04 P0：两列布局 + 垂直滚动 + 龙头图独立 + QPLineChart.createWithControls
+ * 1) .cmp-popup 限高 + .cmp-charts-container 滚动 → 7 图两列纵向滚动浏览
+ * 2) .cmp-chart-cell 等宽（flex:1）保持两列对齐；末行单图补空格 .cmp-chart-empty
+ * 3) .qp-chart-zoomed：龙头图放大态 class（createWithControls 切换）
+ * 4) .qp-ctrl-btn：createWithControls 注入的两个 toggle（名字/放大），复用橙色 toggle 风格
+ *    与 .zoom-toggle-btn / .zoom-size-btn（line 174-221）同系，统一全站开关按钮观感。
+ */
+
+/* 浮层整体：限高 94vh，超出由内部 charts-container 滚动（不再整页撑高） */
+#concept-metrics-popup-wrapper .cmp-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.3);
+    z-index: 0;
+}
+#concept-metrics-popup-wrapper .cmp-popup {
+    z-index: 1;
+    max-height: 94vh;
+    display: flex;
+    flex-direction: column;
+}
+
+/* 图表容器区：双向滚动（纵向多行 + 横向超 1850px 时）
+ * Review 1 修订：每图固定 900px 宽，两列并排 ~1850px，窄屏横向滚动 */
+#concept-metrics-popup-wrapper .cmp-charts-container {
+    overflow: auto;
+    flex: 1 1 auto;
+    padding-right: 4px;   /* 给滚动条留缝，避免压图 */
+}
+/* 滚动条细窄 */
+#concept-metrics-popup-wrapper .cmp-charts-container::-webkit-scrollbar {
+    width: 8px;
+}
+#concept-metrics-popup-wrapper .cmp-charts-container::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+#concept-metrics-popup-wrapper .cmp-charts-container::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+}
+
+/* 两列并排：行 nowrap 不换行（每图固定 900px，两列 ~1850px，超出由容器横向滚动）*/
+#concept-metrics-popup-wrapper .cmp-chart-row {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 12px;
+    margin-bottom: 12px;
+    width: max-content;   /* 行宽随内容（2×900+gap），撑开容器横向滚动 */
+}
+#concept-metrics-popup-wrapper .cmp-chart-cell {
+    background: #fff;
+    border-radius: 8px;
+    padding: 10px;
+    border: 1px solid #e8e8e8;
+    width: 900px;          /* 固定宽，对齐日内资金流入图V3 */
+    flex-shrink: 0;        /* 不收缩，保持 900px */
+}
+#concept-metrics-popup-wrapper .cmp-chart-cell.cmp-chart-empty {
+    background: transparent;
+    border: none;
+}
+#concept-metrics-popup-wrapper .cmp-chart-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: #555;
+    margin-bottom: 4px;
+}
+/* Review2 R2-4 / Review3 R3-3：标题行 flex 紧凑靠左——[标题 | RadioGroup | 放大按钮] 紧挨 */
+#concept-metrics-popup-wrapper .cmp-chart-title-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;          /* 标题与控件之间留 10px */
+    margin-bottom: 4px;
+}
+#concept-metrics-popup-wrapper .cmp-chart-title-row .cmp-chart-title {
+    margin-bottom: 0;   /* flex 行内不需要单独 margin-bottom */
+}
+/* 控件容器：RadioGroup + 放大按钮 紧挨（gap 小）
+ * Review3 R3-3：设 --rg-color 让 zoom 按钮继承 RadioGroup 主色（紫 #7c3aed） */
+#concept-metrics-popup-wrapper .cmp-chart-controls-host {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    --rg-color: #7c3aed;
+}
+/* 单个挂载点（RadioGroup 或 zoom按钮的宿主），不再 flex:1 撑开靠右 */
+#concept-metrics-popup-wrapper .cmp-chart-title-host {
+    display: inline-flex;
+    align-items: center;
+}
+
+/* 龙头图放大态（createWithControls 加 .qp-chart-zoomed 时生效）
+ * Review 6.2 根因修复：原 `transition: height 0.2s ease` 与 _applyZoom 的
+ *   `void container.offsetHeight` + `chart.resize()` 冲突 —— 过渡期间读到的
+ *   offsetHeight 是插值中间值（~620→1240 途中的某点），echarts 按中间值 resize，
+ *   canvas 不跟着变高（"区域变高、图没变高"症状）。过渡是纯装饰且有害，直接移除。
+ *   需要过渡效果应在 cell 外层（非 echarts 容器）上做，container 必须即时跳到目标高度。
+ */
+#concept-metrics-popup-wrapper .cmp-chart-cell .qp-chart-zoomed {
+    /* 不设 height transition —— echarts 需同步读到最终高度做 resize */
+}
+
+/* QPLineChart.createWithControls 注入的 toggle 按钮组（悬浮图表右上角）
+ * 视觉与 .zoom-toggle-btn / .zoom-size-btn（line 174-221）一致：橙色 outline + 选中橙底白字 */
+.qp-line-chart-controls {
+    pointer-events: auto;
+}
+.qp-ctrl-btn {
+    padding: 3px 10px;
+    font-size: 12px;
+    line-height: 1.6;
+    border-radius: 4px;
+    border: 1px solid #ea580c;
+    background: rgba(255, 255, 255, 0.92);
+    color: #ea580c;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 500;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+.qp-ctrl-btn:hover {
+    background: #f97316;
+    color: #fff;
+    border-color: #f97316;
+}
+.qp-ctrl-btn.active {
+    background: #ea580c;
+    color: #fff;
+    border-color: #ea580c;
+    box-shadow: 0 1px 4px rgba(234, 88, 12, 0.3);
+}
+/* 三期 R3-2a：zoom 按钮永不被 check button 化——
+ *   _syncZoomBtn 不再加 .active，但此处再加一道 CSS 防御：即使误加 active 也不填充背景。
+ *   用户诉求：放大/缩小靠文案区分即可，不要"被 check"的留守填充观感。
+ *   .active 仅服务于名字按钮（两态切换：仅末尾↔全部，active 合理）。
+ *   hover 高亮保留（鼠标反馈），离开自动还原。 */
+/* Review2 R2-2：zoom 按钮改长方形——padding 加宽横向，不强行跟左侧 RadioGroup 等高。
+ * 原值 padding:3px 10px 对两字按钮（放大/缩小）显得偏正方形，且 R2-4 把 RadioGroup
+ * 移到标题行后，zoom 按钮独占图表左上角，自身合理比例即可。 */
+.qp-ctrl-btn.qp-ctrl-zoom-btn {
+    padding: 4px 14px;
+    font-size: 12px;
+}
+/* 三期 R3-2a：zoom 按钮永不被 check button 化——
+ *   _syncZoomBtn 不再加 .active，但此处再加一道 CSS 防御：即使误加 active 也不填充背景。
+ *   用户诉求：放大/缩小靠文案区分即可，不要"被 check"的留守填充观感。
+ *   .active 仅服务于名字按钮（两态切换：仅末尾↔全部，active 合理）。
+ *   hover 高亮保留（鼠标反馈），离开自动还原。 */
+.qp-ctrl-btn.qp-ctrl-zoom-btn.active {
+    background: rgba(255, 255, 255, 0.92);
+    color: #ea580c;
+    border-color: #ea580c;
+    box-shadow: none;
+}
+/* Review3 R3-3：zoom 按钮外部挂载态——尺寸对齐 RadioGroup item（4px 12px/13px），
+ *   但颜色保持原橙色 outline 体系（R3 纠正：用户只要求对齐大小，不要求对齐颜色）。
+ *   覆盖 .qp-ctrl-zoom-btn 的 4px 14px/12px，让外部态与紫色 RadioGroup 单选框等高同字号。 */
+.qp-ctrl-btn.qp-ctrl-zoom-btn.qp-ctrl-zoom-external {
+    padding: 4px 12px;
+    font-size: 13px;
+}
+
+/* Review 7.3：弹窗顶部友情提示条（滚动建议 + 图表可放大提示）*/
+.cmp-hint-bar {
+    margin: 6px 0 10px 0;
+    padding: 6px 12px;
+    font-size: 13px;
+    color: #6b7280;
+    background: #f3f4f6;
+    border-left: 3px solid #9ca3af;
+    border-radius: 3px;
+    line-height: 1.5;
+}
+/* 我的关注与龙头图共用现代宽表；操作控件不得撑高 StockTableRenderer 的紧凑行。 */
+.wl-table-container .filter-table-view__toolbar { order: 0; }
+.wl-table-container .filter-table-view__controls { order: 1; }
+.wl-table-container .filter-table-view__title { order: 2; }
+.wl-table-container .filter-table-view__table { order: 3; }
+.wl-table-container .wl-drag-handle {
+    display: inline-grid; place-items: center; width: 20px; height: 16px;
+    color: #94a3b8; cursor: grab; user-select: none; font-size: 14px; line-height: 16px;
+    vertical-align: middle;
+}
+.wl-table-container .wl-drag-handle:active { cursor: grabbing; }
+.wl-table-container tr[draggable].is-dragging { opacity: .42; }
+.wl-table-container .wl-del {
+    display: inline-grid; place-items: center; width: 24px; height: 16px; padding: 0;
+    border: 0; border-radius: 3px; background: transparent;
+    color: var(--qp-text, #111827); cursor: pointer;
+    font-size: 14px; font-weight: 500; line-height: 16px; vertical-align: middle;
+}
+.wl-table-container .wl-del:hover,
+.wl-table-container .wl-del:focus-visible {
+    background: color-mix(in srgb, currentColor 9%, transparent);
+    outline: 0;
+}

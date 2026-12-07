@@ -1,0 +1,1209 @@
+/* A 股「盘中时间轴」Tab（tab_intraday_timeline.js + tabs/intraday_timeline/*）。涨红跌绿；三栏（2026-11-03 用户定版面）：
+   左边主图与分钟详情；中栏常驻关注概念 / 所有概念（上三分之一）与今日拉升精简表（下三分之二）；
+   页面最右边竖着一列事件流（11-05，上沿对齐顶部市场概览一行、下沿对齐右栏上块，可展开到页面底部）。右栏上块是个股卡片与重点关注合成的一张表（11-05 由左栏挪来，固定高度）。
+   右栏一排小 Tab：打头「涨速跌速榜」（11-05 由涨速榜、跌速榜合成：左边此刻在动的方向，右边涨速或跌速表；原「盘中盯盘」11-04 拆开，
+   同日拆出的「成分股」11-05 挪到左栏小 Tab）与从整体情绪搬来的筛选表。
+   主图与中栏定宽，右栏吃剩下的宽度，主图宽度不受右栏影响。
+   中栏与右栏下方的小 Tab 区吸顶：吸顶位置 --itl-sticky-top = 页面顶部吸顶导航的下沿、--itl-sticky-gap = 本行下方的页面留白，都由 JS 按实际高度写入。
+   中栏整栏吸顶、高一屏，各块在块内滚动。右栏（2026-11-09 晚用户定）本身不吸顶：页面往下滚时上块（合表与事件流）滚走，
+   下方这排小 Tab 连同面板（.itl-rlower）吸顶、高一屏，给表格让出整屏；面板在块内上下滚，滚到底（或到顶）后再滚接着滚整页（容器上的 data-qp-wheel-pass，全站 qp_wheel_chain.js 的例外）；面板里的标题、操作区、表头也吸住，只滚表体。
+   右栏拉满本行高度（align-self: stretch），小 Tab 区才能在左栏更长时一直停在吸顶线上。宽表按自身宽度向右伸出，不拉宽右栏上方的合表与事件流。
+   字号：正文 14～15px，标签与辅助说明 13px，没有低于 13px 的文字（用户按 67%～75% 缩放看）。 */
+.itl { display: flex; flex-direction: column; gap: 6px; font-size: 15px; color: #17202c; }
+/* 标题行（标题、问号、语音播报开关、播报设置）2026-11-30 用户定整行去掉：语音收进左下角通知中心右栏，问号拆成三个就近的小问号，
+   调试「i」挪到工具行演练按钮后面，开盘前那句挪进主图空白处；历史行情提示同日改为从顶部日期条下沿弹出、带分钟时间轴的回看条（见下方停靠模式） */
+/* Beta 标签：功能仍在开发，提示用户结果还不成熟。A股盯盘标题上的 11-05 用户定去掉（已经比较成熟），右栏「潜在补涨」标题还在用 */
+.itl-beta { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 11px;
+    background: #fff4e5; border: 1px solid #f5a623; color: #b45309; font-size: 13px; font-weight: 600; white-space: nowrap; }
+/* 工具行演练按钮后面的「i」（2026-11-23 用户定，11-30 由标题行挪来）：调试信息（生成来源、事件条数、模型调用与 Token），
+   公共问号皮肤，字换成 i；没内容时不出。三个就近的小问号（11-30）只管间距 */
+.itl-head-debug[hidden] { display: none !important; }
+.itl-toolbar > .itl-head-debug, .itl-toolbar > .itl-help-lanes { margin-left: 8px; flex: 0 0 auto; }
+.itl-size > .itl-help-drill { margin-left: 2px; }
+.itl-side-head > .itl-help-events { flex: 0 0 auto; margin-left: 4px; }
+/* 开盘前主图空白处那句（2026-11-30 由标题行挪来） */
+.itl-chart__pending { position: absolute; left: 0; right: 0; top: 96px; z-index: 5; text-align: center; color: #6b7585; font-size: 14px;
+    pointer-events: none; }
+.itl-chart__pending[hidden] { display: none; }
+/* 块内滚动条的样式是全站统一的（app_main_tab_v3_base.css，11-03 在本页试过后推广），这里不另写 */
+.itl__body { display: flex; gap: 6px; align-items: flex-start; padding: 0 8px 16px; }
+/* 标题行下方的市场概览（2026-10-22）：整体情绪页首行三块的副本（整体情绪指标、全市场涨跌分布、六大 ETF DDE），
+   卡片样式在 sentiment_market_overview.css，这里只管外框；宽高沿用整体情绪页的设置，默认高约 220px */
+.itl-market-ref { padding: 0 8px; display: flex; align-items: flex-start; gap: 6px; flex-wrap: nowrap; }
+.itl-market-ref .sentiment-overview-upper { margin-bottom: 0; }
+/* 左边「情」「简」两颗开关与收起、简版的显隐是四个页面共用的（mood_ref_switch.js，样式在 sentiment_market_overview.css） */
+/* 事件流（2026-11-11 用户定：由页面最右一列挪到右栏最上面，一列宽卡片，一张卡占满这一行的宽度，内容横着排、卡片矮）。外层是定高的占位块
+   （小 Tab 一行 + 卡片区 --itl-evdock-h，timeline_ev_dock.js 按本机设置写入），平常露出两张卡，更早的块内往下滚。
+   「展开」时内层往下长到视口底部、盖在下面的表上，占位块大小不变，下面的版面都不动 */
+.itl-evdock { position: relative; flex: 0 0 auto; height: calc(var(--itl-evdock-h, 170px) + 36px); min-height: 0; }
+.itl-evdock[hidden] { display: none; }
+.itl-evdock .itl-evcol { position: absolute; top: 0; left: 0; right: 0; height: 100%; z-index: 30; box-sizing: border-box; background: #fff; }
+.itl-evdock.is-expanded .itl-evcol { padding: 6px; background: #fff; border: 1px solid #cfd6e1; border-radius: 10px;
+    box-shadow: 0 10px 28px rgba(30, 41, 59, .22); margin: -6px; right: -12px; }
+.itl-evdock .itl-side-head { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
+/* 卡片区：一列，卡片间距收紧、卡片内边距小一点；内容特别多的卡最高不超过卡片区，至少整张露出一张 */
+.itl-evdock .itl-stream { gap: 5px; padding: 5px 6px 6px; }
+.itl-evdock .itl-stream .itl-ev { flex: 0 0 auto; padding: 5px 9px; }
+.itl-evdock .itl-stream .itl-ev__stocks { margin-top: 3px; }
+.itl-evdock .itl-stream .itl-ev__sub { margin-top: 2px; }
+.itl-evdock:not(.is-expanded) .itl-stream .itl-ev { max-height: calc(var(--itl-evdock-h, 170px) - 12px); overflow: hidden; }
+/* 高度齿轮（11-11：原来调宽度，挪成宽行后调高度）和「展开」在小 Tab 这一行右端；面板贴在齿轮下方、盖在卡片区上 */
+.itl-evdock__gear { margin-left: auto; }
+.itl-evdock .itl-evdock__pop { top: 34px; right: 0; z-index: 40; grid-template-columns: repeat(5, auto); }
+.itl-evdock__expand { height: 26px; padding: 0 8px; border: 1px solid #c9d0db; border-radius: 5px; background: #fff;
+    color: #485365; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.itl-evdock__expand:hover { background: #eef1f6; }
+.itl-evdock.is-expanded .itl-evdock__expand { border-color: #f08c00; color: #b45309; background: #fff7ea; }
+/* 播报字幕条（2026-11-23 用户定，timeline_caption.js）：小 Tab 右边、高度齿轮左边那段空白，语音正在念的那句。
+   正在念：浅琥珀底 + 橙色「正在播」与跳动的小音柱；念完：灰底「上一句」留到下一句来；没播出来：冷灰蓝底并写原因。
+   句子 14px，一行放不下折成两行，再长截断（悬停看全文）；个股名按板块配色、加粗，概念名蓝字虚线下划，都能点。
+   右边「最近 N 条」下拉补看前面念过的，新的在上，盖在卡片区上方 */
+.itl-cap { position: relative; flex: 1 1 0; min-width: 0; height: 34px; margin: 0 6px 0 10px; display: flex; align-items: center; gap: 6px; }
+.itl-cap__line { flex: 1 1 auto; min-width: 0; height: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 8px;
+    padding: 0 10px; border: 1px solid transparent; border-radius: 8px; overflow: hidden; }
+.itl-cap[data-state="speaking"] .itl-cap__line { background: #fff7eb; border-color: #f6cf94; }
+.itl-cap[data-state="done"] .itl-cap__line { background: #f5f7fa; border-color: #e1e6ee; }
+.itl-cap[data-state="error"] .itl-cap__line { background: #eef3f6; border-color: #c9d6df; }
+.itl-cap__hint { min-width: 0; color: #8a94a6; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.itl-cap__badge { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 11px;
+    font-size: 13px; font-weight: 600; white-space: nowrap; background: #e4e8ee; color: #5b6577; }
+.itl-cap[data-state="speaking"] .itl-cap__badge { background: #f08c00; color: #fff; }
+.itl-cap[data-state="error"] .itl-cap__badge { background: #5b7083; color: #fff; }
+.itl-cap__bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; }
+.itl-cap__bars i { display: block; width: 2px; height: 4px; border-radius: 1px; background: currentColor; opacity: .7; }
+.itl-cap__bars i:nth-child(2) { height: 7px; }
+.itl-cap__bars i:nth-child(3) { height: 5px; }
+.itl-cap[data-state="speaking"] .itl-cap__bars i { opacity: 1; animation: itl-cap-bar .9s ease-in-out infinite; }
+.itl-cap[data-state="speaking"] .itl-cap__bars i:nth-child(2) { animation-delay: -.3s; }
+.itl-cap[data-state="speaking"] .itl-cap__bars i:nth-child(3) { animation-delay: -.6s; }
+.itl-cap[data-state="error"] .itl-cap__bars { display: none; }
+@keyframes itl-cap-bar { 0%, 100% { height: 3px; } 50% { height: 10px; } }
+.itl-cap__why { flex: 0 1 auto; max-width: 240px; color: #46607a; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.itl-cap__time { flex: 0 0 auto; font-family: Menlo, Consolas, monospace; font-size: 13px; color: #8a94a6; }
+.itl-cap[data-state="speaking"] .itl-cap__line .itl-cap__time { color: #9a5b12; }
+.itl-cap__text { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 16px; color: #3b4656; word-break: break-all;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.itl-cap[data-state="speaking"] .itl-cap__text { color: #17202c; font-weight: 500; }
+.itl-cap__stk { font-weight: 600; cursor: pointer; }
+.itl-cap__stk:hover { text-decoration: underline; }
+.itl-cap__cpt { color: #1d4ed8; border-bottom: 1px dashed #93a8e0; cursor: pointer; }
+.itl-cap__cpt:hover, .itl-cap__cpt:focus-visible { background: #e8efff; border-radius: 3px; outline: none; }
+.itl-cap__more { flex: 0 0 auto; height: 26px; padding: 0 8px; font-size: 13px; white-space: nowrap; }
+.itl-cap__more[hidden] { display: none; }
+.itl-cap__pop { position: absolute; top: calc(100% + 4px); right: 0; z-index: 45; width: min(760px, 100%); max-height: 420px;
+    overflow-y: auto; box-sizing: border-box; padding: 4px 0; background: #fff; border: 1px solid #cfd6e1; border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .14); }
+.itl-cap__pop[hidden] { display: none; }
+.itl-cap__pophead { padding: 4px 12px 6px; font-size: 13px; color: #6b7585; }
+.itl-cap__row { display: flex; align-items: baseline; gap: 10px; padding: 5px 12px; font-size: 14px; line-height: 1.5; color: #17202c; }
+.itl-cap__row + .itl-cap__row { border-top: 1px solid #eef1f5; }
+.itl-cap__row.is-now { background: #fff7eb; }
+.itl-cap__rtext { flex: 1 1 auto; min-width: 0; }
+.itl { --itl-sticky-top: 0px; --itl-sticky-gap: 0px;
+    --itl-col-h: calc(100vh - var(--itl-sticky-top) - var(--itl-sticky-gap) - 24px); }   /* 一屏栏高：24 = 顶部留白 8 + 本行下内边距 16 */
+/* 中栏：宽度固定（放得下今日拉升精简表的十列，不随数据变宽变窄，主图与右栏的位置不跟着动），与右栏同高。
+   默认 530px；今日拉升右上角齿轮可加减，存本机（timeline_abn_lite.js 设行内宽度，这里的值要与它的 MID_WIDTH.def 一致） */
+.itl__mid { flex: 0 0 530px; width: 530px; position: sticky; top: calc(var(--itl-sticky-top) + 8px);
+    height: calc(100vh - var(--itl-sticky-top) - var(--itl-sticky-gap) - 24px); min-height: 420px;
+    display: flex; flex-direction: column; gap: 8px; }
+/* z-index：右栏自成层叠上下文，伸到主图上的催化框（.itl-cat-dock）只能在右栏内比层级；
+   右栏整体要高过主图里带层级的块（量能条 2～3、图表右上角按钮 10），否则催化框被它们盖住 */
+.itl__right { flex: 1 1 800px; min-width: 760px; position: relative; z-index: 20; align-self: stretch;
+    display: flex; flex-direction: column; gap: 8px; }
+/* 右栏下方小 Tab 区（2026-11-09 晚用户定）：小 Tab 栏与面板一起吸顶，高一屏，面板占满小 Tab 栏下面的高度。
+   比中栏再矮 8px：宽表把页面撑出横向滚动条（全站 8px）时 100vh 仍按含滚动条算，不留这 8px 的话滚到页面最底小 Tab 栏会被顶上去 8px */
+.itl-rlower { position: sticky; top: calc(var(--itl-sticky-top) + 8px); height: calc(var(--itl-col-h) - 8px); min-height: 420px;
+    display: flex; flex-direction: column; gap: 8px; }
+.itl__sec { font-size: 14px; font-weight: 600; color: #485365; margin: 0 0 6px; letter-spacing: .03em; }
+/* 事件流：浅灰底上放白卡片（加细阴影），卡片之间靠底色隔开，不再加颜色；内边距给选中卡片的外框留位置，避免最上面一张被滚动区裁掉。
+   在页面最右边那一列（11-05 用户定），小 Tab 那一行之外占满这一块的高度 */
+.itl-stream { position: relative; flex: 1 1 0; min-height: 0; overflow-y: auto;
+    padding: 6px 8px 8px 6px; background: #eef1f5; border-radius: 8px;
+    display: flex; flex-direction: column; gap: 8px; }
+.itl__main { flex: 0 0 1200px; width: 1200px; display: flex; flex-direction: column; gap: 8px; }
+/* 左栏：最上面工具行（11-27 由小 Tab 下面挪上来），再是小 Tab——盘面题材走势（主图 + 分钟详情）/ 成分股 / 前排龙种、今日涨停、昨日涨停，宽度同一个 */
+.itl-mtabs { margin: 0; }
+.itl-mtabs-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.itl-mpanel { display: flex; flex-direction: column; gap: 10px; }
+.itl-mpanel[hidden] { display: none; }
+/* 左栏的前排龙种、今日涨停、昨日涨停：盖住分时图那一块（位置与宽高由 timeline_chart.js setCover 内联给出），白底遮住底下的分时；
+   表有多宽多高就显示多宽多高、不出滚动条：分时区按表高撑开，量能带与泳道跟着下移，表比主图宽时左栏跟着变宽。
+   z-index 要高过图表右上角按钮（10） */
+.itl-lcover { position: absolute; z-index: 11; background: #fff; }
+.itl-lcover[hidden] { display: none; }
+.itl-lcover__inner { width: max-content; }
+.itl-lcover .itl-rpanel--ft { overflow: visible; }
+/* 左栏「成分股」（2026-11-05 用户定，由右栏挪来）：上面成分股表、下面日内题材强度图，和另几张表一样盖住分时区、表有多宽多高显示多宽多高。
+   表高由「成分股高度」按钮定（--itl-members-h，JS 写入），表宽按内容；强度图跟表同宽、高 260px。
+   催化框贴在成分股右边往外伸、盖在中栏上（右栏时是往左伸盖主图） */
+.itl-mmembers { position: relative; display: flex; flex-direction: column; gap: 8px; width: var(--itl-members-w, 1190px); }
+.itl-mmembers[hidden] { display: none; }
+.itl-mauction { padding: 0 8px; box-sizing: border-box; background: #fff; }   /* 宽度由竞价解读面板自己写（宽度加减） */
+.itl-mauction[hidden] { display: none; }
+/* 左栏「竞价最后一分钟」（2026-11-27，timeline_auction_minute.js）：涨速榜同一套外框与表头，盖住分时区，表有多宽多高显示多宽多高、不出滚动条
+   （同前排龙种、今日涨停那几张）；标题行不换行；换日期取数时上一张表留着变淡（UI-LAYOUT-003 取数不塌） */
+.itl-mamin { padding: 0 8px 8px; box-sizing: border-box; background: #fff; }
+.itl-mamin[hidden] { display: none; }
+.itl-mamin .itl-speed { width: max-content; height: auto; min-height: 0; }
+.itl-mamin .itl-speed__table { overflow: visible; }
+.itl-mamin .itl-speed__head, .itl-mamin .itl-speed__tools { flex-wrap: nowrap; white-space: nowrap; }
+.itl-amin.is-stale .itl-speed__table { opacity: .55; transition: opacity .15s; }
+/* 区域宽度跟工具行的「宽度」走（2026-11-05 用户定：不超出左栏这块，刷新、换概念、切纯净版与全量、勾掉列时整体宽度不变）：
+   成分股区域定宽，表格放不下就在区域内横向滚动。表格本身按内容最紧凑（2026-11-26 用户定，UI-LAYOUT-004）：
+   比区域窄时靠左、右边留白，不为铺满区域把各列撑开（原先表格至少铺满区域，关掉异动原因后各列被均匀撑宽） */
+.itl-mmembers .itl-theme { width: 100%; max-width: none; height: var(--itl-members-h, 560px); min-height: 0; }
+.itl-mmembers .itl-speed__table { overflow: auto; padding-top: 0; }
+/* 标题区（2026-12-02 用户定：留白收紧，WiFi 放块的右上角）：左边是可折行的那一行，右边 WiFi 钉在第一行的高度上，行折了也不跟着下去；
+   上下留白 3px（原来同右栏涨速跌速榜标题行的 6px），表格区不再留上边距 */
+.itl-mmembers .itl-speed__head { flex: 0 0 auto; flex-wrap: nowrap; align-items: flex-start; gap: 8px; padding: 3px 8px 3px 10px; }
+.itl-mmembers .itl-theme__row { flex: 1 1 0; min-width: 0; }
+.itl-theme__wifi { flex: 0 0 auto; display: inline-flex; align-items: center; height: 28px; }
+/* 标题区一行（2026-11-05 用户定：列设置放回标题这一行，13.17 的两行作废）：标题、日期时刻、共 N 只、催、小 Tab 与问号、
+   归类排序与列设置（一组）；放不下时整行折行（不横向滚动，见 13.18），按钮、小 Tab 保持本来的尺寸 */
+.itl-theme__row { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; white-space: nowrap; min-height: 28px; }
+.itl-theme__row > * { flex-shrink: 0; }
+/* 归类排序、列设置、列展示包成一组（12-02 用户定）：折行时一起换到下一行，归类排序始终挨在列设置左边，不被单独留在上一行 */
+.itl-theme__tools { display: inline-flex; align-items: center; gap: 10px; }
+/* 标题后面的日期时刻（12-02 用户定）：和标题一样的粗字（原来是 14px 浅蓝等宽字，和标题对不齐）；按「12-02 14:35」定宽，
+   实时与点选的分钟来回切时后面的催、小 Tab 不挪（竞价阶段与竞价回溯的时点更长，只在那两种状态下撑开） */
+.itl-theme__row .itl-theme__when { display: inline-block; min-width: 5.5em; font-family: inherit; font-size: 16px; font-weight: 700;
+    color: #1e3a66; font-variant-numeric: tabular-nums; }
+.itl-mmembers .itl-ctrend { align-self: stretch; width: auto; max-width: none; height: 260px; min-height: 0; }
+/* 强度图收起（公共折叠按钮给图格加 chart-collapsed）时只剩标题条，不再占 260px（11-05 用户定）：成分股块只按「成分股高度」加标题条算，
+   左栏盖层跟着变矮，下面的量能带与泳道上移；展开时再让出位置 */
+.itl-mmembers .itl-ctrend:has(.chart-collapsed) { height: auto; }
+.itl-mmembers .itl-ctrend:has(.chart-collapsed) .itl-ctrend__charts { flex: 0 0 auto; }
+.itl-mmembers .itl-cat-dock { right: auto; left: calc(100% + 14px); }
+/* 「成分股」小 Tab 上的更新标记：点分时图（泳道、标签、事件点）换了成分股、又没切过去时亮一个小圆点 */
+.itl-mtab__dot { display: none; width: 7px; height: 7px; margin-left: 5px; border-radius: 50%; background: #e8590c; vertical-align: 2px; }
+.qp-subtab.has-update .itl-mtab__dot { display: inline-block; }
+/* 「成分股」表下方的日内题材强度图（旁边的主力流入图 11-05 删掉；同日随成分股挪到左栏，尺寸见上面 .itl-mmembers） */
+.itl-ctrend { flex: 0 0 auto; display: flex; flex-direction: column; }
+.itl-ctrend[hidden] { display: none !important; }
+.itl-ctrend__charts { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 1fr; }
+.itl-ctrend__cell { position: relative; min-width: 0; min-height: 0; }
+.itl-ctrend__cell .chart-container { width: 100% !important; height: 100% !important; min-height: 0 !important;
+    border: 1px solid #dde2ea; border-radius: 8px; overflow: hidden; }
+.itl-ctrend__empty { height: 100%; display: flex; align-items: center; justify-content: center; padding: 0 24px; text-align: center;
+    background: #fafbfc; border: 1px solid #dde2ea; border-radius: 8px; color: #6b7585; font-size: 14px; }
+/* 中栏上方三分之一的关注概念 / 所有概念（标题行两个公共卡片 Tab）：两个视图同一套列（概念、涨幅、强度、纯净版三列、跌停），
+   关注概念另有取关叉；表头吸顶、表身在块内滚动 */
+/* 最高约 15 个概念（2026-11-04 用户定）：标题行 39 + 两行表头 51 + 15 行 × 25.5，再多在块内滚动；
+   手机按 2500px 画布显示时一屏的 vh 很大，不封顶这一块会占到一千多像素高，省下的高度归下面的今日拉升 */
+.itl-wc { flex: 1 1 0; min-height: 0; max-height: calc(140px + 15 * 25.5px); display: flex; flex-direction: column;
+    background: #fff; border: 1px solid #dde2ea; border-radius: 8px; overflow: hidden; }
+.itl-wc__head { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-bottom: 1px solid #e6e9ef; }
+.itl-wc__tabs { flex: 0 0 auto; }
+.itl-wc__meta { flex: 0 0 auto; font-size: 13px; color: #6b7585; white-space: nowrap; }
+/* 搜索框只在「关注概念」视图：表格上方单独一行（2026-11-06 用户定：不占标题行的宽度） */
+.itl-wc__searchbar { flex: 0 0 auto; padding: 4px 10px; border-bottom: 1px solid #f0f2f6; }
+.itl-wc__searchbar[hidden] { display: none; }
+.itl-wc__search { width: 220px; max-width: 100%; height: 26px; padding: 0 8px; border: 1px solid #c9d2df; border-radius: 5px;
+    font-size: 14px; color: #17202c; background: #fff; outline: none; }
+/* 全站问号按钮强制 display:inline-flex !important，会盖掉 hidden：随视图藏起来的问号在这里压回去 */
+.itl-wc__head .qp-help-toggle[hidden] { display: none !important; }
+.itl-wc__search:focus { border-color: #7c3aed; }
+.itl-wc__body, .itl-wc__hits { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+/* 搜索结果：输入关键字后换掉表格，一行一个概念，右边是关注状态 */
+.itl-wc__hit { display: flex; align-items: center; gap: 4px; padding: 4px 10px; border-bottom: 1px solid #f0f2f6; font-size: 14px; cursor: pointer; }
+.itl-wc__hit:hover, .itl-wc__hit.is-active { background: #f7f5ff; }
+.itl-wc__hit-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.itl-wc__hit-parent { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #9aa3b2; }
+.itl-wc__hit-act { margin-left: auto; flex: 0 0 auto; padding-left: 8px; font-size: 13px; font-weight: 600; color: #6d28d9; }
+.itl-wc__hit.is-on .itl-wc__hit-act { color: #9aa3b2; font-weight: 400; }
+/* 按内容最紧凑，比中栏窄时右边留白、不铺满（2026-11-26 用户定，UI-LAYOUT-004；原先铺满中栏，列不多时各列被撑得很稀） */
+.itl-wc .itl-wc__table { border-collapse: collapse; font-size: 14px; }
+.itl-wc__table th { padding: 3px 4px; background: #f6f7fb; border-bottom: 1px solid #e6e9ef;
+    font-size: 13px; font-weight: 600; color: #485365; white-space: nowrap; text-align: center; }
+.itl-wc__table th:first-child { text-align: left; }
+/* 关注概念、所有概念表头都是两行（强度下分当前、15分变化，11-03 两个视图列对齐）：整个表头一起吸顶，单元格不各自吸顶，免得第二行盖住第一行 */
+.itl-wc__table thead { position: sticky; top: 0; z-index: 1; }
+.itl-wc__sort { cursor: pointer; }
+/* 纯净版五列（竞价抢 / 砸、5分涨1%、大涨、涨停）的表头：设计体系青色底 + 深青字（JS 经 QP.c 写进 thead 的变量），2026-11-05 代替原「纯净版」组表头 */
+.itl-wc__table th.itl-wc__p { background: var(--itl-pure-bg, #f6f7fb); color: var(--itl-pure-fg, #485365); }
+/* 按这五列排序时同其他列一样标出来（青色底压过了 .is-on 的紫底）：底色换深青、白字 */
+.itl-wc__table th.itl-wc__p.is-on { background: var(--itl-pure-fg, #4f46e5); color: #fff; }
+.itl-wc__sort:hover, .itl-wc__sort.is-on { background: #ede9fe; color: #4f46e5; }
+.itl-wc__table td { padding: 3px 4px; border-bottom: 1px solid #f0f2f6; text-align: center; white-space: nowrap; font-weight: 600; }
+.itl-wc__table tbody tr { cursor: pointer; }
+.itl-wc__table tbody tr:hover > td { background: #f7f5ff; }
+.itl-wc__table tbody tr.is-picked > td { background: #ede9fe; }
+.itl-wc__table tbody tr.is-dragging { opacity: .45; }
+.itl-wc__table tbody tr.is-drag-over > td { box-shadow: inset 0 2px 0 #7c3aed; }
+.itl-wc__name { text-align: left !important; max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-weight: 400 !important; }
+/* L1 / L2 标签：同概念雷达与整体情绪页关注概念（一级紫、二级蓝） */
+.itl-wc__lv { display: inline-block; margin-right: 4px; padding: 0 4px; border-radius: 3px; font-size: 13px; font-weight: 600; line-height: 1.5; }
+.itl-wc__lv--l1 { background: rgba(124, 58, 237, .12); color: #7c3aed; }
+.itl-wc__lv--l2 { background: rgba(25, 113, 194, .12); color: #1971c2; }
+/* 强度档位：同整体情绪页概念列表（≥20000 紫、≥10000 红、≥5000 橙、≥2000 黄、其余灰） */
+.itl-wc__s { color: #868e96; }
+.itl-wc__s--4 { color: #7c3aed; }
+.itl-wc__s--3 { color: #e03131; }
+.itl-wc__s--2 { color: #e8590c; }
+.itl-wc__s--1 { color: #f08c00; }
+.itl-wc__zero { color: #b3b9c4; font-weight: 400 !important; }
+/* 「主线题材」视图（2026-11-06）：类型、状态在题材左边（左对齐），题材名不加粗；主线 / 新苗头 / 其他之间一条分隔线（排序时不画）；
+   第一主线挂「第一」小标签，名单取自更早研判日的在题材名后面灰字写日期；涨停封单同全站封单格的底色 */
+.itl-ml__table td, .itl-ml__table th { padding-left: 3px; padding-right: 3px; }
+.itl-ml__table th { line-height: 1.15; }
+/* 字重（2026-11-06 用户定）：只有涨停、跌停数有数字时加粗并大一号，其余（只数、均开、均收、封单）不加粗 */
+.itl-ml__table td { font-weight: 400; }
+.itl-ml__table td.itl-ml__cnt { font-weight: 700; font-size: 15px; }
+.itl-ml__table td.itl-ml__kind, .itl-ml__table td.itl-ml__stage { text-align: left; font-weight: 600; }
+.itl-ml__table th { text-align: center !important; }
+.itl-ml__table tbody tr.itl-ml__sep > td { border-top: 2px solid #d5dae3; }
+.itl-ml__top { display: inline-block; margin-left: 2px; padding: 0 2px; border-radius: 3px; font-size: 12px; line-height: 1.4;
+    color: #fff; font-weight: 600; }
+.itl-ml__old { margin-left: 2px; font-size: 12px; color: #9aa3b2; }
+.itl-ml__seal { display: inline-block; padding: 0 4px; border-radius: 3px; font-size: 13px; }
+.itl-ml__colsbtn { flex: 0 0 auto; }
+/* 行末取关小叉：窄列、平时浅灰，悬停变红 */
+.itl-wc__table .itl-wc__del { width: 18px; padding: 0 2px; }
+.itl-wc__x { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: transparent;
+  color: #b3b9c4; font-size: 15px; line-height: 18px; cursor: pointer; }
+.itl-wc__x:hover { background: #fde8e8; color: #c92a2a; }
+/* 中栏下方三分之二的今日拉升精简表（timeline_abn_lite.js，11-03 用户定）：标题与归类排序在上，表格在块内纵向滚动、表头吸顶；
+   表格比中栏宽时在块内横向滚动，不撑宽中栏 */
+/* 高度（2026-11-04 用户：30 行封顶太矮）：默认 2400px，大约一次看完 120～150 只，齿轮里可调（JS 写行内高度并给 .itl__mid 加
+   is-abn-fixed，中栏改为按内容高，比一屏高时随页面往下拉）。下面这条 flex 只管脚本还没跑起来时的样子 */
+.itl-abn { position: relative; flex: 2 1 0; min-height: 0; display: flex; flex-direction: column; padding: 6px;
+    background: #fff; border: 1px solid #dde2ea; border-radius: 8px; overflow: hidden; }
+.itl__mid.is-abn-fixed { height: auto; }
+/* 定了高度后上面的概念列表保持铺满时的高度（中栏一屏高按 1:2 分完的那一份，最高 15 行），点 + / − 时它不跟着跳：
+   一屏高 − 两块之间的间距 8 − 两块的边框与内边距 16，三等分，再加回自己的边框 2 */
+.itl__mid.is-abn-fixed .itl-wc { flex: 0 0 auto; height: min(calc(140px + 15 * 25.5px),
+    calc((100vh - var(--itl-sticky-top) - var(--itl-sticky-gap) - 24px - 24px) / 3 + 2px)); }
+.itl__mid.is-abn-fixed .itl-abn { flex: 0 0 auto; max-height: none; }
+/* 概念区高度（标题行齿轮，2026-11-05 用户定；11-26 起三个视图各一个，脚本建好后总会写行内高度）：按设定高度，
+   不再按一屏三分之一与 15 行封顶；下面今日拉升跟着让位 */
+.itl__mid .itl-wc.is-sized { flex: 0 0 auto; max-height: none; }
+.itl-wc__gear { flex: 0 0 auto; }
+/* 面板每个视图一行（标签 − 值 + 还原），行容器不占格，五格按列对齐 */
+.itl-wc__pop { grid-template-columns: repeat(5, auto); }
+.itl-wc__hrow { display: contents; }
+/* 右上角齿轮（公共 .qp-dropdown-toggle--icon）与中栏宽度面板：齿轮的纵向位置每次画表后对齐到「归类排序方式」那一行 */
+.itl-abn__gear { position: absolute; right: 8px; top: 40px; z-index: 4; }
+/* 面板两行：中栏宽度、表格高度，各是 标签 − 值 + 还原 五格，按列对齐 */
+.itl-abn__pop { position: absolute; right: 8px; z-index: 5; display: grid; grid-template-columns: repeat(5, auto); align-items: center; gap: 6px; padding: 8px 10px;
+    background: #fff; border: 1px solid #c9d2df; border-radius: 6px; box-shadow: 0 4px 14px rgba(30, 40, 60, .14);
+    font-size: 14px; color: #485365; white-space: nowrap; }
+.itl-abn__pop[hidden] { display: none; }
+.itl-abn__pop .itl-size__label { margin-left: 0; }
+.itl-abn__hin { width: 64px; height: 26px; padding: 0 4px; border: 1px solid #c9d2df; border-radius: 5px; text-align: center;
+    font-family: Menlo, Consolas, monospace; font-size: 13px; color: #17202c; background: #fff; -moz-appearance: textfield; }
+.itl-abn__hin::-webkit-outer-spin-button, .itl-abn__hin::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.itl-abn__hin:focus { border-color: #f08c00; outline: none; }
+.itl-abn__view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* 表格按内容最紧凑：中栏宽度调得比表宽时靠左、右边留白，不铺满（2026-11-26 用户定，UI-LAYOUT-004） */
+.itl-abn .filter-table-view__table { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.itl-abn .stock-table thead th { position: sticky; top: 0; z-index: 2; background-color: #f6f7fb; }
+.itl-abn td.qp-prev-concept-jump { cursor: pointer; }
+.itl-abn td.qp-prev-concept-jump:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* 主图尺寸按钮：锚在主图左上角，加宽时只向右长，按钮位置不动（UI-LAYOUT-002）。宽度作用在整个中间栏，下方分钟详情跟着对齐 */
+.itl-size { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #485365; }
+/* 「分时高度」「成分股高度」两组同一位置，按左栏小 Tab 二选一 */
+.itl-size__grp { display: inline-flex; align-items: center; gap: 6px; }
+.itl-size__grp[hidden] { display: none; }
+/* 每组（标签、减、数字、加）一个细边框，组与组之间留间隔（2026-11-05 用户定） */
+.itl-size__grp--box { gap: 4px; padding: 2px 6px; border: 1px solid #d6dbe4; border-radius: 6px; background: #fafbfc; }
+.itl-size__grp--box + .itl-size__grp--box { margin-left: 4px; }
+.itl-size__grp--box .itl-size__label { margin-left: 0; }
+.itl-size__grp--box .itl-size__val { min-width: 34px; }   /* 三四位数刚好放下（原 44px 两边空太多） */
+/* 两组标签按长的「成分股高度」（5 个字）定宽：切到成分股时右边的还原、演练、泳道切换不挪位（2026-11-27） */
+.itl-size__grp[data-itl-size-grp="h"] .itl-size__label,
+.itl-size__grp[data-itl-size-grp="m"] .itl-size__label { min-width: 5em; text-align: center; }
+.itl-size__label { margin-left: 8px; }
+.itl-size__label:first-child { margin-left: 0; }
+.itl-size__val { min-width: 44px; text-align: center; font-family: Menlo, Consolas, monospace; font-size: 13px; color: #6b7585; }
+.itl-size__btn { min-width: 28px; height: 26px; padding: 0 8px; border: 1px solid #c9d2df; border-radius: 5px; background: #fff;
+    color: #17202c; font-size: 15px; line-height: 1; cursor: pointer; }
+.itl-size__btn:hover:not(:disabled) { border-color: #f08c00; color: #b45309; }
+.itl-size__btn:disabled { opacity: .4; cursor: default; }
+.itl-size__reset { margin-left: 8px; font-size: 14px; }
+/* 尺寸按钮与演练条共用一行（固定高度）：进入演练时换下尺寸按钮，主图位置不变（UI-LAYOUT-002） */
+.itl-toolbar { min-height: 30px; display: flex; align-items: center; }
+.itl-toolbar > [hidden] { display: none !important; }
+.itl-drill-enter { margin-left: 16px; height: 26px; padding: 0 12px; border: 1px solid #7c3aed; border-radius: 5px; background: #fff;
+    color: #6d28d9; font-size: 14px; font-weight: 600; cursor: pointer; }
+.itl-drill-enter:hover:not(:disabled) { background: #f5f3ff; }
+.itl-drill-enter:disabled { opacity: .4; cursor: default; }
+.itl-drill-enter + .itl-drill-enter { margin-left: 8px; }
+.itl-drill-enter--live { border-color: #c2410c; color: #c2410c; }
+.itl-drill-enter--live:hover:not(:disabled) { background: #fff4ed; }
+.itl-drill, .itl-livedrill { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px;
+    border: 1px solid #c4b5fd; border-radius: 6px; background: #faf7ff; font-size: 14px; color: #3b2a6b; }
+/* 实盘演练条用橙色系和轻量演练区分（真实调模型、花 Token） */
+.itl-livedrill { border-color: #fdba74; background: #fff8f1; color: #7c2d12; }
+.itl-livedrill .itl-drill__badge { color: #c2410c; }
+.itl-livedrill__start { font-size: 14px; height: 24px; }
+.itl-livedrill__state { flex: 0 1 auto; max-width: 320px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #485365; }
+.itl-livedrill__state.is-error { color: #b42318; }
+.itl-livedrill .itl-drill__slider { accent-color: #ea580c; }
+.itl-livedrill .itl-drill__time { color: #9a3412; }
+.itl-drill__badge { font-weight: 700; color: #6d28d9; white-space: nowrap; }
+.itl-drill__btn { height: 24px; padding: 0 9px; border: 1px solid #c9d2df; border-radius: 5px; background: #fff; color: #17202c;
+    font-size: 14px; white-space: nowrap; cursor: pointer; }
+.itl-drill__btn:hover:not(:disabled) { border-color: #7c3aed; color: #6d28d9; }
+.itl-drill__btn:disabled { opacity: .4; cursor: default; }
+.itl-drill__play { min-width: 58px; font-weight: 700; border-color: #7c3aed; color: #6d28d9; }
+.itl-drill__play.is-playing, .itl-drill__play.is-playing:hover:not(:disabled) { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+.itl-drill__play.is-playing:hover:not(:disabled) { background: #5b21b6; }
+.itl-drill__step { min-width: 76px; padding: 0 12px; }
+.itl-drill__opt { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.itl-drill__opt select { font-size: 14px; height: 24px; }
+.itl-drill__slider { flex: 1 1 auto; min-width: 160px; accent-color: #7c3aed; }   /* 演练条剩下的宽度全给进度条 */
+.itl-drill__time { min-width: 48px; font-family: Menlo, Consolas, monospace; font-size: 16px; font-weight: 700; color: #3b2a6b; }
+.itl-drill__note { font-size: 13px; color: #6b7585; white-space: nowrap; }
+.itl-drill__note.is-error { color: #b42318; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }   /* 演练出错（宿主 _statusError） */
+.itl-drill__exit { margin-left: auto; }
+
+.itl-chart { position: relative; background: #fff; border: 1px solid #dde2ea; border-radius: 10px; padding: 4px 4px 0; }
+.itl-chart__canvas { width: 100%; height: 560px; }   /* 实际高度由 timeline_chart.js 按分时高度 + 泳道数写入 */
+/* 量能带下方展开的全市场量能对比图：叠在主图让出的位置上，位置与宽高由 timeline_turnover.js 写入 */
+.itl-turnover { position: absolute; z-index: 2; background: #fff; border-top: 1px dashed #dde2ea; }
+.itl-turnover__canvas { width: 100%; height: 100%; }
+.itl-turnover__msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #6b7585; font-size: 14px; }
+.itl-turnover__msg[hidden] { display: none; }
+/* 「全市场量能」按钮（收起 / 展开）与它右边那句「当前 · 预计全天 · 昨日 · 涨跌」 */
+.itl-turnover__toggle { pointer-events: auto; height: 24px; padding: 0 10px; border: 1px solid #1d4ed8; border-radius: 5px;
+    background: #fff; color: #1d4ed8; font-size: 14px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.itl-turnover__toggle:hover { background: #eff4ff; }
+.itl-turnover.is-open .itl-turnover__toggle { background: #eff4ff; }
+.itl-turnover__sum { pointer-events: auto; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.itl-turnover__size { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: #485365; }
+.itl-turnover__size button { min-width: 24px; height: 22px; padding: 0 6px; border: 1px solid #c9d2df; border-radius: 4px;
+    background: #fff; color: #485365; font-size: 14px; line-height: 1; cursor: pointer; }
+.itl-turnover__size button:hover:not(:disabled) { border-color: #f08c00; color: #b45309; }
+.itl-turnover__size button:disabled { opacity: .4; cursor: default; }
+/* 分钟详情只留时刻、上证和一句话盘面（10-14 用户定，这块留作后续用途） */
+/* 分钟总概括叠在主图里（位置由 timeline_chart.js 内联写）：时刻、上证在左，模型那句话接在右边，放不下折行 */
+.itl-detail { display: flex; align-items: baseline; gap: 16px; background: #fff; }
+.itl-empty { color: #6b7585; padding: 12px 4px; font-size: 14px; }
+
+/* 所选交易日没有数据时的看板：占住三栏原来的位置，居中一张卡片（图示 + 日期 + 说明 + 跳到最近有数据的一天） */
+.itl-blank { margin: 0 8px 16px; min-height: 460px; display: flex; align-items: center; justify-content: center;
+    border: 1px dashed #c9d1dc; border-radius: 12px;
+    background: linear-gradient(180deg, #f7f9fc 0%, #eef1f5 100%); }
+.itl-blank[hidden], .itl__body[hidden] { display: none; }
+.itl-blank__card { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 620px;
+    padding: 34px 52px; border-radius: 12px; background: #fff; text-align: center;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 8px 24px rgba(16, 24, 40, .08); }
+.itl-blank__art { width: 168px; height: 76px; color: #9aa6b8; }
+.itl-blank__date { font-size: 14px; color: #6b7585; letter-spacing: .04em; }
+.itl-blank__title { font-size: 20px; font-weight: 600; color: #17202c; }
+.itl-blank__desc { font-size: 14px; line-height: 1.7; color: #485365; }
+.itl-blank__go { margin-top: 6px; height: 32px; padding: 0 16px; border: 1px solid #2f6fed; border-radius: 6px;
+    background: #2f6fed; color: #fff; font-size: 14px; cursor: pointer; }
+.itl-blank__go:hover { background: #2559c4; border-color: #2559c4; }
+.itl-up { color: #d4380d; }
+.itl-down { color: #2f8f3a; }
+
+/* 事件卡片：左侧色条 = 事件颜色（由 JS 经 QP.c 取色写入 --itl-ev-color）；主标题 = 题材 + 方向（底色高亮），旁边是淡标签 */
+.itl-ev { border: 1px solid #d3d9e2; border-left: 4px solid var(--itl-ev-color, #999); border-radius: 6px; padding: 7px 9px;
+    background: #fff; cursor: pointer; box-shadow: 0 1px 2px rgba(16, 24, 40, .08); }
+.itl-ev:hover { background: #f7f9fc; }
+.itl-ev--active { background: #fffaf0; border-color: #f0c47a; border-left-color: var(--itl-ev-color, #999); }
+.itl-ev--focus { box-shadow: 0 0 0 2px #f08c00; background: #fff4e0; }
+.itl-ev--flash { animation: itl-flash 1.2s ease-out; }
+@keyframes itl-flash { 0% { box-shadow: 0 0 0 4px rgba(240, 140, 0, .75); } 100% { box-shadow: 0 0 0 2px #f08c00; } }
+.itl-ev__head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.itl-ev__time { font-family: Menlo, Consolas, monospace; font-size: 14px; color: #485365; }
+/* 演练时卡片右下角的「耗时 · 费用」：淡色小字，不加新颜色 */
+.itl-ev__foot { display: flex; justify-content: flex-end; margin-top: 4px; }
+.itl-cost { margin-left: auto; font-family: Menlo, Consolas, monospace; font-size: 13px; color: #8a94a6; white-space: nowrap; }
+.itl-chip { font-size: 15px; font-weight: 700; padding: 1px 7px; border-radius: 4px; line-height: 1.5; }
+.itl-chip--up { background: #fde4e4; color: #cf1322; }
+.itl-chip--down { background: #e3f4e6; color: #237a36; }
+.itl-chip--rot { background: #eceafd; color: #4338ca; }
+.itl-chip--bj { background: #e6f0ff; color: #1d4ed8; }
+.itl-chip--flat { background: #eef1f6; color: #485365; }
+/* 题材爆发：红字红框（杀跌绿）；当天首次爆发加浅色底（不用深色实心，字号同普通标签，只有普涨普跌加大） */
+.itl-chip--burst-up { background: #fff; color: #cf1322; border: 1px solid #e60000; }
+.itl-chip--burst-down { background: #fff; color: #237a36; border: 1px solid #2f8f3a; }
+.itl-chip--burst-first.itl-chip--burst-up { background: #fde4e4; color: #cf1322; border-color: #e60000; }
+.itl-chip--burst-first.itl-chip--burst-down { background: #e1f3e7; color: #237a36; border-color: #267347; }
+/* 普涨普跌是全市场级信号：实心底色、大一号字 */
+/* 苗头：还没确认，橙字 + 虚线边框（打压方向浅绿） */
+.itl-chip--early-up { background: #fff7ef; color: #d9620a; border: 1px dashed #ff9d4d; }
+.itl-chip--early-down { background: #fff; color: #237a36; border: 1px dashed #8fcf9c; }
+/* 小幅异动：灰底一两行的小卡片，红橙字（介于苗头的橙和启动的红之间），一眼看出是小事件 */
+.itl-ev--minor { background: #f4f5f7; padding: 3px 9px; }
+.itl-ev--minor:hover { background: #eceef2; }
+.itl-ev--minor .itl-ev__stocks { margin-top: 2px; }
+.itl-chip--minor { background: #fff; color: #dc604a; border: 1px solid #f0a897; font-weight: 600; }
+.itl-chip--minor-down { background: #fff; color: #1c6c40; border: 1px solid #9ccfae; font-weight: 600; }
+.itl-ev__minor-note { font-size: 13px; color: #6b7585; }
+/* 小题材共振（自建题材库，10-15）：暗金字框——核心股几只一起动的小题材，和红色的大类、题材事件区分开 */
+.itl-chip--theme-lib { background: #fffaf0; color: #8a6508; border: 1px solid #b8860b; }
+/* 水下反弹（10-15 S3）：小题材共振出卡时这批股在水下，灰色、不抢眼；启动跟进：实心暗金，第几板一眼看到 */
+.itl-chip--theme-lib-weak { background: #f5f5f5; color: #6b6b6b; border: 1px solid #b5b5b5; }
+.itl-chip--launch { background: #b8860b; color: #fff; }
+/* 快讯（10-16 盘中解析提速）：分钟里先报的同题材急拉，红字红色虚线框（还没整分钟确认），卡片浅红底；没延续的收成灰色一行 */
+.itl-chip--kx { background: #fff; color: #cf1322; border: 1px dashed #e60000; }
+.itl-ev--kx { background: #fff7f7; }
+.itl-ev--kx-off .itl-ev__minor-note { color: #8a94a6; }
+.itl-kx__d60 { margin-left: 3px; font-size: 13px; color: #cf1322; }
+.itl-kx__read { color: #17202c; }
+.itl-kx__badge { color: #cf1322; }
+/* 个股卡（10-23）：重点关注红、值得看橙、观察灰；最近 3 分钟出卡 / 升档 / 封板的外圈呼吸（左栏卡片、右栏个股行、泳道气泡同一节奏） */
+.itl-sa { border-left-width: 3px; }
+/* 盘面快卡（10-23 播报聚焦第二版）：主色由 timeline_pulse_cards.js 按体系色写进 --itl-ev-color 与类别标签底色 */
+.itl-pc { border-left-width: 4px; }
+.itl-pc__kind { color: #fff; }
+.itl-pc__title { font-weight: 600; color: #17202c; }
+.itl-pc__stocks { margin-top: 3px; }
+.itl-pc__stock-tag { font-size: 13px; color: #6b7585; margin: 0 6px 0 2px; }
+.itl-sa--focus { background: #fff5f5; border-left-color: #cf1322; }
+.itl-sa--watch { background: #fffaf2; border-left-color: #d46b08; }
+.itl-sa--look { background: #fafafa; border-left-color: #bfbfbf; }
+.itl-chip--sa-focus { background: #cf1322; color: #fff; }
+.itl-chip--sa-watch { background: #d46b08; color: #fff; }
+.itl-chip--sa-look { background: #f0f0f0; color: #595959; }
+/* 强烈关注（11-05）：比重点关注高一档，体系色深酒红 RED_WINE_DARK（紫色留给涨停）；标签可悬停、点一下固定小框 */
+.itl-sa--strong { background: #fff1f0; border-left-color: #990000; border-left-width: 4px; }
+.itl-chip--sa-strong { background: #990000; color: #fff; cursor: pointer; }
+.itl-chip--sa-strong:focus-visible { outline: 2px solid #990000; outline-offset: 1px; }
+/* 突发新题材 / 题材强启动卡与启动观察（2026-12-01，timeline_launch.js）：沿用强烈关注的深酒红；半路名单三栏、末尾一行说明 */
+.itl-chip--launch-strong { background: #990000; color: #fff; }
+.itl-launch__half { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.itl-launch__col { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; }
+.itl-launch__col-head { font-size: 13px; color: #6b7585; min-width: 7.5em; }
+.itl-launch__none { font-size: 13px; color: #98a2b3; }
+.itl-launch__note { margin-top: 3px; font-size: 13px; color: #6b7585; }
+.itl-launch-watch { border-left-color: #c9ccd3; }
+.itl-launch-watch.is-strong { border-left-color: #990000; }
+.itl-launch-watch__title { font-size: 14px; font-weight: 700; color: #6b7585; white-space: nowrap; }
+.itl-launch-watch.is-strong .itl-launch-watch__title { color: #990000; }
+.itl-launch-watch.is-fail .itl-launch-watch__title { color: #2e7d4f; }
+/* 个股表「个股卡」列的档位小标签（2026-11-06）：颜色同事件流里的个股卡，按表格字号收小、不当按钮 */
+.itl-chip.itl-chip--cell { font-size: 13px; font-weight: 600; padding: 0 5px; line-height: 1.5; cursor: default; white-space: nowrap; }
+.itl-sf-pop__label { display: inline-block; min-width: 2.5em; margin-right: 6px; color: #6b7280; }
+.itl-sf-pop__size { display: inline-block; margin-right: 6px; padding: 0 4px; border-radius: 3px; font-size: 13px; }
+.itl-sf-pop__size--big { background: #990000; color: #fff; }
+.itl-sf-pop__size--mid { background: #fff1f0; color: #990000; border: 1px solid #ffa39e; }
+.itl-sf-pop__size--small { background: #f5f5f5; color: #595959; }
+.itl-sa__tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.itl-sa__tag { padding: 0 6px; border-radius: 3px; background: #fff; border: 1px solid #ffd8bf; color: #ad2102; font-size: 13px; line-height: 20px; }
+.itl-sa__chip-score { padding: 0 6px; border-radius: 3px; background: #f5f5f5; color: #595959; font-size: 13px; line-height: 20px; }
+.itl-sa__note { color: #cf1322; }
+.itl-sa--breath, .itl-row--breath { animation: itl-stock-breath 1.3s ease-in-out infinite; }
+/* 2026-11-07 用户定：原来 1.8 秒、外圈 35% 透明度不够明显。
+   2026-12-02 用户定：最淡时不完全消失，外圈留最亮时的 40%（--itl-breath-min），视线跟得上；
+   圈再大一点、主要往左右长（往上会盖住上一行的股名）：卡片的实线圈 3px → 4px（--itl-breath-ring；事件流两侧只留 6px、卡片间隔 5px，
+   再宽会被裁掉或碰到邻卡），表里的股名见下方 .itl-sa-name 左右加宽 */
+@keyframes itl-stock-breath {
+    0%, 100% { box-shadow: 0 0 0 var(--itl-breath-ring, 3px) rgba(207, 19, 34, calc(.8 * var(--itl-breath-min, .4))),
+                           0 0 14px 4px rgba(207, 19, 34, calc(.5 * var(--itl-breath-min, .4))); }
+    50% { box-shadow: 0 0 0 var(--itl-breath-ring, 3px) rgba(207, 19, 34, .8), 0 0 14px 4px rgba(207, 19, 34, .5); }
+}
+.itl-ev.itl-sa--breath { --itl-breath-ring: 4px; }
+/* 开盘主攻的呼吸灯（2026-11-07，timeline_attack.js）：概念行、涨速榜拉升概念格、概念表标题行小标签。
+   只闪边框，底色和文字不动（用户定：上一版红底白字跟着闪，影响阅读）。边框画在格子里面，表格边缘裁不掉、相邻格子盖不住；外发光是加强。
+   第一个方向边框粗、发光重、快；第二个细、淡、慢。选择器带 td 抬权重，盖过表格自己的底色 */
+.itl-lamp, td.itl-lamp { position: relative; z-index: 1; }
+.itl-lamp--1, td.itl-lamp--1 { animation: itl-lamp-1 1.2s ease-in-out infinite; font-weight: 700; background-color: #ffe3e3; color: #990000; }
+.itl-lamp--2, td.itl-lamp--2 { animation: itl-lamp-2 1.6s ease-in-out infinite; font-weight: 600; background-color: #fff5f5; color: #990000; }
+.itl-lamp span { color: inherit !important; }
+.itl-lamp--fill { display: block; margin: -3px -5px; padding: 3px 5px; }
+@keyframes itl-lamp-1 {
+    0%, 100% { box-shadow: inset 0 0 0 1px #e08a8a; }
+    50% { box-shadow: inset 0 0 0 3px #cc0000, 0 0 12px 5px rgba(204, 0, 0, .7); }
+}
+@keyframes itl-lamp-2 {
+    0%, 100% { box-shadow: inset 0 0 0 1px #f0c4c4; }
+    50% { box-shadow: inset 0 0 0 1px #e05a5a, 0 0 5px 1px rgba(204, 0, 0, .3); }
+}
+.itl-wc__row--lit > td:not(.itl-lamp) { background-color: #fff5f5; }
+/* 「当前拉升」一行（2026-11-07，timeline_watch_concepts.js 的 _paintTiles）：行高固定，放不下的方片换到第二行被裁掉，最强的在前面所以不影响；.itl-wc 的高度上限多留了这 48px */
+.itl-wc__tiles { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; height: 48px; box-sizing: border-box; overflow: hidden;
+    padding: 5px 10px; border-bottom: 1px solid #e6e9ef; }
+.itl-wc__tiles[hidden] { display: none; }
+.itl-tile__title { flex: 0 0 auto; align-self: center; font-size: 12px; line-height: 15px; font-weight: 700; color: #990000; }
+.itl-tile { flex: 0 0 auto; height: 38px; box-sizing: border-box; padding: 2px 7px; border: 1px solid #f0c4c4; border-radius: 4px; background: #fff; text-align: left;
+    font: inherit; font-size: 12px; line-height: 16px; color: #333; }
+button.itl-tile { cursor: pointer; }
+button.itl-tile:hover { border-color: #cc0000; }
+.itl-tile--market { background: #f5f6f8; border-color: #dfe3ea; }
+.itl-tile b { display: block; font-size: 13px; line-height: 16px; font-weight: 700; white-space: nowrap; }
+.itl-tile b .itl-tile__zt { margin-left: 4px; font-size: 12px; font-weight: 600; }
+.itl-tile__line { display: block; white-space: nowrap; color: #6b7585; }
+.itl-tile__zt { color: #7b2cbf; }
+.itl-tile__up { color: #cf1322; font-weight: 600; }
+.itl-tile__none { align-self: center; font-size: 12px; color: #9aa3b2; }
+.itl-row--breath td { background: #fff1f0 !important; }
+/* 表里呼吸的股名（只在呼吸时包这一层）：左右各多留 4px 再用负边距收回，圈往左右长、占位不变；上下不动，免得盖住相邻行（2026-12-02 用户定） */
+.itl-sa-name { display: inline-block; padding: 0 7px; margin: 0 -4px; border-radius: 4px; }
+.itl-sa-name--focus { background: #fff1f0; outline: 1px solid #ffa39e; }
+.itl-sa-name--watch { background: #fff7e6; outline: 1px solid #ffd591; }
+@media (prefers-reduced-motion: reduce) {
+    .itl-sa--breath, .itl-row--breath { animation: none; box-shadow: 0 0 0 2px rgba(207, 19, 34, .4); }
+    .itl-lamp--1, td.itl-lamp--1 { animation: none; box-shadow: inset 0 0 0 3px #cc0000; }
+    .itl-lamp--2, td.itl-lamp--2 { animation: none; box-shadow: inset 0 0 0 1px #e05a5a; }
+}
+/* 新概念启动的卡第一次出现：外圈暗金光圈缓缓闪三下（GLOW_MS 内重画时用负延迟接着闪） */
+.itl-ev--glow { animation: itl-launch-glow 2.4s ease-in-out 3; }
+@keyframes itl-launch-glow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(184, 134, 11, 0); }
+    50% { box-shadow: 0 0 0 4px rgba(184, 134, 11, .45), 0 0 14px 2px rgba(184, 134, 11, .35); }
+}
+@media (prefers-reduced-motion: reduce) { .itl-ev--glow { animation: none; box-shadow: 0 0 0 2px rgba(184, 134, 11, .5); } }
+/* 暗线：名字、地域、国资这类属性一起拉升，青字虚线框 */
+.itl-chip--dark-line { background: #fff; color: #0b7285; border: 1px dashed #0e8fa3; }
+/* 题材卡片（点小题材共振的题材名弹出，timeline_theme_card.js）：挂 body、fixed 定位 */
+.itl-ev__theme-link { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.itl-tc { z-index: 3000; background: #fff; border: 1px solid #d6dbe4; border-radius: 6px; box-shadow: 0 6px 22px rgba(15, 23, 42, .16);
+          overflow-y: auto; font-size: 14px; color: #1f2937; }
+.itl-tc__head { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #eef1f6; }
+.itl-tc__name { font-size: 16px; color: #8a6508; }
+.itl-tc__close { margin-left: auto; border: 0; background: none; font-size: 18px; color: #8a94a6; cursor: pointer; line-height: 1; }
+.itl-tc__body { padding: 6px 12px 8px; }
+.itl-tc__row { display: flex; gap: 8px; padding: 3px 0; line-height: 1.55; }
+.itl-tc__key { flex: 0 0 52px; color: #6b7585; }
+.itl-tc__val { flex: 1; min-width: 0; }
+.itl-tc__stk { cursor: pointer; font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; }
+.itl-tc__muted { color: #8a94a6; margin-left: 2px; }
+.itl-tc__news { margin: 0; padding-left: 16px; flex: 1; }
+.itl-tc__news li { margin: 1px 0; }
+.itl-tc__news li.is-expired { color: #8a94a6; }
+.itl-tc__foot { margin-top: 4px; color: #8a94a6; font-size: 13px; }
+.itl-tc__empty { padding: 12px; color: #6b7585; }
+/* 题材关联催化（10-16 S3）：卡片底部的催化行与标题行的标签（timeline_feed.js）；卡片区「近期催化」列、催化卡与成分股表左边的
+   催化框（timeline_catalysts.js；泳道上的「催」画在主图画布里，配色同 .itl-cat__badge） */
+.itl-ev__tcat { margin-top: 3px; padding-top: 3px; border-top: 1px dashed #e5d3a6; font-size: 13px; color: #374151; }
+.itl-ev__tcat.is-none { padding-top: 0; border-top: 0; color: #8a94a6; }
+.itl-ev__tcat-row { cursor: pointer; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.itl-ev__tcat-row:hover { color: #8a6508; }
+.itl-ev__tcat-when { margin-right: 6px; color: #8a6508; font-variant-numeric: tabular-nums; }
+.itl-ev__tcat-via { margin-right: 4px; color: #8a94a6; }
+.itl-ev__ctag { margin-left: 6px; padding: 0 6px; border-radius: 3px; background: #d4380d; color: #fff; font-size: 13px; font-weight: 600;
+                white-space: nowrap; }
+.itl-ev__ctag.is-live { background: #d46b08; }
+.itl-cat { white-space: nowrap; }
+.itl-cat__badge { display: inline-block; margin-right: 4px; padding: 0 2px; border: 1px solid #b8860b; border-radius: 3px;
+    background: #fff1e6; color: #a86a12; font-size: 13px; font-weight: 700; line-height: 16px; vertical-align: 1px; }
+/* 新催化（上一个交易日收盘后发布的）：紫底白字「新催」，卡片里的条目前标紫色「新」 */
+.itl-cat__badge.is-new { border-color: #ae37ae; background: #ae37ae; color: #fff; }
+/* 刚变成「新催」：外圈紫色光晕慢慢一明一暗，亮一分钟（次数、相位由 timeline_catalysts.js 的 glowStyle 写内联）；
+   泳道上的标记画在画布里，光晕是叠在画布上的一层（.itl-cat-glows） */
+.itl-cat__badge.is-flash, .itl-cat-glow { animation: itl-cat-halo 2s ease-in-out; }
+.itl-cat-glow { position: absolute; border-radius: 3px; }
+@keyframes itl-cat-halo {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(174, 55, 174, 0); }
+    50% { box-shadow: 0 0 6px 4px rgba(174, 55, 174, .75); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .itl-cat__badge.is-flash, .itl-cat-glow { animation: none; box-shadow: 0 0 0 2px rgba(174, 55, 174, .6); }
+}
+/* 泳道右侧强度急变标记的第一名（2026-11-04 用户定，timeline_movers.js 的 Halos）：叠在画布上的一圈光，一直闪；
+   颜色由 JS 写进 --itl-halo（涨红跌绿），光从边框往外扩散再淡掉。系统要求少动画时只留一圈静态描边 */
+.itl-mover-halo { position: absolute; border-radius: 6px; box-sizing: border-box; border: 2px solid var(--itl-halo);
+    animation: itl-mover-pulse 1.4s ease-out infinite; }
+@keyframes itl-mover-pulse {
+    0% { box-shadow: 0 0 0 0 var(--itl-halo); opacity: 1; }
+    70% { box-shadow: 0 0 0 6px transparent; opacity: .55; }
+    100% { box-shadow: 0 0 0 0 transparent; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .itl-mover-halo { animation: none; }
+}
+/* 盘中新催化的事件卡：紫色标题块，第一次出现时外圈紫色闪几下；理由单列一行 */
+.itl-chip--new-cat { background: #ae37ae; color: #fff; }
+.itl-ev--catalyst.itl-ev--glow { animation-name: itl-cat-card-glow; }
+@keyframes itl-cat-card-glow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(174, 55, 174, 0); }
+    50% { box-shadow: 0 0 0 3px rgba(174, 55, 174, .55), 0 0 14px 2px rgba(174, 55, 174, .35); }
+}
+.itl-ev__tcat-why { color: #6b7585; line-height: 1.5; }
+.itl-cat-pop__new { display: inline-block; margin-right: 4px; padding: 0 3px; border-radius: 3px; background: #ae37ae; color: #fff;
+    font-size: var(--itl-cat-fs-meta, 14px); font-weight: 700; line-height: 1.3; }
+.itl-cat-pop__sec + .itl-cat-pop__sec { margin-top: 6px; padding-top: 6px; border-top: 1px solid #d6dbe4; }
+.itl-cat-pop__theme { margin: 2px 0; font-weight: 700; color: #1f2937; }
+.itl-cat-pop__core { padding: 4px 0 2px; border-top: 1px dashed #eef1f6; line-height: 1.6; }
+.itl-cat-pop__key { margin-right: 6px; color: #6b7585; }
+.itl-cat-pop__none { padding: 7px 12px; color: #6b7585; white-space: nowrap; }
+.itl-cat-pop__none b { margin-right: 4px; color: #8a6508; }
+/* 成分股的催化框：贴在左栏成分股的右外侧、盖在中栏上，跟成分股顶对齐（位置见 .itl-mmembers .itl-cat-dock）；没有催化时缩成一个小框 */
+/* contain: inline-size（2026-10-25）：盘中盯盘里的表不按内容改变右栏宽度；块的宽度仍是右栏宽，里面的卡片区、个股快照照常按内容定宽，
+   涨速榜按表格内容定宽（10-26 用户定：不限宽、不横向滚动），比右栏宽时向右伸出（其余筛选表面板不受影响，仍随表格撑宽） */
+.itl-rpanel--watch { position: relative; contain: inline-size; }
+.itl-cat-dock { position: absolute; top: 0; right: calc(100% + 14px); z-index: 40; overflow-y: auto;
+    background: #fff; border: 1px solid #d6dbe4; border-top: 3px solid #b8860b; border-radius: 8px;
+    box-shadow: 0 6px 22px rgba(15, 23, 42, .16); font-size: 14px; color: #1f2937; }
+.itl-cat-dock.is-empty { width: auto; border-top-width: 1px; box-shadow: 0 2px 8px rgba(15, 23, 42, .1); }
+.itl-cat-dock[hidden] { display: none; }
+.itl-cat-pop__grp { padding: 4px 0; }
+.itl-cat-pop__grp + .itl-cat-pop__grp { border-top: 1px solid #eef1f6; }
+.itl-cat-pop__label { margin-bottom: 2px; color: #8a6508; font-weight: 600; }
+.itl-cat-pop__item { padding: 2px 0; line-height: 1.5; }
+.itl-cat-pop__why { color: #6b7585; font-size: var(--itl-cat-fs-meta, 14px); }
+/* 催化卡（浮层与成分股表左边的框同一套）：宽度、字号由 timeline_catalysts.js 写进变量，标题行「宽 − +」「字 − +」可调；
+   每条催化的标题、理由各一行，放不下省略（悬停看全文） */
+.itl-cat-card { font-size: var(--itl-cat-fs, 16px); }
+.itl-cat-card .itl-cat-card__head { align-items: center; white-space: nowrap; }
+.itl-cat-card .itl-tc__name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--itl-cat-fs-title, 18px); }
+.itl-cat-card__info { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #8a94a6; font-size: var(--itl-cat-fs-meta, 14px); }
+.itl-cat-size { display: inline-flex; flex: none; align-items: center; gap: 3px; margin-left: auto; }
+.itl-cat-size__lbl { margin: 0 2px 0 8px; color: #6b7585; font-size: 13px; }
+.itl-cat-size__btn { width: 24px; height: 22px; padding: 0; border: 1px solid #c9d3e2; border-radius: 4px; background: #fff; color: #485365;
+    font-size: 14px; line-height: 20px; cursor: pointer; }
+.itl-cat-size__btn:hover { border-color: #b8860b; color: #8a6508; }
+.itl-cat-card .itl-tc__close { flex: none; margin-left: 10px; }
+.itl-cat-card .itl-tc__foot { font-size: var(--itl-cat-fs-meta, 14px); }
+.itl-cat-pop__line, .itl-cat-pop__why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.itl-cat-pop__time { margin-right: 2px; color: #8a94a6; font-variant-numeric: tabular-nums; }
+/* 播报设置浮层（10-16 S3，timeline_voice_settings.js）：每类一行，名字和说明在左，三档单选在右 */
+.itl-chip--broad-up { background: #d4380d; color: #fff; font-size: 17px; padding: 1px 10px; }
+.itl-chip--broad-down { background: #237a36; color: #fff; font-size: 17px; padding: 1px 10px; }
+.itl-ev__tag { font-size: 13px; color: #6b7585; border: 1px solid #dfe3ea; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.itl-ev__sub { margin-top: 3px; color: #485365; font-size: 14px; }
+.itl-ev__actions { margin-top: 3px; color: #8c6d1f; font-size: 14px; }
+/* 前排行与近期催化分布（10-12） */
+.itl-ev__front { margin-top: 3px; color: #485365; font-size: 14px; }
+.itl-ev__front b { color: #c2410c; font-weight: 600; }
+.itl-ev__cat { margin-top: 3px; color: #6d28d9; font-size: 14px; }
+.itl-ev__stocks { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.itl-stk { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; font-size: 15px; }
+/* 事件流列窄（320px）：一只股的名字、涨幅和一串标签放不下时在标签之间折行，单个标签不拆开，事件流不出横向滚动（11-03） */
+.itl-stream .itl-stk { flex-wrap: wrap; row-gap: 2px; max-width: 100%; white-space: normal; }
+.itl-stream .itl-stk > * { white-space: nowrap; }
+.itl-stream .itl-ev__tag { white-space: normal; }   /* 卡片上的灰框说明（如「核心 15 只动了 8 只 · …」）同样可以折行 */
+.itl-stk__name { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; font-weight: 600; }
+.itl-stk__pct { font-size: 14px; }
+.itl-tag { font-size: 13px; padding: 0 4px; border-radius: 3px; background: #eef1f6; color: #485365; }
+.itl-tag--zt { background: #722ed1; color: #fff; }
+.itl-tag--dt { background: #237804; color: #fff; }
+.itl-tag--bj { background: #e6f0ff; color: #1d4ed8; }
+.itl-tag--big { background: #fff4d6; color: #92400e; }
+.itl-tag--huge { background: #fde68a; color: #78350f; font-weight: 600; }
+.itl-tag--surge { background: #ffe7d6; color: #c2410c; }
+.itl-tag--lead { background: #c2410c; color: #fff; }
+.itl-tag--plunge { background: #dcfce7; color: #166534; }
+.itl-tag--recent { background: #f3e8ff; color: #6d28d9; }
+.itl-ev__cat b { font-weight: 600; }
+
+/* 分钟详情 */
+.itl-detail__head { flex: none; display: flex; align-items: baseline; gap: 14px; font-size: 15px; white-space: nowrap; }
+.itl-detail__head:empty, .itl-detail__body:empty { display: none; }
+.itl-detail__time { font-size: 20px; font-weight: 700; font-family: Menlo, Consolas, monospace; }
+.itl-detail__read { flex: 1; min-width: 0; font-size: 17px; line-height: 1.5; font-weight: 600; }
+
+/* 右栏小 Tab（timeline_right_tabs.js）：一排公共小 Tab + 锁（QPSubtabOrder 插在小 Tab 后面），下面是当前 Tab 的面板，占满吸顶小 Tab 区剩下的高度，
+   内容更高时在块内上下滚（2026-11-09 晚用户定，取代当天早些时候的「按内容撑高、滚整页」）；宽度见下方 .itl-rpanels。
+   涨速榜 / 跌速榜 / 成分股那块面板里上下两块（上方的表、个股快照）照旧；其余七张筛选表共用一个面板，外框颜色跟当前小 Tab（--itl-rtab-color 由 JS 写入）。 */
+.itl-rtabs { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.itl-rtabs__bar { flex-wrap: wrap; }
+.itl-rpanel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+/* 下方面板的外包层（2026-11-09 用户定）：contain 让下方表格不参与右栏宽度，右栏宽由上方合表与事件流定，不再被宽表拉宽；
+   筛选表、文章面板按内容定宽（至少右栏宽），比右栏宽时向右伸出，表格多宽显示多宽、不在块里横向滚，只在块内上下滚 */
+.itl-rpanels { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; contain: inline-size; }
+.itl-rpanels > .itl-rpanel--ft, .itl-rpanels > .itl-rpanel--review { width: max-content; min-width: 100%; box-sizing: border-box; }
+.itl-rpanel[hidden] { display: none; }
+/* 面板里标题、工具栏、表头吸住，只滚表体（2026-11-09 晚用户定）：表格上方那几块由 timeline_rpanel_stick.js 加 itl-rstick 并写 top，
+   表头吸在它们下沿（--itl-rhead 由同一个文件写在面板上）。用 thead 整体吸：全站 .stock-table th 各自 sticky top:0，两行表头会叠在一起；
+   thead 吸住后 th 被自己的行约束住。吸住的块与表头都要有底色，否则表格行会从后面透出来 */
+.itl-rpanels .itl-rstick { position: sticky; z-index: 6; background: #fff; }
+/* 表头往上压 2px 钻到工具栏下面：合并边框的上边线不跟着吸顶走，不压的话这一条缝里会透出下面表格行的字 */
+.itl-rpanels .itl-rpanel--ft thead, .itl-rpanels .itl-rpanel--review thead { position: sticky; top: calc(var(--itl-rhead, 0px) - 2px); z-index: 5; }
+:where(.itl-rpanels) thead th { background-color: #fff; }   /* 零类权重：只给没有底色的表头补白底，不压掉各表自己的表头色 */
+.itl-rpanel--ft { border: 1.5px solid var(--itl-rtab-color, #4f46e5); border-radius: 0 8px 8px 8px; background: #fff;
+    padding: 8px 10px; overflow-x: hidden; overflow-y: auto; gap: 0; }
+.itl-ft[hidden] { display: none; }
+/* 竞价异动股例外（2026-12-03 用户：150 只以内不出现表内上下滑，超过再滚；同整体情绪的竞价强势股小 Tab）：切到这个小 Tab 时
+   小 Tab 区不吸顶、不定一屏高，跟着页面往下长，面板最高 3500px（行高约 19～21px，150 行按最高行高实测共 3345px，
+   留两三行余量）；切回别的小 Tab 照旧一屏高吸顶、块内滚 */
+.itl-rlower:has(#itl-rpanel-bid-strong:not([hidden])) { position: relative; top: auto; height: auto; }
+.itl-rlower:has(#itl-rpanel-bid-strong:not([hidden])) .itl-rpanels { flex: 0 0 auto; }
+.itl-rlower:has(#itl-rpanel-bid-strong:not([hidden])) #itl-rpanel-bid-strong { flex: 0 0 auto; max-height: 3500px; }
+
+/* 右栏文章型面板（「潜在补涨」复用）：外框颜色跟当前小 Tab；正文由各自的面板 JS 排版 */
+.itl-rpanel--review { border: 1.5px solid var(--itl-rtab-color, #4f46e5); border-radius: 0 8px 8px 8px; background: #fff;
+    padding: 12px 16px; overflow-x: hidden; overflow-y: auto; gap: 0; }
+/* 文章壳：右栏「潜在补涨」面板（timeline_catchup.js）复用这组 itl-review 类。 */
+.itl-review__empty { padding: 24px 8px; font-size: 14px; color: #6b7280; }
+.itl-review__empty.is-error { color: #b91c1c; }
+.itl-review { color: #1f2937; font-size: 14px; line-height: 1.75; max-width: 960px; }
+.itl-review__title { margin: 0 0 4px; font-size: 19px; font-weight: 700; color: #111827; line-height: 1.4; }
+.itl-review__meta { font-size: 13px; color: #6b7280; }
+.itl-review__dot { margin: 0 6px; color: #c0c4cc; }
+.itl-review__summary { margin: 10px 0 4px; padding: 8px 12px; border-left: 3px solid var(--itl-rtab-color, #4f46e5);
+    background: #f7f7fb; font-size: 14px; }
+.itl-review__foot { margin-top: 16px; padding-top: 8px; border-top: 1px dashed #e5e7eb; font-size: 13px; color: #9ca3af; }
+
+/* 复盘正文（cn_stock/ui/session_review_render.py；新催化卡片沿用这套 srv- 样式）：涨红跌绿、涨停紫；分类色用 --srv-tone / --srv-tone-bg 一组变量 */
+.srv { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+.srv p { margin: 4px 0; }
+.srv-tone--lead { --srv-tone: #c92a2a; --srv-tone-bg: #fff0f0; }
+.srv-tone--follow { --srv-tone: #d9480f; --srv-tone-bg: #fff4e6; }
+.srv-tone--resist { --srv-tone: #1971c2; --srv-tone-bg: #e7f5ff; }
+.srv-tone--contra { --srv-tone: #6741d9; --srv-tone-bg: #f3f0ff; }
+.srv-tone--drag { --srv-tone: #2b8a3e; --srv-tone-bg: #ebfbee; }
+.srv-tone--risk { --srv-tone: #a15c07; --srv-tone-bg: #fff9db; }
+.srv-tone--news { --srv-tone: #1864ab; --srv-tone-bg: #e7f5ff; }
+.srv-tone--plain { --srv-tone: #495057; --srv-tone-bg: #f1f3f5; }
+.srv-badge { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 13px; font-weight: 600; line-height: 20px;
+    color: var(--srv-tone, #495057); background: var(--srv-tone-bg, #f1f3f5); border: 1px solid currentColor; white-space: nowrap; }
+.srv-sec { border-top: 1px solid #eef0f3; padding-top: 10px; }
+.srv-sec__title { margin: 0 0 8px; font-size: 16px; font-weight: 700; color: #111827; display: flex; align-items: center; gap: 8px; }
+.srv-sec__title::before { content: ''; width: 4px; height: 16px; border-radius: 2px; background: var(--itl-rtab-color, #4f46e5); }
+
+/* 数据卡 */
+.srv-cards { display: flex; flex-wrap: wrap; gap: 8px; }
+.srv-card { flex: 1 1 88px; min-width: 88px; padding: 6px 10px; border-radius: 8px; background: #f8f9fa; border: 1px solid #eef0f3;
+    display: flex; flex-direction: column; }
+.srv-card__k { font-size: 13px; color: #6b7280; }
+.srv-card__v { font-size: 19px; font-weight: 700; color: #111827; font-variant-numeric: tabular-nums; }
+.srv-card__s { font-size: 13px; color: #9ca3af; }
+.srv-card--up .srv-card__v { color: #e03131; }
+.srv-card--down .srv-card__v { color: #2f9e44; }
+.srv-card--zt .srv-card__v { color: #7c3aed; }
+
+/* 承上启下 */
+.srv-cont { display: flex; flex-direction: column; gap: 6px; }
+.srv-cont__row { display: flex; gap: 10px; align-items: baseline; padding: 6px 10px; border-radius: 8px; background: #f7f7fb; }
+.srv-cont__k { flex: 0 0 auto; font-size: 13px; font-weight: 700; color: #4f46e5; white-space: nowrap; }
+
+/* 重点标签 */
+.srv-hl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.srv-hl__item { display: flex; gap: 8px; align-items: baseline; padding: 5px 10px; border-radius: 8px;
+    background: var(--srv-tone-bg, #f1f3f5); border-left: 3px solid var(--srv-tone, #adb5bd); font-weight: 500; }
+
+/* 上证分时小图与阶段 */
+.srv-spark { width: 100%; height: auto; display: block; margin-bottom: 8px; background: #fcfcfd; border: 1px solid #eef0f3; border-radius: 8px; }
+.srv-spark__band--up { fill: #ffe3e3; }
+.srv-spark__band--down { fill: #d3f9d8; }
+.srv-spark__band--flat { fill: #f1f3f5; }
+.srv-spark__band--mixed { fill: #fff3bf; }
+.srv-spark__t { font-size: 12px; fill: #6b7280; }
+.srv-spark__zero { stroke: #adb5bd; stroke-dasharray: 4 3; stroke-width: 1; }
+.srv-spark__line { fill: none; stroke: #364fc7; stroke-width: 1.6; }
+.srv-spark__dot { fill: #364fc7; }
+.srv-spark__low { fill: #2f9e44; }
+.srv-spark__lbl { font-size: 12px; font-weight: 600; fill: #374151; }
+.srv-phases { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.srv-phase { padding: 8px 12px; border-radius: 8px; border-left: 4px solid #adb5bd; background: #fafafa; }
+.srv-phase--up { border-left-color: #e03131; background: #fff8f8; }
+.srv-phase--down { border-left-color: #2f9e44; background: #f6fcf7; }
+.srv-phase--mixed { border-left-color: #f08c00; background: #fffcf2; }
+.srv-phase__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.srv-phase__time { font-family: Menlo, Consolas, monospace; font-size: 14px; font-weight: 700; color: #374151; }
+.srv-phase__hl { font-size: 15px; color: #111827; }
+.srv-mood--up { --srv-tone: #c92a2a; --srv-tone-bg: #fff0f0; }
+.srv-mood--down { --srv-tone: #2b8a3e; --srv-tone-bg: #ebfbee; }
+.srv-mood--mixed { --srv-tone: #a15c07; --srv-tone-bg: #fff9db; }
+.srv-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.srv-row__k { font-size: 13px; color: #6b7280; min-width: 30px; }
+
+/* 个股标签：浅灰底，涨红跌绿、涨停紫；涨跌停只在涨幅后加小字，不铺底色（10-13 用户：全紫底太重） */
+.srv-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.srv-stock { display: inline-flex; align-items: baseline; gap: 4px; padding: 1px 8px; border-radius: 6px; font-size: 13px;
+    background: #f8f9fa; color: #343a40; border: 1px solid #e9ecef; white-space: nowrap; max-width: 100%; }
+.srv-stock b { font-weight: 600; }
+.srv-stock__pct { font-variant-numeric: tabular-nums; font-weight: 600; }
+.srv-stock__tag { font-size: 12px; font-weight: 600; padding: 0 4px; border-radius: 4px; border: 1px solid currentColor; }
+.srv-stock__note { color: #6b7280; overflow: hidden; text-overflow: ellipsis; max-width: 16em; }
+.srv-stock.is-up .srv-stock__pct { color: #e03131; }
+.srv-stock.is-down .srv-stock__pct { color: #2f9e44; }
+.srv-stock.is-zt .srv-stock__pct, .srv-stock.is-zt .srv-stock__tag { color: #7c3aed; }
+.srv-stock.is-dt .srv-stock__pct, .srv-stock.is-dt .srv-stock__tag { color: #2f9e44; }
+
+/* 日内最强 */
+.srv-strong { padding: 10px 12px; border-radius: 10px; background: linear-gradient(90deg, #fff0f0, #fff); border: 1px solid #ffc9c9; }
+.srv-strong__head { display: flex; align-items: center; gap: 8px; font-size: 16px; color: #c92a2a; }
+.srv-waves { margin: 6px 0; padding-left: 20px; }
+.srv-wave__time { font-family: Menlo, Consolas, monospace; font-weight: 700; color: #374151; margin-right: 8px; }
+
+/* 题材与指数、小重点：卡片网格，左边框跟分类色 */
+.srv-roles, .srv-watches { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.srv-role, .srv-watch { padding: 8px 10px; border-radius: 8px; border: 1px solid #eef0f3; border-left: 4px solid var(--srv-tone, #adb5bd);
+    background: #fff; }
+.srv-role__head, .srv-watch__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.srv-watch__head { justify-content: flex-start; }
+
+/* 消息与盘面响应：发布 → 响应 → 间隔 */
+.srv-cats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.srv-cat { padding: 8px 12px; border-radius: 8px; border: 1px solid #d0ebff; background: #f8fbff; }
+.srv-cat__head { display: flex; align-items: center; gap: 8px; }
+.srv-cat__src { margin-left: auto; font-size: 13px; color: #9ca3af; }
+.srv-cat__news { font-weight: 600; color: #1f2937; }
+.srv-cat__resp { color: #374151; }
+.srv-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.srv-flow__pub, .srv-flow__move { padding: 1px 8px; border-radius: 6px; font-family: Menlo, Consolas, monospace; }
+.srv-flow__pub { background: #e7f5ff; color: #1864ab; }
+.srv-flow__move { background: #fff0f0; color: #c92a2a; }
+.srv-flow__arrow { color: #adb5bd; }
+.srv-lag { padding: 1px 8px; border-radius: 10px; font-weight: 600; }
+.srv-lag--fast { background: #c92a2a; color: #fff; }
+.srv-lag--plain { background: #f1f3f5; color: #495057; }
+.srv-lag--warn { background: #fff9db; color: #a15c07; }
+.srv-warn { font-style: normal; color: #a15c07; }
+
+/* 找不到消息的异动、看点清单 */
+.srv-unex { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.srv-unex li > b { margin-right: 6px; }
+.srv-unex li > span:not(.srv-stock):not(.srv-wave__time) { margin-right: 6px; color: #374151; }
+.srv-next { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
+.srv-next li { padding: 4px 0; }
+.srv-next__if { font-weight: 600; color: #111827; }
+.srv-next__if::after { content: ' →'; color: #adb5bd; }
+.srv-next__then { margin-left: 6px; color: #374151; }
+
+/* 列设置面板挂在 body 上、贴着按钮下沿（中栏「主线题材」表的列设置在用，timeline_mainline_themes.js） */
+.itl-fc-cols { position: fixed; z-index: 10040; }
+.itl-fc-cols[hidden] { display: none !important; }
+
+/* 右栏上方：涨速榜（独立一块，冷色边框与表头底色，和下方暖色的个股快照区分开） */
+/* 高度固定（比原来少约 5 行，10-14 用户定），不随行数伸缩、下面的卡片区不上下跳（10-14 晚用户定）；左栏的成分股表另按「成分股高度」定 */
+.itl-speed { flex: 0 0 auto; height: calc((var(--itl-col-h) - 38px) / 2 - 100px); min-height: 160px; display: flex; flex-direction: column;
+    border: 1px solid #9fb3d1; border-top: 3px solid #3b6fb6; border-radius: 10px; background: #fff; overflow: hidden; }
+.itl-speed__head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 10px; background: #eef3fb;
+    border-bottom: 1px solid #d6e0ef; }
+.itl-speed__title { font-size: 16px; font-weight: 700; color: #1e3a66; }
+.itl-speed__state { font-size: 14px; color: #3b6fb6; font-family: Menlo, Consolas, monospace; }
+.itl-speed__tools { margin-left: 8px; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.itl-speed__limit { font-size: 14px; color: #485365; display: inline-flex; align-items: center; gap: 4px; }
+.itl-speed__limit select { font-size: 14px; }
+.itl-speed__table { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 8px 6px; }
+/* 拉升 / 打压概念列定宽（2026-12-02 组内二级细化后，同一只股的词会在一级与二级之间变）：超宽的名字已换成公共短名
+   （timeline_pull.js），最宽的「四个汉字[两位数]」也放得下，词变长变短时右边各列不挪位；涨速跌速榜、今日拉升表、竞价那张表共用 */
+.itl td[data-col="pull_concept"] { width: 76px; min-width: 76px; white-space: nowrap; }
+/* 涨跌分布条（2026-11-19 用户定，timeline_speed_breadth.js）：右栏的独立一块，在事件流和下面那排小 Tab 之间（吸顶块的最上面），
+   两行，上一行涨、下一行跌（第一版是一行、中轴左涨右跌，放在涨速跌速榜里；当天改成两行、再挪出来）。
+   定高、数据没到也占着位置。两行的总宽度是固定值（用户定：不跟下面的表格变），右边一个齿轮调、存本机，脚本写在 .itl-breadth 上；
+   右栏比它窄时按右栏的宽度画。只数少的时候色条本身按比例变短（脚本算），不占满这个宽度。
+   用户要紧凑：字不加粗、行高 18px、上下留白收到最小。行首合计数只写字不上色块（字色由脚本按涨红跌绿写），两行占同样宽
+   （--itl-breadth-total，脚本按字宽写）。格子宽度严格按只数比例：只用 flex 权重、不设最小宽度（用户定，杜绝小方向画得比大方向宽）；
+   色条长短与方向色块、「其他」的底色由脚本按全站色板写 */
+.itl-breadthbar { position: relative; flex: 0 0 auto; align-self: flex-start; max-width: 100%; box-sizing: border-box; padding: 4px 8px;
+    display: flex; align-items: center; gap: 8px; border: 1px solid #d6e0ef; border-radius: 8px; background: #fff; }
+.itl-breadth { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; width: 1000px;
+    font-size: 13px; font-weight: 400; white-space: nowrap; user-select: none; }
+/* 宽度齿轮（公共 .qp-dropdown-toggle--icon）与面板（同事件流高度那个：标签、−、数字、+、还原） */
+.itl-breadth__gear { flex: 0 0 auto; }
+.itl-breadthbar .itl-breadth__pop { top: calc(100% + 4px); right: 0; z-index: 40; grid-template-columns: repeat(5, auto); }
+.itl-breadth i { font-style: normal; margin-left: 4px; }
+.itl-breadth__row { display: grid; grid-template-columns: var(--itl-breadth-total, auto) minmax(0, 1fr); column-gap: 6px;
+    height: 18px; line-height: 18px; cursor: pointer; }
+.itl-breadth__row:hover .itl-breadth__segs { filter: brightness(1.08); }
+/* 行首合计数：「涨速」「跌速」加粗、靠左上下对齐，数字靠右对齐（用户定） */
+.itl-breadth__total { display: flex; justify-content: space-between; align-items: baseline; overflow: hidden; }
+.itl-breadth__total b { font-size: 14px; font-weight: 800; }
+.itl-breadth__total i { font-size: 15px; margin-left: 3px; }
+/* 榜单此刻停在哪个方向：那一行的合计数下面一条同色的线 */
+.itl-breadth__row.is-on .itl-breadth__total { box-shadow: inset 0 -2px 0 currentColor; }
+.itl-breadth__track { display: block; min-width: 0; background: #f1f3f6; border-radius: 3px; overflow: hidden; }
+.itl-breadth__segs { display: flex; height: 100%; min-width: 0; overflow: hidden; }
+/* 格子之间的白线用内阴影画，不占宽度（用边框的话每格会多出 1px，比例就不严格了） */
+.itl-breadth__seg { flex: 1 1 0; min-width: 0; overflow: hidden; text-align: center; color: #fff; box-shadow: inset -1px 0 0 #fff; }
+/* 右栏涨速跌速榜（10-26 用户定；左栏成分股同样的规则另写在 .itl-mmembers 下）：按表格内容定宽，不限宽、不在块里横向滚动，比右栏宽时向右伸出；
+   高度占满吸顶小 Tab 区（2026-11-09 晚用户定），表在块内上下滚，面板与外层都不滚、只有表格区这一层滚动条；齿轮设了宽度时（is-wsized）在块里横向滚动 */
+.itl-rpanel--watch .itl-speed { width: max-content; max-width: none; flex: 1 1 0; height: auto; min-height: 0; }
+.itl-rpanel--watch .itl-speed__table { overflow-x: hidden; overflow-y: auto; }
+/* 表头吸在表格区顶上（11-09 晚）：-4px 抵掉表格区的上内边距，不留一条透出表格行的缝 */
+.itl-rpanel--watch .itl-speed__table thead { position: sticky; top: -4px; z-index: 5; }
+.itl-rwatch .itl-speed.is-wsized .itl-speed__table { overflow-x: auto; }
+/* 标题行与控制按钮始终一行、不换行（10-26 用户定：展开列前后按钮在两行与一行之间跳，体感不好）；
+   整块宽度取标题行与表格中较宽的那个，比表格宽就让表格区留白 */
+.itl-rpanel--watch .itl-speed__head, .itl-rpanel--watch .itl-speed__tools { flex-wrap: nowrap; white-space: nowrap; }
+
+/* 题材成分股表（timeline_directions.js）：和涨速榜同一套外框；11-05 起在左栏「成分股」小 Tab 里，高度按「成分股高度」 */
+.itl-speed[hidden] { display: none; }
+.itl-theme { position: relative; }
+/* 加载中：盖在表格区上的半透明白层，中间一个细圆环 + 「加载中」；稍等一下才淡入，很快回来时不闪 */
+.itl-loading { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: flex;
+    align-items: center; justify-content: flex-start; background: rgba(255, 255, 255, .78);
+    backdrop-filter: blur(1.5px); opacity: 0; animation: itl-loading-in .18s ease-out .12s forwards; }
+.itl-loading__box { display: inline-flex; flex-direction: column; align-items: center; gap: 10px; }   /* 水平位置由 JS 写 margin-left */
+.itl-loading__ring { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid #dbe4f3; border-top-color: #3b6fb6;
+    animation: itl-loading-spin .8s linear infinite; }
+.itl-loading__text { font-size: 14px; color: #5b6b82; letter-spacing: .12em; }
+@keyframes itl-loading-spin { to { transform: rotate(360deg); } }
+@keyframes itl-loading-in { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+    .itl-loading { animation: none; opacity: 1; }
+    .itl-loading__ring { animation-duration: 2.4s; }
+}
+/* 成分股标题后面的「催 N 条」：点了在成分股表左边展开催化框，开着时描深边（10-21 用户定，见 timeline_catalysts.js 的 Dock） */
+.itl-theme__cat { display: inline-flex; align-items: center; height: 26px; padding: 0 8px 0 5px; border: 1px solid #e3c98f;
+    border-radius: 13px; background: #fffaf0; color: #8a6508; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.itl-theme__cat:hover { background: #fff1d6; }
+.itl-theme__cat.is-on { border-color: #b8860b; background: #fff1d6; box-shadow: 0 0 0 1px #b8860b inset; }
+.itl-theme__cat:focus-visible { outline: 2px solid #9fc0ee; outline-offset: 2px; }
+/* 「催」占固定的位（按「新催 99 条」，12-02）：条数位数变了、换题材后催化晚到或这个题材没有催化时，后面的小 Tab 不挪 */
+.itl-theme__catslot { display: inline-flex; min-width: 86px; }
+/* 右栏表格里的今/昨概念：可点，点了打开个股弹窗「概念进来」 */
+:is(.itl-rpanel, .itl-mmembers) td.qp-prev-concept-jump { cursor: pointer; }
+:is(.itl-rpanel, .itl-mmembers) td.qp-prev-concept-jump:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* 统一概念（timeline_unified.js，S2）：词[家数] + 来源小字（开 / 自），可点；底色同昨概念，小字跟格子字色走（彩色底上是白字）。
+   「自」是虚线框：自总结的初期要带着批判眼光看（10-15 用户定：来源只写一个字，省宽度） */
+.itl-uc { cursor: pointer; white-space: nowrap; }
+.itl-uc:hover { text-decoration: underline; text-underline-offset: 2px; }
+.itl-uc__src { display: inline-block; margin-left: 2px; padding: 0 2px; border: 1px solid currentColor; border-radius: 3px;
+    font-size: 12px; line-height: 13px; opacity: .85; vertical-align: 1px; }
+.itl-uc.is-self .itl-uc__src { border-style: dashed; }
+/* 成分股表头：这份成分股的来源；两份都有时「开盘啦 / 题材库」切换钮 */
+.itl-theme__src { font-size: 13px; color: #8a8f98; }
+/* 成分股名单：「纯净版 / 开盘啦全量 / 近期活跃股」三个小卡片（2026-11-04 起前两个，12-02 加近期活跃股），公共卡片 Tab，不另起皮肤 */
+.itl-theme__mode { flex: 0 0 auto; }
+/* 小 Tab 后面讲三个名单的问号贴近小 Tab；日期时刻后面的「共 N 只」定宽（按三位数）：切小 Tab、加载中时只数和状态字变长短，
+   后面的催、小 Tab 不挪位（UI 契约：可点的控件不许被挤位） */
+.itl-theme__mode + .qp-help-toggle { margin-left: -4px; }
+.itl-theme__row .itl-stocks__meta { display: inline-block; min-width: 4.6em; }
+.itl-theme__count { display: inline-block; min-width: 4.6em; font-variant-numeric: tabular-nums; }
+
+/* 涨速跌速榜那块（11-05 用户定）：原来左边一窄列「此刻在动的方向」（方向卡片）2026-11-06 去掉，块里只剩涨速或跌速表，纵向占满面板 */
+.itl-rwatch { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+/* 尺寸齿轮的面板（timeline_watch_size.js）：一行（涨速跌速榜宽度）标签 − 值 + 四格，再一个「还原」；齿轮在表头工具区最右边 */
+.itl-rwatch .itl-rwatch__pop { right: auto; z-index: 30; grid-template-columns: repeat(4, auto); }
+.itl-rwatch__pop .itl-size__reset { grid-column: 1 / -1; justify-self: start; }
+.itl-rwatch__gear { flex: 0 0 auto; }
+/* 点了事件、泳道：涨速跌速表里属于这个方向的股淡底标出（不过滤、不换序）。格子自带底色（涨幅分档等）也压一层淡橙，左边一道橙线 */
+.itl-rwatch .itl-speed tr.is-dir-mark > td { background-image: linear-gradient(rgba(240, 140, 0, .14), rgba(240, 140, 0, .14)) !important; }
+.itl-rwatch .itl-speed tr.is-dir-mark > td:first-child { box-shadow: inset 3px 0 0 #f08c00; }
+/* 刚被播报点到的股（11-06）：浅黄淡底 60 秒，和点方向一行的橙底加竖条区分开 */
+.itl-rwatch .itl-speed tr.is-said-mark > td { background-image: linear-gradient(rgba(250, 204, 21, .22), rgba(250, 204, 21, .22)) !important; }
+.itl-watch__low { flex: 1 0 0; min-height: 540px; display: flex; gap: 10px; }
+.itl-evcol { min-height: 0; display: flex; flex-direction: column; }
+.itl-watch__detail { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+
+/* 右栏下方：所选事件那一分钟的个股快照（涨速榜同款表格） */
+/* 按内容自适应宽度（2026-10-25）：表多宽块多宽，最宽到右栏宽，再宽在块内横向滚动 */
+.itl-stocks { flex: 1 1 0; min-height: 160px; display: flex; flex-direction: column; align-self: flex-start;
+    width: fit-content; min-width: 420px; max-width: 100%; box-sizing: border-box;
+    border: 1px solid #f0c47a; border-radius: 10px; padding: 8px 10px; background: #fffdf8; }
+.itl-stocks__head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.itl-stocks__title { font-size: 16px; font-weight: 700; }
+.itl-stocks__title--up, .itl-stocks__title--down { padding: 2px 10px; border-radius: 6px; }
+.itl-stocks__title--up { background: rgba(230, 0, 0, .1); color: #cf1322; border: 1px solid rgba(230, 0, 0, .25); }
+.itl-stocks__title--down { background: rgba(35, 122, 54, .1); color: #237a36; border: 1px solid rgba(35, 122, 54, .25); }
+.itl-stocks__when { font-size: 14px; color: #3b6fb6; font-family: Menlo, Consolas, monospace; }
+.itl-stocks__meta { font-size: 14px; color: #6b7585; }
+.itl-stocks__tools { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.itl-stocks__close { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: #6b7585; }
+.itl-stocks__table { flex: 1 1 auto; min-height: 0; overflow: auto; }
+
+/* 主图悬停浮层（timeline_tip.js，11-30 改版）：正文近黑；题材、个股两块左窄栏写区名，右边各行按列对齐（行用 display:contents 进同一张格子） */
+.itl-tip { font-size: 14px; line-height: 1.5; color: #17202c; }
+.itl-tip__head { display: flex; gap: 10px; align-items: baseline; }
+.itl-tip__read { margin-top: 2px; font-weight: 700; }
+.itl-tip__sec { display: flex; gap: 8px; margin-top: 5px; padding-top: 4px; border-top: 1px solid #e3e7ee; }
+.itl-tip__sec-name { flex: 0 0 auto; width: 28px; font-size: 13px; color: #6b7585; }
+.itl-tip__grid { flex: 1 1 auto; min-width: 0; display: grid; column-gap: 8px; row-gap: 2px; align-items: baseline; }
+.itl-tip__grid--theme { grid-template-columns: max-content minmax(0, 1fr) max-content max-content; }
+.itl-tip__grid--stock { grid-template-columns: max-content max-content minmax(0, 1fr); }
+.itl-tip__row { display: contents; }
+.itl-tip__type { justify-self: start; padding: 0 4px; border: 1px solid; border-radius: 3px; font-size: 13px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+.itl-tip__names { font-weight: 600; overflow-wrap: anywhere; }
+.itl-tip__num, .itl-tip__seat { justify-self: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.itl-tip__seat { color: #485365; }
+.itl-tip__stock { font-weight: 600; white-space: nowrap; }
+.itl-tip__state { white-space: nowrap; }
+.itl-tip__zt-word { font-weight: 600; }
+.itl-tip__lane { font-size: 13px; color: #6b7585; overflow-wrap: anywhere; }
+.itl-tip__vol--line { margin-top: 5px; padding-top: 4px; border-top: 1px solid #e3e7ee; }
+
+/* ── 盘中归因（慢分析）：放在事件自己的卡片里。默认一行标签 + 一句话结论，点「展开」才列出原因与引用的材料 ── */
+.itl-attr { margin-top: 6px; padding: 5px 8px; border-left: 3px solid #7c8db5; background: #f4f6fb; border-radius: 0 4px 4px 0;
+            font-size: 14px; color: #2f3a4f; }
+.itl-attr__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; cursor: pointer; }
+.itl-attr__head:hover .itl-attr__toggle { color: #1d4ed8; text-decoration: underline; }
+.itl-attr__label { font-size: 13px; color: #5a6a8c; white-space: nowrap; }
+.itl-attr__toggle { font-size: 13px; color: #5a6a8c; white-space: nowrap; }
+.itl-attr__text { margin-top: 3px; font-size: 15px; font-weight: 600; line-height: 1.5; color: #1f2937; }
+.itl-attr__more { margin-top: 6px; padding-top: 6px; border-top: 1px dashed #cfd6e4; }
+.itl-attr.is-open { background: #fafbfd; border: 1px solid #dfe3ea; border-left: 3px solid #7c8db5; }
+/* 盘后补充的一句话：一行排开 */
+.itl-attr--deep { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; cursor: pointer; }
+.itl-attr--deep .itl-attr__text { flex: 1 1 200px; margin-top: 0; font-size: 14px; font-weight: 400; }
+.itl-attr-chip { font-size: 13px; font-weight: 600; padding: 0 6px; border-radius: 4px; white-space: nowrap; }
+.itl-attr-chip--new { background: #fff0db; color: #b45309; }
+.itl-attr-chip--old { background: #e6f0ff; color: #1d4ed8; }
+.itl-attr-chip--node { background: #f3e8ff; color: #7e22ce; }
+.itl-attr-chip--flat { background: #eef1f6; color: #485365; }
+.itl-attr-block__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.itl-attr-block__text { margin-top: 4px; font-size: 15px; font-weight: 600; color: #1f2937; }
+/* 左栏小 Tab 与未归因列表 */
+.itl-side-head { margin: 0 0 6px; }
+.itl-side-tabs { margin: 0; }
+/* 主图上方工具栏里、演练按钮（或演练条）右边：泳道切换（上一分钟 / 下一分钟 10-23 起只在顶部历史提示里） */
+.itl-nav { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; margin-left: 16px; }
+/* 泳道切换「异动泳道 / 涨停泳道」（timeline_zt_host.js，公共单选组）；悬停那一分钟的涨停股明细（timeline_zt_lanes.js） */
+.itl-lanemode { display: inline-flex; margin-right: 4px; }
+.itl-tip__zt { margin: 6px 0 4px; display: flex; flex-direction: column; gap: 4px; line-height: 1.55; }
+/* 一块 = 图上的一条泳道（块的先后同图上的行）；鼠标所在泳道整块高亮，展开行再高亮那只股 */
+.itl-tip__ztblock { padding: 3px 8px 4px; border-left: 3px solid transparent; border-radius: 4px; background: #fafafa; }
+.itl-tip__ztblock.is-on { border-left-color: #c23dc2; background: #fbeefb; }
+.itl-tip__zthead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 1px; }
+.itl-tip__zthead b { font-size: 14px; }
+.itl-tip__ztline.is-on { background: #f3d8f3; border-radius: 3px; }
+.itl-tip__ztnone { color: #999999; }
+.itl-tip__zttime { display: inline-block; min-width: 62px; color: #808080; font-variant-numeric: tabular-nums; }
+.itl-tip__ztverb { font-weight: 600; }
+.itl-tip__ztmore { color: #808080; }
+.itl-tip__ztlane-tag { margin-left: 4px; padding: 0 4px; border-radius: 3px; background: #eeeeee; color: #666666; font-size: 13px; }
+.itl-side-tabs__n { font-weight: 700; }
+.itl-open__state { font-size: 13px; font-weight: 600; padding: 0 6px; border-radius: 4px; white-space: nowrap; }
+.itl-open__state--pending { background: #eef1f6; color: #485365; }
+.itl-open__state--found { background: #e1f3e7; color: #1c6c40; }
+.itl-open__state--missed { background: #fff0db; color: #b45309; }
+/* 盘后补充（深查）：卡片上的一行与归因详情里的一段 */
+.itl-attr--deep { border-left-color: #7e22ce; background: #faf5ff; }
+.itl-attr--deep:hover { background: #f3e8ff; }
+.itl-attr-deep { margin-top: 8px; padding: 8px 10px; border: 1px solid #e9d5ff; border-left: 3px solid #7e22ce; border-radius: 0 6px 6px 0; background: #fdfaff; }
+.itl-attr-common { margin-top: 3px; font-size: 14px; color: #2f3a4f; }
+.itl-attr-common b { margin-right: 8px; font-weight: 600; color: #5a6a8c; }
+.itl-attr-detail { margin-top: 6px; display: flex; flex-direction: column; gap: 8px; }
+.itl-attr-cause { padding: 6px 8px; border: 1px solid #eef1f6; border-radius: 4px; background: #fff; }
+.itl-attr-cause__text { margin-top: 3px; font-size: 14px; color: #2f3a4f; line-height: 1.55; }
+.itl-attr-flag { margin-top: 3px; font-size: 13px; color: #b45309; }
+.itl-attr-seen, .itl-attr-prev { margin-top: 3px; font-size: 13px; color: #5a6a8c; }
+.itl-attr-refs { margin: 4px 0 0; padding-left: 16px; font-size: 13px; color: #485365; }
+.itl-attr-refs li { margin: 2px 0; }
+.itl-attr-refs a { color: #1d4ed8; }
+.itl-attr-ref { color: #5a6a8c; margin-right: 6px; }
+.itl-attr-ref__at { color: #8a94a6; margin-right: 6px; font-family: Menlo, Consolas, monospace; }
+
+/* 右栏「潜在补涨」面板（timeline_catchup.js）与涨速榜名字旁的「补」标记 */
+.itl-rpanel--catchup { gap: 10px; }
+.itl-cu__head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.itl-cu__title { font-size: 16px; font-weight: 700; color: #111827; }
+.itl-cu__meta { font-size: 13px; color: #6b7280; }
+.itl-cu__tools { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.itl-cu__muted { color: #9ca3af; }
+.itl-cu__ok { margin-left: 1px; color: #16a34a; font-weight: 700; }
+.itl-cu__tag { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 3px; background: #eef1f6; color: #4b5563; font-size: 12px; line-height: 18px; }
+.itl-cu__tag.is-zt { background: #c23dc2; color: #fff; }
+.itl-cu__tag.is-manual { background: #fff1d6; color: #b45309; }
+.itl-cu__tag.is-prev { margin-left: 0; margin-right: 4px; background: #e8ecf5; color: #51607a; }   /* 昨日带入 */
+.itl-cu__lname .itl-cu__tag.is-prev { margin-left: 4px; margin-right: 0; }
+.itl-cu__tag.is-zb { margin-left: 0; }   /* 封单列里的炸板 */
+.itl-cu__table-wrap { overflow-x: auto; }
+/* 在右下面板里不另做滚动区（面板按内容定宽，不需要横滚），否则表头只认这一层、吸不到面板顶上（11-09 晚） */
+.itl-rpanels .itl-cu__table-wrap { overflow: visible; }
+.itl-cu__table { border-collapse: collapse; font-size: 13px; color: #1f2937; }
+.itl-cu__table th, .itl-cu__table td { padding: 4px 8px; border: 1px solid #e5e7eb; white-space: nowrap; text-align: center; }
+.itl-cu__table th { background: #f3f4f6; font-weight: 600; color: #374151; position: sticky; top: 0; }
+.itl-cu__table th.is-sortable { cursor: pointer; }
+.itl-cu__table td[data-col="shared"] { white-space: normal; text-align: left; min-width: 200px; max-width: 340px; line-height: 1.6; }
+.itl-cu__table td[data-col="reason"] { text-align: left; }   /* 理由在脚本里截断成一行，全文悬停看 */
+.itl-cu__table tbody tr:hover { background: #f9fafb; }
+.itl-cu__name { font-weight: 700; cursor: pointer; }
+.itl-cu__chip { display: inline-block; margin: 1px 0; padding: 0 5px; border-radius: 3px; background: #fdecec; color: #991b1b; font-size: 13px; line-height: 20px; cursor: help; }   /* 题材 */
+.itl-cu__chip.is-region { background: #e6effc; color: #1d4ed8; }   /* 地域 */
+.itl-cu__chip.is-name { background: #f3e8fb; color: #7e22ce; }     /* 名字用字 */
+.itl-cu__chip.is-forum { background: #fff1d6; color: #b45309; }    /* 论坛点名 */
+.itl-cu__chip.is-other { background: #f1f3f6; color: #4b5563; }
+.itl-cu__plus { margin: 0 2px; color: #9ca3af; font-weight: 700; }
+.itl-cu__tag.is-today { background: #fde2e2; color: #b91c1c; }   /* 判定时：今天实盘判出 */
+.itl-cu__fit { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 3px; font-size: 12px; line-height: 18px; background: #eef1f6; color: #4b5563; }
+.itl-cu__fit.is-high { background: #fde2e2; color: #b91c1c; }
+.itl-cu__fit.is-mid { background: #fff1d6; color: #b45309; }
+.itl-cu__none { padding: 16px 8px; color: #6b7280; }
+.itl-cu-mark { display: inline-block; margin-left: 3px; padding: 0 3px; border: 1px solid #c23dc2; border-radius: 3px; color: #c23dc2; background: #fff;
+    font-size: 12px; font-weight: 700; line-height: 15px; vertical-align: middle; cursor: pointer; }
+.itl-cu-mark.is-pass { background: #c23dc2; color: #fff; }
+.itl-cu-mark.is-prev { border-style: dashed; background: #f9eef9; }   /* 昨日过线、带到今天看的 */
+/* 「补」悬停卡片：挂在 body 上（position: fixed，宽度与位置由 JS 写入），一行一项：左边项名、右边内容 */
+.itl-cu-card { z-index: 1200; box-sizing: border-box; overflow-y: auto; padding: 10px 12px 10px; border: 1px solid #e3c6e3;
+    border-top: 3px solid #c23dc2; border-radius: 8px; background: #fff; color: #1f2937; box-shadow: 0 8px 28px rgba(0, 0, 0, .18);
+    font-size: 14px; line-height: 1.55; text-align: left; }
+.itl-cu-card__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.itl-cu-card__who { font-weight: 700; }
+.itl-cu-card__rel { color: #6b7280; font-size: 13px; }
+.itl-cu-card__leader { color: #a21caf; font-size: 16px; font-weight: 700; }
+.itl-cu-card__head .itl-cu__tag { margin-left: 0; }
+.itl-cu-card__sub { margin: 2px 0 8px; color: #4b5563; font-size: 13px; }
+.itl-cu-card__sub .itl-cu__tag { margin: 0 4px 0 0; }
+.itl-cu-card__sep { margin: 0 5px; color: #c0c4cc; }
+.itl-cu-card__ok { color: #a21caf; font-weight: 700; }
+.itl-cu-card__weak { color: #9ca3af; }
+.itl-cu-card__grid { display: grid; grid-template-columns: 48px 1fr; gap: 6px 8px; padding-top: 8px; border-top: 1px solid #eef0f3; }
+.itl-cu-card__k { color: #9ca3af; font-size: 13px; line-height: 22px; white-space: nowrap; }
+.itl-cu-card__v { min-width: 0; line-height: 22px; overflow-wrap: anywhere; }
+.itl-cu-card__shared { display: flex; align-items: center; gap: 6px; }
+.itl-cu-card__shared + .itl-cu-card__shared { margin-top: 3px; }
+.itl-cu-card__shared .itl-cu__muted { font-size: 12px; }
+.itl-cu-card__score { margin-right: 10px; color: #a21caf; font-size: 16px; }
+.itl-cu-card__part { margin-right: 10px; color: #4b5563; font-size: 13px; white-space: nowrap; }
+.itl-cu-card__v .itl-cu__tag { margin-left: 4px; }
+.itl-cu-card__v .itl-cu__tag.is-today, .itl-cu-card__v .itl-cu__tag.is-prev { margin: 0 4px 0 0; }
+.itl-cu-card__time { margin-right: 8px; }
+.itl-cu__cnt { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: 3px; }
+.itl-cu__cnt.is-warn { background: #52b788; color: #fff; font-weight: 700; }   /* 近30日大面超过 2 天 */
+/* 补涨表分段：行情 | 总分 | 近30日与股性 | 补涨依据 | 判定时，段与段之间一道深色竖线；成组列的组名下面也有一道线 */
+.itl-cu__stable th[data-sep], .itl-cu__stable td[data-sep] { border-left: 2px solid #4b5563; }
+.itl-cu__stable thead th.itl-cu__group { border-bottom: 1px solid #6b7280; }
+.itl-cu__table th.itl-cu__group { border-bottom-color: #d1d5db; background: #eceef2; letter-spacing: 2px; }   /* 成组列的组名（判定时） */
+.itl-cu__ltable tbody tr.itl-cu__lrow { cursor: pointer; }
+.itl-cu__ltable tbody tr.itl-cu__lrow.is-active td { box-shadow: inset 0 2px 0 var(--itl-rtab-color, #4f46e5), inset 0 -2px 0 var(--itl-rtab-color, #4f46e5); }
+.itl-cu__ltable tbody tr.itl-cu__lrow.is-active td.itl-cu__lname { background: #f3f1ff; }
+.itl-cu__ltable tbody tr.is-dead { opacity: .55; }
+.itl-cu__ltable td.itl-cu__lname { text-align: left; }
+.itl-cu__ltable td.itl-cu__wrap { white-space: normal; text-align: left; min-width: 160px; max-width: 320px; line-height: 1.6; }
+.itl-cu__leader-cm { margin-left: 4px; color: #9ca3af; font-size: 12px; }
+.itl-cu__sub { font-size: 13px; color: #6b7280; }
+.itl-rpanel--catchup > * { flex-shrink: 0; }   /* 龙头表与个股表按内容高度排，不被压扁 */
+.itl-cu__chip-score { cursor: help; color: #6b7280; }
+.itl-cu__chip-score.is-bad { color: #1f7a45; font-weight: 700; }
+.itl-cu__chip-score.is-good { color: #c2410c; font-weight: 700; }
+.itl-cu__table td[data-col="name"] .lhb-tag { margin-left: 4px; font-size: 12px; }
+
+/* 回看条（timeline_history_toast.js，A股盯盘与股指盯盘共用，2026-11-30 起带时间轴，12-02 两页共用）：从顶部吸顶区下沿弹出的一行，
+   left / top / width 由 JS 按「5天」下拉与整体情绪指标那块写入；弹出后固定不动（fixed），层级低于顶部吸顶区（500）与各种弹窗，
+   高过中栏、右栏（右栏 20）。一行：「● 回看 HH:MM」分钟时间轴「上一分钟」「下一分钟」「回到实时」，时间轴吃掉剩下的宽度。
+   浅琥珀底、深琥珀字；和下面盖住的表格分开（11-30 用户定）：深一档的琥珀描边，外面一圈白边隔开表格的红绿底色，再一圈琥珀光晕和往下的投影 */
+.itl-history-toast { position: fixed; left: 0; top: 0; z-index: 400; box-sizing: border-box; display: flex; align-items: center; gap: 8px;
+    height: 44px; padding: 0 6px 0 12px; border: 1px solid #e08a10; border-radius: 8px; background: #ffefd2; color: #7a3f00;
+    font-size: 15px; font-weight: 600; line-height: 1.4; white-space: nowrap;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 5px rgba(245, 160, 40, .42), 0 8px 24px rgba(120, 60, 0, .30);
+    opacity: 0; pointer-events: none; visibility: hidden; transform: translateY(-6px); transition: opacity .18s, transform .18s, visibility .18s; }
+.itl-history-toast.show { opacity: 1; pointer-events: auto; visibility: visible; transform: none; }
+.itl-history-toast__line { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; margin-right: 2px; font-variant-numeric: tabular-nums; }
+.itl-history-toast__dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 50%; background: #f08c00; }
+/* 上一分钟 / 下一分钟（12-02 用户定：写成文字，不用 ◀ ▶——那像播放键；两个挨着放在「回到实时」左边，来回翻分钟时鼠标不用挪远）：
+   白底琥珀描边，比「回到实时」轻一档但一眼能看到；到头时变灰 */
+.itl-history-toast__step { flex: 0 0 auto; height: 26px; padding: 0 10px; border: 1px solid #e07b00; border-radius: 6px; background: #fff;
+    color: #b45309; font-size: 14px; font-weight: 600; cursor: pointer; }
+.itl-history-toast__step:hover:not(:disabled) { background: #ffe9c7; }
+.itl-history-toast__step:disabled { border-color: #e5c9a3; color: #d1b48f; cursor: default; }
+.itl-history-toast__back { flex: 0 0 auto; height: 26px; margin-left: 4px; padding: 0 12px; border: 1px solid #e07b00; border-radius: 6px;
+    background: #f08c00; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.itl-history-toast__back:hover { background: #e07b00; }
+/* 分钟时间轴：左右留出半个刻度字的宽度，09:30、15:00 两头的字不出轴；轨道在上、刻度字在下，悬停小方块浮在轨道上方（挂在 body 上） */
+.itl-history-axis { position: relative; flex: 1 1 auto; min-width: 0; align-self: stretch; padding: 0 20px; cursor: pointer;
+    touch-action: none; user-select: none; outline: none; border-radius: 6px; }
+.itl-history-axis:focus-visible { box-shadow: inset 0 0 0 2px rgba(240, 140, 0, .45); }
+.itl-history-axis__inner { position: relative; height: 100%; }
+.itl-history-axis__rail { position: absolute; left: 0; right: 0; top: 11px; height: 6px; border-radius: 3px; background: #ecd5b0; overflow: hidden; }
+.itl-history-axis__avail { position: absolute; top: 0; bottom: 0; left: 0; width: 0; background: #f5a93a; }
+.itl-history-axis__tick { position: absolute; top: 9px; display: flex; flex-direction: column; align-items: center;
+    transform: translateX(-50%); pointer-events: none; }
+.itl-history-axis__tick i { width: 1px; height: 10px; background: rgba(122, 63, 0, .35); }
+.itl-history-axis__tick b { margin-top: 1px; color: #9a5a1c; font-size: 12px; font-weight: 500; line-height: 14px; white-space: nowrap;
+    font-variant-numeric: tabular-nums; }
+.itl-history-axis__mark { position: absolute; top: 7px; width: 2px; height: 14px; margin-left: -1px; background: #ff7300; pointer-events: none; }
+.itl-history-axis__thumb { position: absolute; top: 7px; z-index: 2; box-sizing: border-box; width: 14px; height: 14px; margin-left: -7px;
+    border: 2px solid #fff; border-radius: 50%; background: #e07b00; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); pointer-events: none; }
+/* 悬停小方块：同顶部日期轴的悬停（橙底 ORANGE_9、白字），挂在 body 上、层级同全站 Toast 一档，不被吸顶区盖住 */
+.itl-history-axis-tip { position: fixed; left: 0; top: 0; z-index: 99991; padding: 2px 8px; border-radius: 5px; background: #ff7300;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .18); color: #fff; font-size: 14px; font-weight: 700; line-height: 18px; white-space: nowrap;
+    font-variant-numeric: tabular-nums; pointer-events: none; }
+.itl-history-axis-tip[hidden] { display: none; }
+.itl-history-axis-tip::after { content: ''; position: absolute; left: var(--itl-tip-arrow, 50%); bottom: -4px; margin-left: -4px;
+    border: 4px solid transparent; border-bottom: 0; border-top-color: #ff7300; }
+/* 回看条时间轴上悬停时，主图跟着画的竖线（timeline_chart.js 的 guide，同日用户定）：分时、量能带、泳道各一段，
+   样式同主图自己的悬停虚线（BLUE_6、1.5px、虚线）；叠在画布上、不接鼠标 */
+.itl-chart-guide { position: absolute; pointer-events: none; z-index: 2; }
+.itl-chart-guide[hidden] { display: none; }
+.itl-chart-guide__seg { position: absolute; width: 0; margin-left: -.75px; border-left: 1.5px dashed #3385ff; }
+/* 今日拉升精简表上方的题材条（2026-11-30 用户定，timeline_abn_strip.js）：归类排序那一行下面、表格上面，固定占一行（定高），
+   没有数据时留空，表格不上下跳。色条只画上条的前几名题材，其余在末尾写一句灰字「其他 N」（不占色条）。
+   格子沿用涨跌分布条的 .itl-breadth__seg（格宽只用 flex 权重、白线用内阴影不占宽度），条的总宽、各格颜色和窄格子的小字号由脚本写；
+   字号同分布条、不加粗、行高收紧 */
+.itl-abn-strip { flex: 0 0 auto; display: flex; column-gap: 6px; height: 18px; line-height: 18px; margin: 2px 0 4px; max-width: 100%;
+    overflow: hidden; font-size: 13px; font-weight: 400; white-space: nowrap; user-select: none; }
+.itl-abn-strip__segs { flex: 0 0 auto; display: flex; height: 100%; min-width: 0; border-radius: 3px; overflow: hidden; }
+.itl-abn-strip__seg { cursor: pointer; }
+.itl-abn-strip__seg:hover { filter: brightness(1.08); }
+.itl-abn-strip__other { flex: 0 0 auto; color: #6b7585; }
+.itl-abn-strip i { font-style: normal; margin-left: .3em; }

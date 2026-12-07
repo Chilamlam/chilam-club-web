@@ -1,0 +1,669 @@
+/* A股盘前纪要新版（cn_premarket_v2）增量样式。
+ *
+ * 只服务新版在 B 正式归档之上新增的区块：生成口径说明、来源覆盖、报价状态条、
+ * 具体催化、两列行情与编排名次提示。B 原有的颜色、字号、列宽、暖色核心与精简列
+ * 全部沿用 jiuyan_report.css / jiuyan_compact.css，本文件不重做整页样式、不缩小
+ * 工作台字号（一律引用 var(--rt-h1/title/body/meta) 四档，定义见 jiuyan_report.css 开头）。
+ */
+
+/* ── 工作台宽度契约 ─────────────────────────────────────────────────────
+ * B 的 jiuyan_report.css 给 .jy-report 固定了 1280px 上限。新版必须继续跟随
+ * 工作台的宽度设置（--air-w，由 #air-report-host 继承下来），否则用户把报告
+ * 调宽时正文不跟着拉伸，等于丢了宽度控制。独立打开归档时回退 1280px。
+ */
+.jy-report.pmv2 {
+  width: var(--air-w, 1280px);
+  max-width: none;
+  margin-inline: 0;
+}
+
+/* ── 生成口径与主标题 ───────────────────────────────────────────────── */
+.pmv2-notice {
+  margin: 7px 0 0;
+  padding: 7px 10px;
+  border: 1px solid #ebdbc2;
+  border-left: 4px solid #b0524b;
+  border-radius: 4px;
+  background: #fffaf1;
+  color: #705329;
+  font-size: var(--rt-meta);
+  line-height: 1.6;
+}
+
+/* ── 来源覆盖 ───────────────────────────────────────────────────────── */
+.pmv2-coverage {
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #dce3ea);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.pmv2-coverage-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pmv2-coverage-head b {
+  color: var(--text, #17212b);
+  font-size: var(--rt-body);
+}
+
+.pmv2-coverage-head span {
+  color: var(--muted, #64748b);
+  font-size: var(--rt-meta);
+}
+
+.pmv2-coverage ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pmv2-coverage li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--line, #dce3ea);
+  border-radius: 4px;
+  background: var(--soft, #f4f7fa);
+  font-size: var(--rt-meta);
+}
+
+.pmv2-coverage li b {
+  color: var(--text, #17212b);
+}
+
+.pmv2-coverage li span {
+  color: var(--muted, #64748b);
+}
+
+.pmv2-coverage li[data-in-bundle="0"] {
+  border-color: #e6c9a8;
+  background: #fffaf1;
+}
+
+.pmv2-coverage li[data-in-bundle="0"] span {
+  color: #8a5a17;
+}
+
+.pmv2-coverage-note {
+  margin: 9px 0 0;
+  color: var(--muted, #64748b);
+  font-size: var(--rt-meta);
+  line-height: 1.6;
+}
+
+/* ── 报价状态条 ─────────────────────────────────────────────────────── */
+.pmv2-quote-status {
+  margin: 10px 0 12px;
+  padding: 7px 11px;
+  border: 1px solid var(--line, #dce3ea);
+  border-left: 3px solid #b0524b;
+  border-radius: 4px;
+  background: #fff;
+  color: #4a5560;
+  font-size: var(--rt-meta);
+  line-height: 1.6;
+}
+
+.pmv2-quote-status[data-pmv2-state="stale"] {
+  border-left-color: #b7791f;
+  color: #7a5312;
+}
+
+.pmv2-quote-status[data-pmv2-state="error"] {
+  border-left-color: #9b2c2c;
+  color: #7a2222;
+}
+
+/* ── 具体催化（卡面事件入口） ─────────────────────────────────────────
+   卡面只留标题 / 核心逻辑 / 重点个股：具体催化与事件转述全部收进一个折叠入口，
+   展开后主催化排第一条并带标签。 */
+.pmv2-events {
+  margin: 8px 0;
+  padding: 0;
+  border: 1px solid var(--line, #dce3ea);
+  border-left: 4px solid #b0524b;
+  border-radius: 5px;
+  background: #fffdfb;
+}
+
+.pmv2-events > summary {
+  padding: 6px 10px;
+  border-top: 0;
+  color: #9c4a43;
+  font-size: var(--rt-meta);
+  font-weight: 650;
+}
+
+.pmv2-events > summary:hover {
+  color: #7d3a34;
+}
+
+.pmv2-events[open] > summary {
+  border-bottom: 1px solid var(--line, #dce3ea);
+}
+
+.pmv2-events .event-list {
+  margin: 0;
+  padding: 0 10px 2px;
+  border-top: 0;
+}
+
+.pmv2-main-tag {
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: #b0524b;
+  color: #fff;
+  font-size: var(--rt-meta);
+  font-weight: 700;
+}
+
+.pmv2-rank-note {
+  margin-left: 7px;
+  color: #8a5a17;
+  font-size: var(--rt-meta);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* 重点徽标：贴在卡片标题后，不改变卡片位置，只说明这张卡为什么值得看 */
+.pmv2-badge {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 3px;
+  font-size: var(--rt-meta);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pmv2-badge-catalyst {
+  background: #fdece7;
+  border: 1px solid #f7c9b6;
+  color: #c2410c;
+}
+
+.pmv2-badge-up {
+  background: #fdeaea;
+  border: 1px solid #f3c2c2;
+  color: var(--red);
+}
+
+.pmv2-badge-lead {
+  background: #eef2f7;
+  border: 1px solid #d3dde8;
+  color: #3d5a80;
+}
+
+/* 核心结论：按方向分条，每条一句事实，有龙头走势的附情绪参考标的 */
+.pmv2-conclusion .pmv2-lead {
+  padding: 9px 15px 11px;
+}
+
+.pmv2-lead-item {
+  padding: 7px 0;
+  border-bottom: 1px dashed #efd4ca;
+}
+
+.pmv2-lead-item:last-child {
+  border-bottom: 0;
+  padding-bottom: 1px;
+}
+
+.pmv2-lead-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.pmv2-lead-head b {
+  font-size: var(--rt-body);
+}
+
+.pmv2-lead-item p {
+  margin: 2px 0 0;
+  padding: 0;
+  font-size: var(--rt-body);
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.pmv2-mood {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 5px;
+}
+
+/* 「情绪参考」是提示标记，不是结论本身：2026-09-15 用户反馈原来的实心深红底太重，
+ * 改成与 .pmv2-badge-* 同体系的淡底细边小标签，仍保留暖色语义。 */
+.pmv2-mood-label {
+  padding: 1px 6px;
+  border: 1px solid #f0d8ce;
+  border-radius: 3px;
+  background: #fdf3ef;
+  color: #a55a3c;
+  font-size: var(--rt-meta);
+  white-space: nowrap;
+}
+
+.pmv2-mood-stock {
+  padding: 1px 8px;
+  border: 1px solid #efd4ca;
+  border-radius: 4px;
+  background: #fff;
+  color: #8a3b2c;
+  font-size: var(--rt-meta);
+}
+
+/* 导读分析失败的方向、未经二次核对：提示性小字，不抢结论本身（2026-10-09） */
+.pmv2-lead-note {
+  margin: 4px 0 0;
+  color: #8a94a3;
+  font-size: var(--rt-meta);
+  font-weight: 400;
+}
+
+@media (max-width: 650px) {
+  .pmv2-conclusion .pmv2-lead {
+    padding: 8px 11px 10px;
+  }
+}
+
+/* ── 两列行情 ───────────────────────────────────────────────────────── */
+.pmv2-quote {
+  font-variant-numeric: tabular-nums;
+}
+
+.pmv2-quote[data-quote-state="missing"],
+.pmv2-quote[data-quote-state="empty"],
+.pmv2-quote[data-quote-state="not_ready"] {
+  color: var(--muted, #94a3b8);
+}
+
+.pmv2-sort-arrow {
+  margin-left: 3px;
+  color: var(--muted, #94a3b8);
+  font-size: var(--rt-meta);
+}
+
+th button[data-pmc-sort][aria-sort="descending"],
+th button[data-pmc-sort][aria-sort="ascending"] {
+  color: var(--blue, #28577a);
+}
+
+th button[data-pmc-sort][aria-sort="descending"] .pmv2-sort-arrow,
+th button[data-pmc-sort][aria-sort="ascending"] .pmv2-sort-arrow {
+  color: var(--blue, #28577a);
+}
+
+/* 表头按钮沿用正文按钮语义，不引入新的点击态样式。 */
+th button[data-pmc-sort] {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+
+/* ── 紧凑排版（2026-09-13 用户反馈） ────────────────────────────────────
+ * 用户要求：行情表标题不再带日期；个股名下不再展示证券代码；数值列与上下内边距
+ * 收紧，把腾出的宽度让给最后「个股关联逻辑」列（一般一行、较长两行）。
+ * 字号一律不动（继续用 var(--rt-*) 四档），
+ * 只压间距与留白。作用域同时覆盖全部新版归档：旧 v1/v2 归档重新打开时也按这套
+ * 规则渲染，不必等重新出稿。窄屏不再额外压缩字号，只再收一点横向内边距。
+ */
+.jy-report.pmv2 table.market-ranking td span.code,
+.jy-report.pmv2 table.market-card-table td span.code {
+  display: none;                 /* 只藏展示代码；data-stock-code / 详情点击都还在 */
+}
+
+.jy-report.pmv2 table.market-ranking th,
+.jy-report.pmv2 table.market-ranking td,
+.jy-report.pmv2 table.market-card-table th,
+.jy-report.pmv2 table.market-card-table td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.jy-report.pmv2 table.market-card-table th,
+.jy-report.pmv2 table.market-card-table td {
+  padding-inline: 7px;           /* 姓名与重点标签横排，横向间距适度收 */
+}
+
+/* 数值列只占表头文字宽，剩余宽度全部让给「个股关联逻辑」。 */
+.jy-report.pmv2 table.market-card-table th[data-pmv2-column] {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.jy-report.pmv2 table.market-card-table td.market-cell {
+  padding-inline: 6px;
+}
+
+.jy-report.pmv2 .jy-stock-heading {
+  gap: 4px;
+}
+
+.jy-report.pmv2 .jy-stock-heading .focus-tags {
+  gap: 3px;
+}
+
+.jy-report.pmv2 .focus-tag {
+  padding: 1px 3px;
+}
+
+/* 关联逻辑列允许按内容换行，不截断、不隐藏；只把行高收紧一点。 */
+.jy-report.pmv2 table.market-card-table td:last-child {
+  line-height: 1.55;
+}
+
+/* ── 风险/澄清行：新版把公司风险行从 .source-row 独立出来，
+   让 #sources 的来源计数只数“原文索引”，样式与 .source-row 保持一致。 ── */
+.pmv2-risk-row {
+  padding: 12px;
+  border-top: 1px solid var(--line, #dce3ea);
+}
+
+.pmv2-risk-row:target {
+  background: #fff8e9;
+}
+
+.pmv2-risk-row b {
+  font-weight: 700;
+}
+
+.pmv2-risk-row blockquote {
+  margin: 6px 0 12px 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--line, #dce3ea);
+  color: var(--muted, #64748b);
+  font-size: var(--rt-meta);
+}
+
+/* ── 页脚 ───────────────────────────────────────────────────────────── */
+.pmv2-foot {
+  margin-top: 8px;
+  color: var(--muted, #64748b);
+  font-size: var(--rt-meta);
+  line-height: 1.7;
+}
+
+@media (max-width: 650px) {
+  .pmv2-catalyst-head,
+  .pmv2-coverage-head {
+    gap: 5px;
+  }
+
+  .pmv2-coverage ul {
+    gap: 4px;
+  }
+
+  /* 窄屏：先收内边距与间距，字号保持不变，保证仍可横向滑动阅读。 */
+  .jy-report.pmv2 table.market-ranking th,
+  .jy-report.pmv2 table.market-ranking td,
+  .jy-report.pmv2 table.market-card-table th,
+  .jy-report.pmv2 table.market-card-table td {
+    padding-inline: 4px;
+  }
+}
+.pmv2 .page-head h1 { display: flex; align-items: center; gap: 8px; }
+.pmv2 .conclusion > strong { font-size: var(--rt-body); }
+.pmv2 .pmv2-conclusion-points { margin: 0; padding: 10px 16px 10px 34px; font-size: var(--rt-body); line-height: 1.7; }
+.pmv2 .pmv2-conclusion-points li + li { margin-top: 5px; }
+
+/* ── 首章「重点关注的新方向」与「方向机会卡片」两块分区（2026-09-18 改） ──────
+ * 两块各自成区、背景不同、标题不同色，中间留出白色间隔便于一眼区分；颜色只取
+ * 正文已有的暖色/冷色语义（暖：#fffaf4 / #f0e2d4 / #963c25，冷：#f4f8fc / #dbe6f0 / --blue），
+ * 字号继续用 var(--rt-*) 四档，不缩字。
+ */
+.pmv2-new {
+  margin: 16px 0 0;                /* 与下一块之间不用 margin，改用显式白色分隔带 */
+  padding: 12px 14px 14px;
+  border: 1px solid #f0e2d4;
+  border-radius: 8px;
+  background: #fffaf4;
+}
+
+/* 首章与方向卡片区之间的白色分隔带：显式节点 + 白底语义，两区之外不生效。 */
+.jy-report.pmv2 .pmv2-section-gap {
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: #fff;                 /* 正文白底语义，明确是白色而不是页面底色 */
+}
+
+.pmv2-new > .section-head {
+  margin-top: 0;
+}
+
+.pmv2-directions {
+  margin: 0 0 18px;
+  padding: 12px 14px 14px;
+  border: 1px solid #dbe6f0;
+  border-radius: 8px;
+  background: #f4f8fc;
+}
+
+.pmv2-directions > .section-head {
+  margin-top: 0;
+}
+
+/* 两个章节标题用不同颜色：暖区用暖棕红，方向卡片区用正文蓝。 */
+.pmv2-new > .section-head h2 {
+  color: #963c25;
+}
+
+.pmv2-directions > .section-head h2 {
+  color: var(--blue, #28577a);
+}
+
+/* 本章自己的视角说明：事后补充材料时写清行情与消息口径，不替来源宣称盘前已就绪。 */
+.pmv2-new-basis {
+  margin: 0 0 8px;
+  padding: 6px 10px;
+  border-left: 3px solid #e6c9a8;
+  background: #fff5e8;
+  color: #705329;
+  font-size: var(--rt-meta);
+  line-height: 1.65;
+}
+
+.pmv2-new-item {
+  margin-bottom: 9px;
+  padding: 11px 13px;
+  border: 1px solid #f0e2d4;
+  border-left: 4px solid #b0524b;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.pmv2-new-item:last-child {
+  margin-bottom: 0;
+}
+
+.pmv2-new-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pmv2-new-rank {
+  display: inline-grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 4px;
+  background: #b0524b;
+  color: #fff;
+  font-weight: 800;
+  font-size: var(--rt-meta);
+}
+
+.pmv2-new-head h3 {
+  color: var(--text, #17212b);
+  font-size: var(--rt-body);
+  line-height: 1.4;
+}
+
+.pmv2-new-tag {
+  padding: 1px 6px;
+  border: 1px solid #e6d3cb;
+  border-radius: 3px;
+  background: #fdf3ef;
+  color: #a55a3c;
+  font-size: var(--rt-meta);
+  white-space: nowrap;
+}
+
+.pmv2-new-tag.priority {
+  border-color: #efd4ca;
+  background: #fff0e9;
+  color: #963c25;
+  font-weight: 650;
+}
+
+.pmv2-new-text {
+  margin: 9px 0 7px;
+  color: var(--body, #334155);
+  font-size: var(--rt-body);
+  line-height: 1.7;
+}
+
+.pmv2-new-board {
+  margin: 0 0 8px;
+  font-size: var(--rt-meta);
+  line-height: 1.65;
+}
+
+.pmv2-new-board b {
+  margin-right: 8px;
+  color: var(--text, #17212b);
+  white-space: nowrap;
+}
+
+/* 观察代表：与方向卡片同一张个股表，这里只负责标题与间距。 */
+.pmv2-new-repr {
+  margin: 0 0 8px;
+}
+
+.pmv2-new-repr > b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text, #17212b);
+  font-size: var(--rt-meta);
+}
+
+/* 表格本体不额外加皮：列宽、表头、行分隔、字号全部继承 .market-card-table 原样式。 */
+.pmv2-new-repr .scroll {
+  margin-top: 2px;
+}
+
+.pmv2-new-limits {
+  margin: 6px 0 0;
+  padding: 6px 9px;
+  border-left: 2px solid #e6c9a8;
+  background: #fff5e8;
+  color: #705329;
+  font-size: var(--rt-meta);
+  line-height: 1.65;
+}
+
+.pmv2-new-limits b {
+  margin-right: 6px;
+  color: #8a5a17;
+}
+
+/* 折叠区沿用 details.method 的边框与内边距，只把上间距收紧一点。 */
+.pmv2-new-more {
+  margin-top: 8px;
+}
+
+.pmv2-new-more > summary {
+  padding: 7px 0;
+  font-size: var(--rt-meta);
+}
+
+.pmv2-new-details {
+  margin: 8px 0 0;
+  font-size: var(--rt-meta);
+}
+
+.pmv2-new-details > b {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text, #17212b);
+}
+
+/* 历史对照表：列宽按内容自适应，不跟随正文表的 fixed 布局。 */
+.jy-report.pmv2 table.pmv2-new-history {
+  width: auto;
+  min-width: min(100%, 560px);
+  table-layout: auto;
+  margin: 4px 0 5px;
+  border: 1px solid var(--line, #dce3ea);
+  border-radius: 5px;
+}
+
+.jy-report.pmv2 table.pmv2-new-history th,
+.jy-report.pmv2 table.pmv2-new-history td {
+  padding: 5px 9px;
+  border-top: 1px solid var(--line, #dce3ea);
+  font-size: var(--rt-meta);
+  white-space: nowrap;
+}
+
+.jy-report.pmv2 table.pmv2-new-history th {
+  background: #fbfcfd;
+  color: var(--muted, #64748b);
+  font-weight: 650;
+}
+
+.jy-report.pmv2 table.pmv2-new-history td {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 选择器带 .pmv2-new，避免被 .method p 的说明文字颜色盖掉。 */
+.pmv2-new .pmv2-new-note {
+  margin: 5px 0 0;
+  color: var(--muted, #64748b);
+  font-size: var(--rt-meta);
+  line-height: 1.65;
+}
+
+.pmv2-new .pmv2-new-note.warn {
+  color: #8a5a17;
+}
+
+.pmv2-new .pmv2-new-sources {
+  margin: 6px 0 0;
+  color: var(--muted, #64748b);
+  font-size: var(--rt-meta);
+  line-height: 1.7;
+}
+
+@media (max-width: 650px) {
+  .pmv2-new,
+  .pmv2-directions {
+    padding: 10px 10px 12px;
+  }
+
+  .jy-report.pmv2 table.pmv2-new-history {
+    min-width: 0;
+  }
+}
