@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T18:40:45.713850+08:00",
+  "generated_at": "2026-12-06T18:41:10.257909+08:00",
   "rows": [
     {
       "ts_code": "128044.SZ",
@@ -37,7 +37,7 @@
       "stk_code": "601108.SH",
       "stk_short_name": "财通证券",
       "conv_price": 7.98,
-      "remain_size": 3798185285.64,
+      "remain_size": 3798102397.38,
       "list_date": "20201228",
       "delist_date": "20261210"
     },
@@ -87,7 +87,7 @@
       "stk_code": "603979.SH",
       "stk_short_name": "金诚信",
       "conv_price": 11.12,
-      "remain_size": 253457274.8,
+      "remain_size": 234515797.28,
       "list_date": "20210114",
       "delist_date": "20261223"
     },
@@ -117,7 +117,7 @@
       "stk_code": "603501.SH",
       "stk_short_name": "豪威集团",
       "conv_price": 159.02,
-      "remain_size": 2431907480.74,
+      "remain_size": 2431899688.76,
       "list_date": "20210122",
       "delist_date": "20261228"
     },
@@ -1087,7 +1087,7 @@
       "stk_code": "688779.SH",
       "stk_short_name": "五矿新能",
       "conv_price": 15.49,
-      "remain_size": 3249777034.56,
+      "remain_size": 3249776043.2,
       "list_date": "20221107",
       "delist_date": ""
     },
@@ -2187,7 +2187,7 @@
       "stk_code": "688292.SH",
       "stk_short_name": "浩瀚深度",
       "conv_price": 24.2,
-      "remain_size": 354186000.0,
+      "remain_size": 354086005.6,
       "list_date": "20250407",
       "delist_date": ""
     },
@@ -2307,7 +2307,7 @@
       "stk_code": "603596.SH",
       "stk_short_name": "伯特利",
       "conv_price": 24.76,
-      "remain_size": 2801783031.32,
+      "remain_size": 2801782040.92,
       "list_date": "20250728",
       "delist_date": ""
     },
@@ -2367,7 +2367,7 @@
       "stk_code": "603979.SH",
       "stk_short_name": "金诚信",
       "conv_price": 62.8,
-      "remain_size": 1999768116.0,
+      "remain_size": 1999738160.4,
       "list_date": "20251027",
       "delist_date": ""
     },
@@ -2377,7 +2377,7 @@
       "stk_code": "600483.SH",
       "stk_short_name": "福能股份",
       "conv_price": 9.42,
-      "remain_size": 3801894015.68,
+      "remain_size": 3801893017.16,
       "list_date": "20251030",
       "delist_date": ""
     },
@@ -2457,7 +2457,7 @@
       "stk_code": "605058.SH",
       "stk_short_name": "澳弘电子",
       "conv_price": 33.35,
-      "remain_size": 579756232.33,
+      "remain_size": 579729252.18,
       "list_date": "20260116",
       "delist_date": ""
     },
@@ -3267,7 +3267,7 @@
       "stk_code": "600900.SH",
       "stk_short_name": "长江电力",
       "conv_price": 21.2,
-      "remain_size": 5642183730.0,
+      "remain_size": 5625995410.0,
       "list_date": "20220608",
       "delist_date": ""
     },
