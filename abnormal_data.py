@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import json
 import math
+import os
 from pathlib import Path
 
 import requests
@@ -112,19 +113,32 @@ def merge_series(old, fresh):
     return prior+fresh
 
 
-def refresh(archive, calendar, now=None):
+def refresh(archive, calendar, now=None, *, credential=None, reuse_archive=False, expected_date=None):
     now = now or beijing_now()
     today = now.date().isoformat()
     # This is an EOD tool. Never turn an intraday last price into a closing event.
     eligible = [d for d in calendar if d < today or (d == today and now.hour*60+now.minute >= 15*60+15)]
     if not eligible: raise ValueError("交易日历未覆盖最近收盘日")
-    end = max(eligible)
+    end = expected_date or max(eligible)
+    if end not in eligible: raise ValueError("目标日不在已完成交易日范围内")
+    token = credential or os.environ.get('TUSHARE_TOKEN') or os.environ.get('QP_TUSHARE_TOKEN')
+    if reuse_archive and archive.get('asof') == end:
+        try:
+            for symbol,meta in CASES.items():
+                aligned(archive['series'][symbol],archive['series'][meta['benchmark']],calendar,end)
+        except (ValueError,KeyError,TypeError):
+            pass
+        else:
+            return dict(archive,checked_at=now.isoformat(),expected_date=end,errors=[])
     symbols = list(CASES)+sorted({m["benchmark"] for m in CASES.values()})
     entries, errors = {}, []
     def one(symbol):
-        try: return symbol, fetch_series(symbol,end), None
-        except (requests.RequestException,ValueError,KeyError,TypeError,IndexError) as exc:
-            return symbol, None, type(exc).__name__
+        try:
+            rows = fetch_tushare_series(symbol,end,token) if token else fetch_series(symbol,end)
+            return symbol, rows, None
+        except Exception as exc:
+            status = getattr(getattr(exc, 'response', None), 'status_code', None)
+            return symbol, None, type(exc).__name__ + (f' HTTP {status}' if status else '')
     with ThreadPoolExecutor(max_workers=4) as pool:
         for symbol,rows,error in pool.map(one,symbols):
             if error: errors.append(f"{symbol}：{error}")
@@ -137,7 +151,8 @@ def refresh(archive, calendar, now=None):
         for symbol,meta in CASES.items():
             aligned(merged[symbol],merged[meta["benchmark"]],calendar,end)
         result.update(version=1,series=merged,asof=end,updated_at=now.isoformat(),
-                      source="腾讯财经日线；区间涨幅采用同批前复权价格",source_url=API)
+                      source=("Tushare 日线与复权因子" if token else "腾讯财经日线")+"；区间涨幅采用同批前复权价格",
+                      source_url="https://tushare.pro/document/2?doc_id=27" if token else API)
     except (ValueError,KeyError,TypeError) as exc:
         result["errors"].append(str(exc))
     return result

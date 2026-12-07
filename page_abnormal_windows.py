@@ -23,7 +23,8 @@ def _snapshot():
         archive = saved
     if st.button('更新收盘行情',key='abnormal_refresh'):
         with st.spinner('核对案例股票与对应指数的收盘数据…'):
-            archive = data.refresh(archive,data.calendar_dates())
+            from page_quantplay import _credential
+            archive = data.refresh(archive,data.calendar_dates(),credential=_credential())
         st.session_state['abnormal_snapshot'] = archive
     if archive.get('errors'):
         st.warning('本次行情未完整更新，保留上次有效数据。')

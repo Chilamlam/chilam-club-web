@@ -109,6 +109,47 @@ class SuspensionRecoveryTests(unittest.TestCase):
         public.assert_not_called()
 
 
+class AbnormalRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.archive=json.loads((FIXTURES/'abnormal/prices.json').read_text(encoding='utf-8'))
+        self.now=dt.datetime(2026,11,26,14,tzinfo=dt.timezone(dt.timedelta(hours=8)))
+
+    def test_exact_complete_archive_avoids_network_and_clears_stale_errors(self):
+        previous=dict(self.archive,errors=['previous public feed failure'])
+        with patch.object(bars,'fetch_series') as public, patch.object(bars,'fetch_tushare_series') as authorized:
+            result=bars.refresh(previous,CALENDAR,self.now,credential='fixture',reuse_archive=True)
+        self.assertEqual(result['errors'],[])
+        self.assertEqual(result['series'],self.archive['series'])
+        self.assertEqual(result['expected_date'],DAY)
+        public.assert_not_called();authorized.assert_not_called()
+
+    def test_empty_archive_uses_authorized_bars_for_all_stocks_and_indexes(self):
+        with patch.object(bars,'fetch_series') as public, \
+             patch.object(bars,'fetch_tushare_series',side_effect=lambda s,d,t:self.archive['series'][s]) as authorized:
+            result=bars.refresh({},CALENDAR,self.now,credential='fixture')
+        self.assertEqual(result['errors'],[])
+        self.assertEqual(result['asof'],DAY)
+        self.assertEqual(set(result['series']),set(self.archive['series']))
+        self.assertEqual(authorized.call_count,len(self.archive['series']))
+        public.assert_not_called()
+
+    def test_authorized_failure_keeps_last_complete_stock_and_index_batch(self):
+        with patch.object(bars,'fetch_tushare_series',side_effect=Exception('provider unavailable')):
+            result=bars.refresh(self.archive,CALENDAR,self.now,credential='fixture')
+        self.assertEqual(result['series'],self.archive['series'])
+        self.assertEqual(len(result['errors']),len(self.archive['series']))
+
+    def test_scheduler_date_is_used_and_unfinished_date_rejected_before_network(self):
+        with patch.object(bars,'fetch_series',side_effect=lambda s,d:[r for r in self.archive['series'][s] if r['date']<=d]) as public:
+            result=bars.refresh({},CALENDAR,self.now,expected_date='2026-11-24')
+            self.assertEqual(result['asof'],'2026-11-24')
+            self.assertTrue(all(call.args[1]=='2026-11-24' for call in public.call_args_list))
+            public.reset_mock()
+            with self.assertRaises(ValueError):
+                bars.refresh({},CALENDAR,self.now,expected_date='2026-11-26')
+            public.assert_not_called()
+
+
 class AuthorizedPriceTests(unittest.TestCase):
     def setUp(self):
         self.rows=PRICES['series'][STOCK['symbol']][-40:]
