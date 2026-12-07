@@ -1314,7 +1314,8 @@ def render_live_quote_page():
     market = sym["market"]
     pct = quote.get("pct_chg", 0.0)
 
-    k = st.columns(5)
+    with st.container(key="quote_snapshot"):
+        k = st.columns(4)
     kind = quote.get("kind", "")
     k[0].metric("标的", quote.get("name", sym["display"]),
                 delta=f"{MARKET_LABEL[market]}{' · ' + kind if kind else ''}",
@@ -1329,7 +1330,10 @@ def render_live_quote_page():
         k[3].metric("成交额", f"{amt / 1e8:.2f} 亿")
     else:
         k[3].metric("昨收", _fmt(quote.get("last_close", 0), market))
-    k[4].metric("行情时间", str(quote.get("update_time", ""))[-8:])
+    stamp = str(quote.get("update_time", "")).strip()
+    if re.fullmatch(r"\d{14}", stamp):
+        stamp = f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[8:10]}:{stamp[10:12]}:{stamp[12:14]}"
+    st.caption(f"行情更新：{stamp or '待更新'}")
 
     from investor_journey import render_symbol_workspace
     plan_symbol = sym.get("tx_code") or f"HF_{sym.get('sina_sym') or sym['display']}"

@@ -421,6 +421,41 @@ body,
   letter-spacing:-.02em;
 }
 
+/* Metric values and market labels must stay readable at browser zoom levels. */
+[data-testid="stMetricValue"] [data-testid="stMarkdownContainer"],
+[data-testid="stMetricDelta"] [data-testid="stMarkdownContainer"],
+[data-testid="stMetricValue"] p,
+[data-testid="stMetricDelta"] p{
+  white-space:normal;
+  overflow:visible;
+  text-overflow:clip;
+  overflow-wrap:anywhere;
+}
+
+.st-key-quote_snapshot{container-type:inline-size}
+.st-key-quote_snapshot [data-testid="stHorizontalBlock"]{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:1rem;
+  align-items:stretch;
+}
+.st-key-quote_snapshot [data-testid="stColumn"]{
+  width:auto!important;
+  min-width:0!important;
+}
+.st-key-quote_snapshot [data-testid="stMetric"]{
+  min-height:8rem;
+  padding:1rem!important;
+}
+.st-key-quote_snapshot [data-testid="stMetricValue"] p{font-size:1.5rem;line-height:1.4}
+.st-key-quote_snapshot [data-testid="stColumn"]:first-child [data-testid="stMetricDelta"] svg{display:none}
+@container(min-width:850px){
+  .st-key-quote_snapshot [data-testid="stHorizontalBlock"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container(max-width:320px){
+  .st-key-quote_snapshot [data-testid="stHorizontalBlock"]{grid-template-columns:1fr}
+}
+
 [data-testid="stDataFrame"]{
   overflow:hidden;
   border:1px solid var(--site-line);
@@ -547,6 +582,6 @@ body,
   [data-testid="stMainBlockContainer"]:has(.st-key-quantplay_workspace){padding:0 .5rem 1rem!important}
 }
 
-@media(min-width:761px){
-  [data-testid="stSidebar"]{width:240px!important;min-width:240px!important;max-width:240px!important}
-}
+/* Let Streamlit size, resize and collapse the sidebar using the same width. */
+[data-testid="stSidebar"] button p,
+[data-testid="stSidebar"] summary p{white-space:normal;overflow-wrap:anywhere}

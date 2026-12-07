@@ -24,6 +24,15 @@ Record the previous release and service unit before atomically switching
 research timer if the older release has no collector. The sidebar product
 feedback entry records research view/date context for the existing inbox.
 
+Feedback can include one PNG/JPEG/WebP screenshot up to 5 MB. Run
+`sudo /opt/chilam/venv/bin/python /opt/chilam/current/deploy/setup_feedback_storage.py`
+once to create the private `site-feedback` bucket using the existing Supabase
+service credential. Images are validated and normalized before upload and are
+stored under the successful feedback receipt ID. Text remains saved if an image
+upload fails; the same browser session can retry the attachment without creating
+another feedback row. The verified admin inbox loads attachments on demand.
+Customer images never enter the public Git data backup.
+
 The Tencent Seoul host serves `chilam.club` and `www.chilam.club` over HTTPS
 through Caddy. Streamlit listens only on `127.0.0.1:8501`. Production data,
 membership maintenance, review generation, scheduled delivery and recovery now

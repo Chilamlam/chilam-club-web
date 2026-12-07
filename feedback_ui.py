@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import ipaddress
+import inspect
 import os
 from pathlib import Path
 from uuid import uuid4
@@ -13,6 +14,7 @@ import streamlit as st
 
 import auth
 import database
+import feedback_images
 
 
 CATEGORIES = database.SITE_FEEDBACK_CATEGORIES
@@ -27,6 +29,7 @@ _RESET_PENDING_KEY = "_site_feedback_reset_pending"
 _CATEGORY_INPUT_KEY = "_site_feedback_category_input"
 _MESSAGE_INPUT_KEY = "_site_feedback_message_input"
 _CONTACT_INPUT_KEY = "_site_feedback_contact_input"
+_IMAGE_INPUT_KEY = "_site_feedback_image_input"
 _FORM_KEY = "site_feedback_form"
 _ADMIN_FLASH_KEY = "_site_feedback_admin_flash"
 _ADMIN_STATUS_KEY = "site_feedback_admin_status"
@@ -148,6 +151,7 @@ def clear_feedback_session() -> None:
         _CATEGORY_INPUT_KEY,
         _MESSAGE_INPUT_KEY,
         _CONTACT_INPUT_KEY,
+        _IMAGE_INPUT_KEY,
         _ADMIN_FLASH_KEY,
         _ADMIN_STATUS_KEY,
         _ADMIN_PAGE_KEY,
@@ -193,6 +197,7 @@ def _sync_feedback_identity(user_id=None) -> None:
             _CATEGORY_INPUT_KEY,
             _MESSAGE_INPUT_KEY,
             _CONTACT_INPUT_KEY,
+            _IMAGE_INPUT_KEY,
         )
     )
     if previous is not None and previous != identity:
@@ -290,6 +295,18 @@ def render_feedback_form(page: str, section: str = "") -> None:
             submitted.get("row"),
             duplicate=bool(submitted.get("duplicate")),
         )
+        if submitted.get('image_saved'):
+            st.caption('截图已收到，管理员可随反馈查看。')
+        if submitted.get('pending_image'):
+            st.warning('文字反馈已收到，截图暂未保存。')
+            if st.button('重试上传截图',key='site_feedback_retry_image'):
+                error = feedback_images.upload(submitted['row']['id'], submitted['pending_image'])
+                if error:
+                    st.error(error)
+                else:
+                    submitted.pop('pending_image')
+                    submitted['image_saved'] = True
+                    st.rerun()
         return
 
     st.text(f"当前页面：{page or '未记录'}")
@@ -319,6 +336,11 @@ def render_feedback_form(page: str, section: str = "") -> None:
             max_chars=200,
             key=_CONTACT_INPUT_KEY,
         )
+        uploaded = st.file_uploader(
+            '问题截图（选填）', type=['png','jpg','jpeg','webp'],
+            key=_IMAGE_INPUT_KEY, help='支持 PNG、JPG、WebP，一张不超过 5 MB。仅供管理员查看。',
+            **({'max_upload_size':5} if 'max_upload_size' in inspect.signature(st.file_uploader).parameters else {}),
+        )
         do_submit = st.form_submit_button("提交反馈", type="primary")
 
     if not do_submit:
@@ -332,6 +354,14 @@ def render_feedback_form(page: str, section: str = "") -> None:
     if len(message_clean) < MIN_MESSAGE:
         st.warning(f"请把情况写具体一些，至少 {MIN_MESSAGE} 个字。")
         return
+
+    image = None
+    if uploaded is not None:
+        try:
+            image = feedback_images.prepare(uploaded.getvalue())
+        except ValueError as exc:
+            st.error(str(exc))
+            return
 
     visitor_key = None
     if identity_err:
@@ -378,7 +408,11 @@ def render_feedback_form(page: str, section: str = "") -> None:
                     "message": "反馈服务暂时不可用，请复制下方内容交给管理员。",
                 }
     if row:
-        st.session_state[_SUBMITTED_KEY] = {"row": row, "duplicate": False}
+        receipt = {"row": row, "duplicate": False}
+        if image is not None:
+            error = feedback_images.upload(row['id'], image)
+            receipt.update({'pending_image':image} if error else {'image_saved':True})
+        st.session_state[_SUBMITTED_KEY] = receipt
         st.session_state.pop(_FALLBACK_KEY, None)
         st.rerun()
 
@@ -507,6 +541,15 @@ def render_admin_feedback(handled_by: str = "") -> None:
             section = str(row.get("section") or "").strip()
             st.text(f"页面：{row_page}" + (f" / {section}" if section else ""))
             st.text(str(row.get("message") or ""))
+            if st.button('查看截图',key=f'site_feedback_image_{feedback_id}'):
+                image, image_error = feedback_images.load(feedback_id)
+                if image_error:
+                    st.warning(image_error)
+                elif image:
+                    from ui_compat import image_stretch
+                    image_stretch(image, caption=f'反馈 #{feedback_id} 的截图')
+                else:
+                    st.caption('这条反馈没有附图。')
             contact = str(row.get("contact") or "").strip()
             if contact:
                 st.caption("联系方式")
