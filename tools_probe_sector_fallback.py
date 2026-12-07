@@ -4,7 +4,7 @@
 为什么要单独一个探针：兜底改的是**失败语义**——原来「clist 取不到就拒收/退出」，
 现在多了「换一条管子再试」。这里最容易出的错不是崩溃，而是：
   · 兜底失败却当成成功（把半份/空数据写进归档）
-  · 兜底把周末/停滞日也写进去（数据语义错了，通道好坏无关）
+  · 兜底把历史交易日错标为周末或当前日（日期必须来自调度器目标）
   · 兜底成功但 data_channel 仍写 clist（事后排查失去唯一线索）
   · 兜底该触发时没触发（等于没修）
 
@@ -251,32 +251,25 @@ def test_both_fail_exit3() -> None:
           ana == {}, f"keys={list(ana)[:5]}")
 
 
-# ============================ 6. 周末：不许兜底落盘 ============================
+# ============================ 6. 周末：只补目标交易日，不创造周末快照 ============================
 def test_weekend_no_fallback() -> None:
     code, arch, ana = run_case("weekend_partial", clist=make_rows(300), total=506,
                                failed=[], fb=ok_fb, now_weekday=6, seed_days=[PREV])
     days = sorted({r["date"] for r in arch["rows"]})
-    check("周末(clist 残缺)：**未**触发兜底（数据语义决定不落盘，与通道无关）",
-          CTX["fb_calls"] == 0, f"calls={CTX['fb_calls']}")
-    check("周末(clist 残缺)：当日没有新增归档", TODAY not in days, f"days={days}")
-    # 周末不落盘时仍报 incomplete（退出码 2）是**既有**语义：判定只看当日快照
-    # 覆盖度，不看是否落盘。这里钉住它是为了「兜底改造没有偷偷改掉旧行为」，
-    # 不是为了把它当成期望行为。
-    check("周末(clist 残缺)：退出码沿用既有的 incomplete=2（不是 3，也没变成 0）",
-          code == 2, f"code={code}")
-    check("周末：analysis.note 说明未落盘",
-          isinstance(ana.get("note"), str) and "非交易日" in ana["note"],
-          str(ana.get("note"))[:40])
+    check("周末目标日缺档：用带日期的兜底补取", CTX["fb_calls"] == 1, f"calls={CTX['fb_calls']}")
+    check("周末补数：仅增加目标交易日", days == [PREV, TODAY], f"days={days}")
+    check("周末补数完整：退出码 0", code == 0, f"code={code}")
+    check("周末补数：分析仍标目标交易日", ana.get("date") == TODAY, str(ana.get("date")))
 
     code2, arch2, ana2 = run_case("weekend_full", clist=make_rows(506), total=506,
                                   failed=[], fb=ok_fb, now_weekday=6, seed_days=[PREV])
     days2 = sorted({r["date"] for r in arch2["rows"]})
     check("周末(clist 完整)：退出码 0", code2 == 0, f"code={code2}")
-    check("周末(clist 完整)：**未**触发兜底", CTX["fb_calls"] == 0,
+    check("周末：即使实时源完整也只使用带日期的源", CTX["fb_calls"] == 1,
           f"calls={CTX['fb_calls']}")
-    check("周末(clist 完整)：当日没有新增归档", TODAY not in days2, f"days={days2}")
-    check("周末(clist 完整)：data_channel 仍是 clist（兜底没参与）",
-          ana2.get("data_channel") == "clist", str(ana2.get("data_channel")))
+    check("周末：归档没有周末标签", days2 == [PREV, TODAY], f"days={days2}")
+    check("周末：data_channel 如实记录 Tushare",
+          ana2.get("data_channel") == "tushare_dc", str(ana2.get("data_channel")))
 
 
 # ============================ 7. 兜底函数本身的边界 ============================
@@ -397,11 +390,14 @@ def test_probe_fn_units() -> None:
 def test_wiring() -> None:
     src = (ROOT / "daily_sector_rotation.py").read_text(encoding="utf-8")
     import re
-    check("接线：兜底只在「该落盘且 clist 不足」时触发",
-          re.search(r"if\s+not\s+skipped\s+and\s+incomplete\s*:", src) is not None)
+    check("接线：不足或停滞时才取带日期的兜底",
+          re.search(r"if\s+incomplete\s+or\s+stagnant\s*:", src) is not None)
+    import ast
+    tree = ast.parse(src)
     check("接线：兜底成功才切换 df_today（不是无条件覆盖）",
-          re.search(r"if\s+fb_df\s+is\s+not\s+None\s*:\s*\n\s*df_today\s*=\s*fb_df", src)
-          is not None)
+          any(isinstance(node, ast.If) and ast.unparse(node.test) == 'fb_df is not None'
+              and any(isinstance(statement, ast.Assign) and ast.unparse(statement) == 'df_today = fb_df'
+                      for statement in node.body) for node in ast.walk(tree)))
     check("接线：data_channel 写进 analysis",
           re.search(r'analysis\["data_channel"\]\s*=\s*channel', src) is not None)
     check("接线：兜底失败时 error 进 fail() 信息（不留白）",

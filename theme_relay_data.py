@@ -4,6 +4,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import json
+import os
 import re
 from pathlib import Path
 
@@ -89,9 +90,30 @@ def load_series():
     return dict(archive,series={**base,**archive.get("series",{})})
 
 
+def suspension_evidence(symbol, dates):
+    """Verify each missing date against explicit full-session suspension records."""
+    token = os.environ.get('TUSHARE_TOKEN') or os.environ.get('QP_TUSHARE_TOKEN')
+    if not token:
+        raise ValueError('未配置停牌核验凭据')
+    from tushare.pro.client import DataApi
+    code = symbol[2:] + '.' + symbol[:2].upper()
+    frame = DataApi(token, timeout=12).suspend_d(ts_code=code,
+        start_date=min(dates).replace('-', ''), end_date=max(dates).replace('-', ''),
+        fields='ts_code,trade_date,suspend_type,suspend_timing')
+    confirmed = {dt.datetime.strptime(str(r['trade_date']), '%Y%m%d').date().isoformat()
+        for r in frame.to_dict('records') if r.get('ts_code') == code
+        and r.get('suspend_type') == 'S' and r.get('suspend_timing') in (None, '')}
+    if not set(dates) <= confirmed:
+        return None
+    return dict(symbol=symbol, dates=sorted(dates), source='Tushare suspend_d',
+                source_url='https://tushare.pro/document/2?doc_id=214',
+                reason='窗口含已核实停牌日，连续交易日模型暂不计算')
+
+
 def refresh_prices(archive, stocks, date):
     targets = {}
     errors = []
+    exclusions = []
     for stock in stocks:
         try:
             rules=windows.market_rules(stock['symbol'],stock['name'])
@@ -103,8 +125,8 @@ def refresh_prices(archive, stocks, date):
     def fetch(symbol):
         try:
             rows=bars.fetch_series(symbol,date)
-            if rows[-1]['date'] != date:
-                raise ValueError('缺少所选日收盘')
+            if symbol in targets.values() and rows[-1]['date'] != date:
+                raise ValueError('指数缺少所选日收盘')
             return symbol, rows, None
         except (requests.RequestException,ValueError,KeyError,TypeError,IndexError) as exc:
             return symbol,None,type(exc).__name__
@@ -112,11 +134,26 @@ def refresh_prices(archive, stocks, date):
         for symbol,rows,error in executor.map(fetch,symbols):
             if error: errors.append(f"{symbol}：{error}")
             else: fetched[symbol]=rows
-    result=dict(archive,series=dict(archive.get('series',{})),errors=errors,checked_at=beijing_now().isoformat())
+    result=dict(archive,series=dict(archive.get('series',{})),errors=errors,
+                calculation_exclusions=exclusions,expected_date=date,checked_at=beijing_now().isoformat())
     for symbol,benchmark in targets.items():
         if symbol not in fetched or benchmark not in fetched: continue
         try:
-            windows.aligned(fetched[symbol],fetched[benchmark],bars.calendar_dates(),date)
+            try:
+                windows.aligned(fetched[symbol],fetched[benchmark],bars.calendar_dates(),date)
+            except windows.MissingTradingDates as gap:
+                index_dates = {r['date'] for r in fetched[benchmark]}
+                stock_dates = {r['date'] for r in fetched[symbol]}
+                # Never classify missing benchmark bars or an unexplained gap as suspension.
+                if not set(gap.dates) <= index_dates or set(gap.dates) & stock_dates:
+                    raise
+                try:
+                    evidence = suspension_evidence(symbol, gap.dates)
+                except Exception as exc:
+                    raise ValueError(f'停牌核验失败（{type(exc).__name__}），保留缺数告警') from exc
+                if evidence is None:
+                    raise gap
+                exclusions.append(dict(evidence, asof=date))
             # A historical request must not remove newer bars used by subsequent follow-up.
             for s in (symbol,benchmark):
                 old=result['series'].get(s,[])
@@ -131,7 +168,9 @@ def refresh():
     now=beijing_now()
     dates=[d for d in bars.calendar_dates() if d<now.date().isoformat() or
            (d==now.date().isoformat() and now.hour*60+now.minute>=15*60+15)]
-    date=max(dates)
+    target=os.environ.get('CHILAM_DIGEST_DATE')
+    date=dt.datetime.strptime(target,'%Y%m%d').date().isoformat() if target else max(dates)
+    if date not in dates:raise ValueError('目标日不在已完成交易日范围内')
     pool=fetch_pool(date)
     pool['checked_at']=now.isoformat()
     bars.save(pool,POOL_DIR/f"{date}.json")

@@ -51,6 +51,13 @@ def limit_price(previous, up=True, rules=None):
     return price(Decimal(str(previous)) * (1 + ratio if up else 1 - ratio))
 
 
+class MissingTradingDates(ValueError):
+    """A dated input gap, distinct from corrupt prices or an unsupported calculation."""
+    def __init__(self, dates):
+        self.dates = tuple(dates)
+        super().__init__(f"{self.dates[-1]}缺少行情；停牌或缺数尚未核对，暂停计算。")
+
+
 def aligned(stock, index, calendar, asof):
     """Require an exact date join; a missing bar must not silently shorten a window."""
     if asof < RULE_START:
@@ -69,7 +76,7 @@ def aligned(stock, index, calendar, asof):
         return result
 
     stocks, indexes = checked(stock), checked(index)
-    if asof not in stocks or asof not in indexes:
+    if not stocks or asof not in indexes:
         raise ValueError("所选日缺少个股或对应指数收盘数据。")
     first = max(min(stocks), min(indexes), RULE_START)
     dates = [d for d in sorted(set(calendar)) if first <= d <= asof]
@@ -80,7 +87,7 @@ def aligned(stock, index, calendar, asof):
         # An old gap outside the complete 30-session window need not block forever.
         tail = [d for d in dates if d > missing[-1]]
         if len(tail) < 31:
-            raise ValueError(f"{missing[-1]}缺少行情；停牌或缺数尚未核对，暂停计算。")
+            raise MissingTradingDates(missing)
         dates = tail
     if len(dates) < 31:
         raise ValueError("至少需要31个连续交易日的个股与指数数据。")

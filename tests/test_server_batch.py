@@ -155,6 +155,41 @@ class BatchValidationTests(unittest.TestCase):
                 with self.assertRaises(BlockingIOError), batch.exclusive_lock(path):
                     pass
 
+    @unittest.skipIf(os.name == "nt", "Production publication uses Linux symlinks")
+    def test_data_only_repair_publishes_without_account_jobs_or_customer_delivery(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            seed_data(root/'data/seed', '20261203')
+            (root/'data/current').symlink_to(root/'data/seed', target_is_directory=True)
+            source=root/'source';source.mkdir()
+            secrets=root/'secrets.json'
+            batch.write_json(secrets, {'TUSHARE_TOKEN':'fixture','SUPABASE_KEY':'private','WXPUSHER_APP_TOKEN':'private'})
+            seen=[]
+            def run(step, work, env, logs, **kwargs):
+                seen.append(step['key'])
+                if step['key'] not in batch.POST_STEPS and step['key']!='digest_delivery':
+                    self.assertEqual(env['DIGEST_DRY_RUN'],'1')
+                    if data_only:
+                        self.assertNotIn('SUPABASE_KEY',env)
+                        self.assertNotIn('WXPUSHER_APP_TOKEN',env)
+                return {'code':0}
+            with patch.object(batch,'run_step',side_effect=run):
+                data_only=True
+                result=batch.execute('repair',root=root,source=source,secrets_path=secrets,
+                                     data_only=True,now=dt.datetime(2026,12,3,19))
+                self.assertEqual(result,0)
+                state=batch.read_json(root/'state/batch.json')
+                self.assertTrue(state['published'])
+                self.assertTrue(state['data_only'])
+                self.assertFalse((set(batch.POST_STEPS)|{'digest_delivery'}) & set(seen))
+                self.assertEqual(state['post'],{})
+                # A subsequent normal repair must still execute its deferred account jobs.
+                seen.clear();data_only=False
+                with patch.object(batch,'delivery_allowed',return_value=False):
+                    self.assertEqual(batch.execute('repair',root=root,source=source,secrets_path=secrets,
+                                                   now=dt.datetime(2026,12,3,19)),0)
+                self.assertTrue(set(batch.POST_STEPS) <= set(seen))
+
 
 class DeliveryDurabilityTests(unittest.TestCase):
     def test_success_checkpoint_survives_next_channel_failure(self):

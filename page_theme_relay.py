@@ -196,8 +196,13 @@ def render_theme_relay():
             st.caption(topic['leader_basis'])
             st.link_button('龙头题材依据',topic['leader_url'])
     result=None
-    try:result=_constraint(leader,series,asof,calendar,prefix)
-    except (ValueError,KeyError,IndexError,TypeError) as exc:st.info(f'龙头明后日约束暂不可计算：{exc}')
+    confirmed = next((r for r in archive.get('calculation_exclusions', [])
+                      if r.get('asof') == asof and r.get('symbol') == leader_symbol), None)
+    if confirmed:
+        st.info(f"龙头明后日约束暂不可计算：{confirmed['reason']}（{','.join(confirmed['dates'])}）")
+    else:
+        try:result=_constraint(leader,series,asof,calendar,prefix)
+        except (ValueError,KeyError,IndexError,TypeError) as exc:st.info(f'龙头明后日约束暂不可计算：{exc}')
     st.subheader('提前比较承接候选')
     st.caption('首板只是本次连板的起点。结合近5/10日涨幅、此前涨停记录判断位置；反包和多次断板单独保留。')
     all_tags=sorted({tag for r in pool['stocks'] for tag in relay.labels(r['theme'])})
@@ -233,6 +238,12 @@ def render_theme_relay():
         st.rerun()
     if archive.get('errors'):
         with st.expander('最近更新未完成的项目'):st.write('；'.join(archive['errors']))
+    excluded = [r for r in archive.get('calculation_exclusions', []) if r.get('asof') == asof]
+    if excluded:
+        with st.expander('已核实停牌，暂不计算的股票'):
+            for item in excluded:
+                name = leader_options.get(item['symbol'], {}).get('name', item['symbol'])
+                st.write(f"{name} · {','.join(item['dates'])} · {item['reason']}（{item['source']}）")
     if not shown:
         st.info('当前没有符合条件的候选。可调整标签或自行补充关联，不需要为了凑名单强选股票。')
         return

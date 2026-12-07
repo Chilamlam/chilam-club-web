@@ -33,10 +33,10 @@
 
 其他守则
 --------
-- 周末不落盘（clist 周末返回的是上一交易日收盘数据，写进今天会污染归档）。
-- 非交易日守卫：整份快照与归档最后一个交易日几乎完全相同（涨跌幅一致率
-  ≥98%）时判定为非交易日/数据停滞，跳过落盘。只判周末与数据停滞，
-  不判节假日（过期假日表会悄悄漏掉整个假期）。
+- 按调度器的目标交易日归档。历史日先核验已完成归档，缺档才用带日期的
+  Tushare 通道补取，绝不把实时 clist 标成历史日或周末。
+- 实时快照与上次归档涨跌幅一致率 ≥98% 时核验带日期的源；核验失败则
+  保留原归档。节假日与目标日由调度器交易日历决定。
 - 同日重跑：替换当日行（幂等），不是追加重复。
 - history.csv 只保留最近 MAX_HISTORY_DAYS 个交易日（轮动分析只需 ~11 日，
   控制归档体积增长）。
@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
 import os
 import sys
 import time
@@ -99,7 +100,7 @@ def fail(msg: str) -> None:
 
 
 def _cst_now() -> datetime.datetime:
-    return datetime.datetime.utcnow() + datetime.timedelta(hours=8)
+    return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
 
 
 def fetch_page(pn: int, host_offset: int = 0, retries: int = len(EM_HOSTS)) -> dict | None:
@@ -122,8 +123,6 @@ def fetch_page(pn: int, host_offset: int = 0, retries: int = len(EM_HOSTS)) -> d
             print(f"⚠️ {host} 第 {pn} 页返回结构异常（第 {attempt + 1} 次）")
         except urllib.error.HTTPError as exc:
             print(f"⚠️ {host} 第 {pn} 页 HTTP {exc.code}：{exc}")
-            if exc.code in (500, 502, 503, 504) and pn == 1:
-                return None
         except Exception as exc:  # noqa: BLE001
             print(f"⚠️ {host} 第 {pn} 页请求失败（第 {attempt + 1} 次）：{type(exc).__name__}: {exc}")
         time.sleep(0.5 * (attempt + 1))
@@ -357,6 +356,10 @@ def _snapshot_trade_date() -> str:
     「CST 15:00 收盘前算昨天 + 周末回退到周五」（节假日不识别，
     与原 weekday 判断同级，由数据停滞守卫兜底）。
     """
+    target = os.environ.get("CHILAM_DIGEST_DATE", "")
+    if target:
+        # The scheduler has already resolved exchange holidays and publication time.
+        return datetime.datetime.strptime(target, "%Y%m%d").date().isoformat()
     now = _cst_now()
     token = os.getenv("TUSHARE_TOKEN", "")
     if token:
@@ -381,12 +384,44 @@ def _snapshot_trade_date() -> str:
     return d.strftime("%Y-%m-%d")
 
 
+def complete_archive(today: str) -> bool:
+    """Reuse only a complete archive and its matching analysis for this exact date."""
+    try:
+        with open(ANALYSIS_PATH, encoding="utf-8") as stream:
+            analysis = json.load(stream)
+        history = sr.load_history(HISTORY_PATH)
+        if history is None or analysis.get("date") != today or analysis.get("status") != "ok":
+            return False
+        day = history[history["date"].astype(str) == today]
+        coverage = analysis.get("snapshot_coverage", {})
+        if coverage and not coverage.get("complete"):
+            return False
+        minimum = max(MIN_COMPLETE, float(coverage.get("expected_total") or MIN_COMPLETE) * .95)
+        prices = day["close"].dropna()
+        if (len(day) < minimum or day["code"].duplicated().any() or len(prices) < MIN_COMPLETE
+                or not prices.map(lambda p: math.isfinite(p) and p > 0).all()
+                or day["pct_chg"].isna().any()
+                or (day["close"].isna() & day[sr.DEFAULT_WINDOW].notna()).any()):
+            return False
+        # Legacy completed artifacts have no coverage metadata; match their computed universe.
+        return analysis.get("universe_count") == len(sr.filter_boards(day))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return False
+
+
 def main() -> int:
     os.makedirs(OUT_DIR, exist_ok=True)
     today = _snapshot_trade_date()
-    weekday = _cst_now().weekday()
+    now = _cst_now()
+    historical = today < now.date().isoformat()
+    if today > now.date().isoformat() or (not historical and (now.hour, now.minute) < (15, 15)):
+        fail(f"目标日 {today} 尚未完成收盘，不归档盘中快照")
+    if historical and complete_archive(today):
+        print(f"✅ {today} 的完整板块归档与分析已核验，复用该交易日数据，无需重复联网")
+        return 0
 
-    rows, total, failed_pages = fetch_snapshot()
+    # A real-time feed cannot reconstruct Friday while Monday is trading.
+    rows, total, failed_pages = ([], None, []) if historical else fetch_snapshot()
     df_today = rows_to_df(rows) if rows else pd.DataFrame()
     if not df_today.empty:
         df_today.insert(0, "date", today)
@@ -406,23 +441,18 @@ def main() -> int:
     expected = float(total) if total else float(MIN_COMPLETE)
     incomplete = clist_rows < max(float(MIN_COMPLETE), expected * 0.95)
 
-    skipped = False
-    if weekday >= 5:
-        print(f"⏭️ 今天是周{'六' if weekday == 5 else '日'}，clist 返回的是上一交易日收盘数据，不落盘")
-        skipped = True
-    elif clist_rows and non_trading_day(today, df_today):
-        skipped = True
-
-    # ---- 兜底：clist 取不到或残缺时，换 Tushare 同源通道（仅今天该落盘时）----
-    # 只在「本来要落盘」时才兜底：周末/停滞日不落盘是数据语义决定的，
-    # 与通道好坏无关，兜底去取只会拿到同一份上一交易日的数据。
+    stagnant = bool(clist_rows and non_trading_day(today, df_today))
+    # A dated source can repair a missing completed session, including on weekends.
     channel = "clist"
     fb_info: dict = {}
-    if not skipped and incomplete:
-        print(f"🔁 clist 不足（{clist_rows} < {max(int(MIN_COMPLETE), int(expected * 0.95))}），"
+    if incomplete or stagnant:
+        reason = '实时快照停滞' if stagnant else f'clist 不足（{clist_rows} < {max(int(MIN_COMPLETE), int(expected * 0.95))}）'
+        print(f"🔁 {reason}，"
               f"尝试 Tushare 兜底通道")
         fb_df, fb_info = fetch_tushare_snapshot(today)
         if fb_df is not None:
+            if set(fb_df["date"].astype(str)) != {today}:
+                fail("Tushare 兜底日期与目标交易日不一致，保留原归档")
             df_today = fb_df
             channel = "tushare_dc"
             expected = float(MIN_COMPLETE)   # 兜底没有 clist 那个服务端 total
@@ -431,13 +461,16 @@ def main() -> int:
             print(f"⚠️ Tushare 兜底也不可用：{fb_info.get('error')}；"
                   f"继续按原失败语义处理")
 
+    if stagnant and channel == "clist":
+        fail(f"实时快照停滞且 {today} 的日期取数失败，保留原归档")
+
     if df_today.empty or len(df_today) < MIN_VALID:
         fail(f"概念板块快照取数失败（clist rows={clist_rows}, total={total}, "
              f"失败页={failed_pages}；兜底={fb_info.get('error') or '未触发'}），不动历史归档")
 
     incomplete = len(df_today) < max(float(MIN_COMPLETE), expected * 0.95)
 
-    if not skipped and incomplete:
+    if incomplete:
         # ★ 残缺截面拒收（2026-10-12 改）。旧行为是「照实归档」并打一条 warning，
         # 结果 2026-09-21 起连续 10 个交易日把 100~300 个板块的半份快照写进了
         # history.csv，污染了所有基于它的统计——而且因为每天都有新数据落地，
@@ -448,7 +481,7 @@ def main() -> int:
               f"（阈值 {max(int(MIN_COMPLETE), int(expected * 0.95))}，失败页 {failed_pages}，"
               f"通道 {channel}），"
               f"拒绝写入 history.csv" + (f"；并清除该日已有 {removed} 行残留" if removed else ""))
-    elif not skipped:
+    else:
         full = append_history(today, df_today)
         full.to_csv(HISTORY_PATH, index=False, encoding="utf-8")
         print(f"✅ 归档完成：{HISTORY_PATH}（{full['date'].nunique()} 个交易日，{len(full)} 行；"
@@ -456,7 +489,7 @@ def main() -> int:
 
     # ---- 分析（读回刚落盘的归档，保证 analysis 与 history 一致） ----
     hist = sr.load_history(HISTORY_PATH)
-    analysis = sr.compute_analysis(hist)
+    analysis = sr.compute_analysis(hist, as_of=today if not incomplete else None)
     analysis["generated_at"] = _cst_now().strftime("%Y-%m-%d %H:%M:%S CST")
     analysis["source"] = "eastmoney_concept_boards"
     # 本次数据走的哪条管子必须如实落盘：两条通道同源同口径，但排查问题时
@@ -466,8 +499,8 @@ def main() -> int:
         analysis["channel_note"] = (
             "东财 clist 本次取数失败或残缺（" + str(fb_info.get("error") or "行数不足")
             + "），改用 Tushare dc_index/dc_daily 重建——那是同一份东财概念板块数据")
-    if skipped:
-        analysis["note"] = "今日非交易日/数据停滞，未新增归档，以下为最近交易日的分析"
+    analysis["snapshot_coverage"] = {"rows": len(df_today), "expected_total": expected,
+                                     "complete": not incomplete}
     # 兜底通道每天探活一次：它是「clist 挂掉时才上场」的备用管子，
     # 若只在需要它的那天才发现没权限，等于又白缺一天。
     analysis["fallback_probe"] = probe_fallback_channel(today)

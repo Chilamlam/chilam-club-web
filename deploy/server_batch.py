@@ -240,7 +240,7 @@ def publish(data, root, run_id, expected, results):
     return str(target)
 
 
-def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=False, now=None):
+def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=False, data_only=False, now=None):
     now = beijing_now(now)
     current = (root / "data/current").resolve(strict=True)
     run_id = now.strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
@@ -260,7 +260,8 @@ def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=Fal
         selected = repair_steps(prior_results, validate_data(base, expected),
                                 interrupted=previous.get("status") in ("running", "error", "blocked"))
         post_failed = any(v.get("code") != 0 for v in previous.get("post", {}).values())
-        if not selected and not post_failed and previous.get("status") == "complete" and not refreshed_calendar:
+        pending_post = previous.get("data_only") and not data_only
+        if not selected and not post_failed and not pending_post and previous.get("status") == "complete" and not refreshed_calendar:
             print("Current batch is complete; no repair needed")
             return 0
     elif mode == "morning":
@@ -271,12 +272,12 @@ def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=Fal
     if refreshed_calendar:
         shutil.copyfile(refreshed_calendar, work / "data/trading_calendar.json")
     env = environment(secrets, root, dry_run=True, expected=expected)
-    if dry_run:
+    if dry_run or data_only:
         for key in ("SUPABASE_URL", "SUPABASE_KEY", "WXPUSHER_APP_TOKEN", "DIGEST_SERVERCHAN_KEY"):
             env.pop(key, None)
     report = {"run_id": run_id, "date": expected, "mode": mode,
               "started_at": now.isoformat(), "workspace": str(work),
-              "dry_run": dry_run, "steps": prior_results, "post": {},
+              "dry_run": dry_run, "data_only": data_only, "steps": prior_results, "post": {},
               "published": False, "status": "running"}
     report_path = root / "batch/reports" / (run_id + ".json")
 
@@ -305,7 +306,7 @@ def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=Fal
             return 0 if report["status"] == "validated" else 2
         # Account jobs run after core validation but before the final snapshot so
         # newly generated AI review files are included in the published release.
-        if mode != "morning":
+        if mode != "morning" and not data_only:
             for key in POST_STEPS:
                 if mode == "repair" and previous_matches and previous.get("post", {}).get(key, {}).get("code") == 0:
                     report["post"][key] = previous["post"][key]
@@ -317,9 +318,9 @@ def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=Fal
         report["published"] = True
         save()
         # Only an evening batch for today's trading session may contact users.
-        deliver = mode != "morning" and delivery_allowed(expected)
+        deliver = mode != "morning" and not data_only and delivery_allowed(expected)
         live_env = environment(secrets, root, dry_run=not deliver, expected=expected)
-        if mode != "morning":
+        if mode != "morning" and not data_only:
             if deliver:
                 step = dict(next(s for s in STEPS if s["key"] == "digest"), key="digest_delivery")
                 report["post"]["digest_delivery"] = run_step(
@@ -393,12 +394,15 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("daily", "repair", "morning", "check"))
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--data-only", action="store_true", help="Repair and publish market data without account jobs or delivery")
     args = parser.parse_args()
+    if args.data_only and args.mode != "repair":
+        parser.error("--data-only is only supported with repair")
     if args.mode == "check":
         return check(notify=not args.dry_run)
     try:
         with exclusive_lock(ROOT / "batch/runner.lock"):
-            result = execute(args.mode, dry_run=args.dry_run)
+            result = execute(args.mode, dry_run=args.dry_run, data_only=args.data_only)
             prune(ROOT)
             return result
     except BlockingIOError:

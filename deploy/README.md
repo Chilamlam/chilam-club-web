@@ -132,6 +132,19 @@ systemctl start chilam-backup
 curl -fsS http://127.0.0.1:8501/_stcore/health
 ```
 
+For a targeted public-data repair without account maintenance or customer
+delivery, run `server_batch.py repair --data-only` with the batch environment
+and the existing runner lock. It retries failed steps and their dependent
+artifacts, validates the completed trading date, and atomically publishes the
+snapshot. The report records `data_only: true`; a later normal repair still
+runs deferred account jobs. Add `--dry-run` to validate without publication.
+
+Sector repair uses `CHILAM_DIGEST_DATE`: a historical target with a complete
+matching archive and analysis needs no live request; missing history is fetched
+through the dated Tushare channel. Relay histories retain explicit, individually
+verified suspension exclusions. They remain unavailable to the continuous-day
+calculator; unknown gaps, missing index data and network failures remain errors.
+
 `daily --dry-run` performs real upstream data requests in isolation, including
 the existing data-generation API calls, but has no publication/account/delivery
 side effects. Use mocks for account and notification tests. Diagnostics must not
