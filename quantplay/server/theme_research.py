@@ -150,7 +150,7 @@ def build(T, td):
         for c in codes:
             close, fac = R.num(rows.get(c,{}).get('close')), factors.get(c)
             quotes[c].append(close*fac if close is not None and fac is not None else None)
-    data.update(prices=quotes, names={c:names.get(c,(c,))[0] for c in codes}, source_errors=errors,
+    data.update(quality_version=R.QUALITY_VERSION,prices=quotes, names={c:names.get(c,(c,))[0] for c in codes}, source_errors=errors,
                 trade_date=iso(td), built_at=dt.datetime.now(R.CST).isoformat())
     return R.clean(data)
 
@@ -159,15 +159,17 @@ def snapshot(T, td, blocking=False):
     key = VERSION + ':' + td
     with _lock:
         cached = _memory.get(key)
-        if cached and time.time()-cached[0] < 900: return cached[1]
+        if cached and time.time()-cached[0] < (120 if cached[1].get('source_errors') else 900): return cached[1]
         saved = R.read_disk(key, 86400)
-        if saved: _memory[key] = (time.time(),saved); return saved
+        def usable(value):
+            return value and value.get('quality_version')==R.QUALITY_VERSION and (not value.get('source_errors') or R.read_disk(key,120))
+        if usable(saved): _memory[key] = (time.time(),saved); return saved
         job = _jobs.get(key)
         if job is None:
             def create():
                 with R.build_lock(key):
                     data = R.read_disk(key,86400)
-                    if data is None: data = build(T,td); R.write_disk(key,data)
+                    if not usable(data): data = build(T,td); R.write_disk(key,data)
                 return data
             job = _pool.submit(create); _jobs[key] = job
     if not blocking and not job.done(): return None

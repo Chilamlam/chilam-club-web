@@ -2,6 +2,7 @@
 Description=Archive completed research sessions in Beijing time
 
 [Timer]
+OnCalendar=Mon..Fri *-*-* 08:45:00 Asia/Shanghai
 OnCalendar=Mon..Fri *-*-* 19:20:00 Asia/Shanghai
 OnCalendar=Mon..Fri *-*-* 21:40:00 Asia/Shanghai
 Persistent=true

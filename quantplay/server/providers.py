@@ -441,6 +441,10 @@ class RealProvider:
         except ImportError:
             import tushare_source as T
         self.T = T
+        try:
+            from . import intraday_data as I
+        except ImportError:
+            import intraday_data as I
         self._handlers = {}
         groups = [
             (T.auction, ["/api/bid_content", "/api/bid_merged", "/api/bid_strong_v2"]),
@@ -460,6 +464,7 @@ class RealProvider:
             for path in paths:
                 self._handlers[path] = handler
         self._handlers.update({
+            "/api/mood_summary": lambda q: I.packet(T, q),
             "/api/session": lambda q: T.session(),
             "/api/ping": lambda q: T.ping(),
             "/api/trade_date_list": lambda q: T.trade_date_list(),

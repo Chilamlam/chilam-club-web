@@ -286,11 +286,15 @@ def _fetch_tx_batch(tx_codes: list) -> dict:
     codes = [c for c in dict.fromkeys(tx_codes) if c]
     if not codes:
         return {}
+    shared = {code: value for code in codes if (value := _shared_tx_quote(code))}
+    codes = [code for code in codes if code not in shared]
+    if not codes:
+        return shared
     try:
         txt = _http_text("https://qt.gtimg.cn/q=" + ",".join(codes), encoding="gbk")
     except Exception:
-        return {}
-    out = {}
+        return shared
+    out = shared
     for m in re.finditer(r'v_([a-zA-Z0-9\.\_]+)="([^"]*)"', txt):
         code, body = m.group(1), m.group(2)
         if not body or code not in codes:
@@ -305,6 +309,9 @@ def _fetch_tx_batch(tx_codes: list) -> dict:
 
 
 def _fetch_tx_quote(tx_code: str, market: str) -> dict:
+    shared = _shared_tx_quote(tx_code)
+    if shared:
+        return shared
     try:
         txt = _http_text(f"https://qt.gtimg.cn/q={tx_code}", encoding="gbk")
         m = re.search(r'="([^"]*)"', txt)
@@ -349,6 +356,20 @@ def _fetch_futures_quote(sym: str) -> dict:
         }
     except Exception:
         return {}
+
+
+def _shared_tx_quote(tx_code):
+    from quantplay.server import intraday_data as live
+    row = live.shared_quote(tx_code)
+    if not row:
+        return None
+    market = 'BJ_SHARE' if tx_code.startswith('bj') else 'A_SHARE'
+    return dict(name=row['name'],code=row['code'],tx_code=tx_code,market=market,
+                price=row['price'],last_close=row['pre_close'],open=row.get('open'),
+                chg=round(row['price']-row['pre_close'],2),pct_chg=row['pct_chg'],
+                high=row.get('high'),low=row.get('low'),amount=(row.get('amount_yi') or 0)*10000,
+                amount_unit='万元',update_time=row['quote_time'],alive=bool(row.get('amount_yi')),
+                kind='指数' if tx_code in live.INDEXES else '个股',shared_snapshot=True)
 
 
 @st.cache_data(ttl=8, max_entries=256, show_spinner=False)
@@ -1249,6 +1270,7 @@ def refresh_symbol(raw: str) -> None:
             get_kline.clear(symbol, period)
 
 
+@st.fragment(run_every=300)
 def render_live_quote_page():
     st.header("⚡ 个股行情、技术与估值")
     st.caption("A股 / ETF / 指数 · 北交所 · 港股 · 美股 · 国际大宗商品 —— 周期选项按各市场实际可取到的数据动态生成；"
@@ -1333,7 +1355,8 @@ def render_live_quote_page():
     stamp = str(quote.get("update_time", "")).strip()
     if re.fullmatch(r"\d{14}", stamp):
         stamp = f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[8:10]}:{stamp[10:12]}:{stamp[12:14]}"
-    st.caption(f"行情更新：{stamp or '待更新'}")
+    stamp = stamp.replace('T',' ')[:19] if 'T' in stamp else stamp
+    st.caption(f"行情更新：{stamp or '待更新'} · 页面每5分钟自动刷新" + (' · 全站共享行情快照' if quote.get('shared_snapshot') else ''))
 
     from investor_journey import render_symbol_workspace
     plan_symbol = sym.get("tx_code") or f"HF_{sym.get('sina_sym') or sym['display']}"

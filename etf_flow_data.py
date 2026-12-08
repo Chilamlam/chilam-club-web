@@ -4,6 +4,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import io
 import json
+import os
 from pathlib import Path
 import re
 import warnings
@@ -147,7 +148,7 @@ def split_history(symbol, cutoff):
     raise ValueError("未取得拆分核对表")
 
 
-def margin_day(day, industries):
+def _eastmoney_margin_day(day, industries):
     raw = []
     for page in range(1, 21):
         result = get("https://datacenter-web.eastmoney.com/api/data/v1/get", dict(
@@ -175,6 +176,42 @@ def margin_day(day, industries):
         bucket['balance_yi'] += balance/1e8
         bucket['count'] += 1
     return list(grouped.values())
+
+
+def _tushare_margin_day(day, industries):
+    """Same-date complete financing balances, when the public mirror is late."""
+    token=os.environ.get('TUSHARE_TOKEN') or os.environ.get('QP_TUSHARE_TOKEN')
+    if not token:raise ValueError('未配置授权融资明细来源')
+    from tushare.pro.client import DataApi
+    api=DataApi(token,timeout=12)
+    rows=[]
+    for offset in range(0,15000,3000):
+        frame=api.margin_detail(trade_date=day,limit=3000,offset=offset)
+        if frame is None or not {'trade_date','ts_code','rzye'}<=set(frame):
+            raise ValueError('授权融资明细缺少字段')
+        part=frame.to_dict('records');rows.extend(part)
+        if len(part)<3000:break
+    else:raise ValueError('授权融资分页未结束')
+    if len(rows)<1000 or len({r['ts_code'] for r in rows})!=len(rows):
+        raise ValueError('授权融资截面不完整或重复')
+    grouped={}
+    for r in rows:
+        if str(r['trade_date'])!=day:raise ValueError('授权融资日期不符')
+        code=r['ts_code']
+        if not re.fullmatch(r'(?:6[08]\d{4}\.SH|[03]\d{5}\.SZ)',code):continue
+        balance=numeric(r['rzye'])
+        if balance is None or balance<0:raise ValueError('授权融资余额无效')
+        industry=industries.get(code) or '未分类'
+        bucket=grouped.setdefault(industry,dict(date=day,industry=industry,balance_yi=0.,count=0,source='Tushare margin_detail'))
+        bucket['balance_yi']+=balance/1e8;bucket['count']+=1
+    if not grouped:raise ValueError('授权融资截面缺少股票')
+    return list(grouped.values())
+
+
+def margin_day(day, industries):
+    try:return _eastmoney_margin_day(day,industries)
+    except (requests.RequestException,ValueError,KeyError,TypeError):
+        return _tushare_margin_day(day,industries)
 
 
 def collect(backfill=0):
@@ -243,7 +280,7 @@ def collect(backfill=0):
         rows=[v for k,v in sorted(merged.items())],splits=splits,
         margin=[v for k,v in sorted(margins.items())],industry_map=mapping,industry_date=mapping_date,
         pool=POOL,errors=errors,status="partial" if errors else "ok",
-        source="份额：上交所/深交所；净值及拆分：天天基金；个股融资：东方财富交易所明细")
+        source="份额：上交所/深交所；净值及拆分：天天基金；个股融资：东方财富交易所明细，未发布时使用Tushare同日完整截面")
 
 
 def publish(payload):

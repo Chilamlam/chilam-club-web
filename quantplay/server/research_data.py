@@ -29,6 +29,7 @@ except ImportError:
     from theme_rules import is_attribute_board
 
 VERSION = 'research-2.2'
+QUALITY_VERSION = 2
 CST = dt.timezone(dt.timedelta(hours=8))
 CACHE = Path(os.environ.get('QP_CACHE_DIR') or Path(__file__).resolve().parents[1] / '.cache')
 _jobs = {}
@@ -137,7 +138,15 @@ def cached(T, key, ttl, fn):
 
 
 def source(T, name, **params):
-    key = 'raw:' + name + ':' + json.dumps(params, sort_keys=True)
+    # Previously an early empty limit pool was retained for 48 hours. Do not
+    # reuse that generation, or cache an unpublished response as a valid zero.
+    critical = name in ('daily', 'adj_factor', 'index_daily', 'daily_basic', 'limit_list_d', 'kpl_list')
+    key = ('validated-raw:' if critical else 'raw:') + name + ':' + json.dumps(params, sort_keys=True)
+    # Nonempty historical prices from the previous cache remain reusable.
+    if critical:
+        old = read_disk('raw:' + name + ':' + json.dumps(params, sort_keys=True), 172800)
+        if old and name != 'limit_list_d':
+            return old
     # Two days allow corrected daily publications to be picked up on later runs.
     def fetch():
         global _last_request
@@ -146,11 +155,13 @@ def source(T, name, **params):
             if delay>0:time.sleep(delay)
             _last_request=time.monotonic()
         rows = T._records(getattr(T._api(), name)(**params))
-        if name in ('daily', 'adj_factor', 'index_daily') and not rows:
+        if critical and not rows:
             raise ValueError('所选日期行情未发布或源端暂缺')
         if params.get('trade_date') and name in ('daily', 'adj_factor', 'daily_basic', 'limit_list_d', 'kpl_list'):
             if any(str(r.get('trade_date')) != params['trade_date'] for r in rows):
                 raise ValueError('源端行情日期与请求不一致')
+        if name == 'limit_list_d' and any(r.get('limit') not in ('U', 'D', 'Z') for r in rows):
+            raise ValueError('涨跌停清单字段不完整')
         return rows
     return cached(T, key, 172800, fetch)
 
@@ -193,13 +204,16 @@ def deviation_windows(prices, index, dates, end, length, reset=None):
 
 def market_day(rows, limits, date):
     changes = [r['pct_chg'] for r in rows if num(r.get('pct_chg')) is not None]
-    u = sum(r.get('limit') == 'U' for r in limits)
-    z = sum(r.get('limit') == 'Z' for r in limits)
+    known = bool(limits)
+    u = sum(r.get('limit') == 'U' for r in limits) if known else None
+    z = sum(r.get('limit') == 'Z' for r in limits) if known else None
     return dict(date=date, total=len(rows), up=sum(v>0 for v in changes), down=sum(v<0 for v in changes),
                 flat=sum(v==0 for v in changes), up5=sum(v>=5 for v in changes), down5=sum(v<=-5 for v in changes),
                 amount_yi=rounded(sum(num(r.get('amount')) or 0 for r in rows)/100000),
-                limit_up=u, limit_down=sum(r.get('limit')=='D' for r in limits), broken=z,
-                seal_rate=ratio(u,u+z), high_board=max([int(num(r.get('limit_times')) or 0) for r in limits if r.get('limit')=='U'] or [0]),
+                limit_up=u, limit_down=sum(r.get('limit')=='D' for r in limits) if known else None, broken=z,
+                limits_known=known,
+                seal_rate=ratio(u,u+z) if known else None,
+                high_board=max([int(num(r.get('limit_times')) or 0) for r in limits if r.get('limit')=='U'] or [0]) if known else None,
                 long_leg=sum(num(r.get('close')) is not None and num(r.get('low')) is not None and r.get('pre_close') and (r['close']-r['low'])/r['pre_close']>=.05 for r in rows),
                 drawdown=sum(num(r.get('high')) is not None and num(r.get('close')) is not None and r.get('pre_close') and (r['high']-r['close'])/r['pre_close']>=.05 for r in rows))
 
@@ -349,7 +363,7 @@ def build(T,td):
         row.update(rankings.get(code,{}));row.update(board=board(code,row['name']),open_pct=rounded((r['open']/r['pre_close']-1)*100) if r.get('pre_close') else None,
             open_close_pp=rounded(r.get('pct_chg')-(r['open']/r['pre_close']-1)*100) if r.get('pre_close') else None,
             prev_pct=rounded(p.get('pct_chg')),free_cap_yi=free_cap,circ_cap_yi=rounded((num(b.get('circ_mv')) or 0)/10000) if num(b.get('circ_mv')) is not None else None,
-            limit_status=l.get('limit',''),prev_limit=pl.get('limit',''),boards=int(num(l.get('limit_times')) or 0) if l.get('limit')=='U' else 0,
+            limit_status=l.get('limit','') if limits[td] else None,prev_limit=pl.get('limit','') if limits[prev] else None,boards=int(num(l.get('limit_times')) or 0) if l.get('limit')=='U' else (0 if limits[td] else None),
             prev_boards=int(num(pl.get('limit_times')) or 0) if pl.get('limit')=='U' else 0,
             seal_yi=rounded(l.get('fd_amount')/1e8) if num(l.get('fd_amount')) is not None else None,
             seal_ratio=ratio(l.get('fd_amount'),free_cap,1e-6),prev_seal_ratio=ratio(pl.get('fd_amount'),prior_cap,1e-6),
@@ -386,7 +400,7 @@ def build(T,td):
             leader=max(members,key=lambda r:(r['boards'],r.get('amount_yi') or 0))['name'],
             members=[r['ts_code'] for r in members],activity=[dict(date=d,count=sum(tag in labels(a.get('theme')) for a in all_attribution[d].values())) for d in days[-10:]]))
     themes.sort(key=lambda r:(r['up'],r['amount_yi']),reverse=True)
-    return clean(dict(trade_date=T.dated(td),previous_date=T.dated(prev),built_at=dt.datetime.now(CST).isoformat(),
+    return clean(dict(quality_version=QUALITY_VERSION,trade_date=T.dated(td),previous_date=T.dated(prev),built_at=dt.datetime.now(CST).isoformat(),
         stocks=stocks,history=history,themes=themes,catalog=catalog,rank_coverage=rank_coverage,
         disclosures=raw['serious',td]+raw['shock',td],source_errors=errors,
         methodology='偏离=复权个股区间涨幅−对应分类指数区间涨幅；枚举截至所选日10/30交易日内窗口最大向上偏离，公告次日重置。普通沪深主板、创业板、科创板分别使用上证A股、深证A股、创业板综、科创50。ST/北交所/新股及缺失历史不参与排名；未核验停复牌的公告重置仅为计算观察。排名按各历史日独立计算。题材池为近11交易日披露归因样本，非完整概念成分。',
@@ -398,9 +412,9 @@ def snapshot(T,td,blocking=False):
     key=VERSION+':snapshot:'+td
     with _job_lock:
         hit=_memory.get(key)
-        if hit and time.time()-hit[0]<900:return hit[1]
+        if hit and time.time()-hit[0]<(120 if hit[1].get('source_errors') else 900):return hit[1]
         saved=read_disk(key,86400)
-        if saved:
+        if saved and saved.get('quality_version') == QUALITY_VERSION and (not saved.get('source_errors') or read_disk(key,120)):
             _memory[key]=(time.time(),saved);return saved
         job=_jobs.get(key)
         failure=_failures.get(key)
@@ -410,7 +424,7 @@ def snapshot(T,td,blocking=False):
                 try:
                     with build_lock(key):
                         value=read_disk(key,86400)
-                        if value is None:
+                        if value is None or value.get('quality_version') != QUALITY_VERSION or (value.get('source_errors') and not read_disk(key,120)):
                             value=build(T,td);write_disk(key,value)
                 except Exception as exc:
                     with _job_lock:_failures[key]=(time.time(),str(exc))
@@ -436,6 +450,7 @@ def board_packet(T,q):
     stocks=data['stocks']
     # Preserve the full universe server-side; send the selected research pool.
     code=T.param(q,'ts_code');concept=T.param(q,'concept_code');theme=T.param(q,'theme')
+    view=T.param(q,'view')
     if code: chosen=[r for r in stocks if r['ts_code']==T.stock_code(code)]
     elif concept:
         codes=[c for c in concept.split(',') if re.fullmatch(r'\d{6}(?:\.TI)?',c)][:3]
@@ -443,14 +458,23 @@ def board_packet(T,q):
         sets=[{r['ts_code'] for r in T.concept_members(c if '.' in c else c+'.TI')} for c in codes]
         shared=set.intersection(*sets);chosen=[r for r in stocks if r['ts_code'] in shared]
     elif theme:chosen=[r for r in stocks if theme in r['themes']]
+    elif view=='sentiment':chosen=[]
+    elif view=='bidding':chosen=[r for r in stocks if r['prev_limit']=='U']
+    elif view=='Ladder':chosen=[r for r in stocks if r['limit_status'] or r['prev_limit']=='U']
     else:
         strongest=[]
         for window in (10,30):strongest.extend(sorted(stocks,key=lambda r:r.get('dev'+str(window)) if r.get('dev'+str(window)) is not None else -999,reverse=True)[:400])
         active=sorted(stocks,key=lambda r:r.get('amount_yi') or 0,reverse=True)[:200]
         keys={r['ts_code'] for r in strongest+active}|{r['ts_code'] for r in stocks if r['limit_status'] or r['prev_limit'] or r['reason_date']==td}
         chosen=[r for r in stocks if r['ts_code'] in keys]
-    return T.packet(chosen,td,status='partial' if data['source_errors'] else 'derived',source='Tushare / 同花顺公开归因',note=data['methodology'],**{k:v for k,v in data.items() if k not in ('stocks','trade_date','methodology')},
+    details={k:v for k,v in data.items() if k not in ('stocks','trade_date','methodology')}
+    if view=='sentiment':
+        details.update(themes=[],catalog=[],disclosures=[])
+    result=T.packet(chosen,td,status='partial' if data['source_errors'] else 'derived',source='Tushare / 同花顺公开归因',note=data['methodology'],**details,
                     universe_count=len(stocks),scope='当前概念成分' if concept else '披露题材样本' if theme else '10/30日各前400 + 成交前200 + 今日/昨日涨跌停及炸板样本',methodology=data['methodology'])
+    if isinstance(result,dict) and data.get('built_at'):
+        result['_meta']['updated_at']=data['built_at']
+    return result
 
 
 def stock_minutes(T,td,code):

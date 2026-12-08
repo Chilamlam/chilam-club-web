@@ -1,0 +1,30 @@
+[Unit]
+Description=Chilam shared five-minute market snapshot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=chilam
+Group=chilam
+WorkingDirectory=/opt/chilam/current
+Environment=QP_CACHE_DIR=/var/lib/chilam/quantplay-cache
+Environment=QP_SECRETS_FILE=/etc/chilam/secrets.toml
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+Environment=QP_TUSHARE_RETRY=0
+Environment=OMP_NUM_THREADS=1
+Environment=OPENBLAS_NUM_THREADS=1
+ExecStart=/opt/chilam/venv/bin/python -m quantplay.server.collect_intraday
+TimeoutStartSec=150
+Nice=5
+CPUWeight=40
+MemoryHigh=250M
+MemoryMax=400M
+TasksMax=64
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/chilam/quantplay-cache

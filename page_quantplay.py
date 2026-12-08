@@ -61,6 +61,13 @@ def render_quantplay_page():
     except ValueError as exc:
         st.error(str(exc))
         return
+    _render_component(provider)
+
+
+@st.fragment
+def _render_component(provider):
+    """Only rerun the read component; host navigation still reruns the app."""
+    from navigation import RESEARCH_HOST_ACTIONS, select_page, select_destination, research_route, TAB_IDS
     response_key = "quantplay_component_response"
     response = st.session_state.get(response_key) or {}
     request = _component()(response=response, route=research_route(), key="quantplay_workspace", default=None)
@@ -73,7 +80,7 @@ def render_quantplay_page():
             st.rerun()
             return
         if request.get("action") == "navigate":
-            target = host_navigation.get(request.get("target"))
+            target = RESEARCH_HOST_ACTIONS.get(request.get("target"))
             st.session_state[response_key] = request
             if target:
                 select_page(target)
@@ -85,4 +92,4 @@ def render_quantplay_page():
         except ValueError:
             st.error("研究台请求无效，请刷新页面重试。")
             return
-        st.rerun()
+        st.rerun(scope="fragment")

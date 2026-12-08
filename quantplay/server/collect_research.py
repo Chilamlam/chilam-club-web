@@ -37,6 +37,12 @@ def main():
         calendar=H.calendar_packet(T,{'trade_date':[td]})
         print(json.dumps({'theme_days':len(history['days']),'themes':len(history['themes']),
             'news':sum(len(v) for v in history.get('news',{}).values()),'events':len(calendar.get('events',[]))},ensure_ascii=False),flush=True)
+    # A completed HTTP call or an empty pool is not a successful data update.
+    critical=[key for key in data.get('source_errors',{}) if key.startswith(('daily/','factor/','limits/','basic/'))]
+    if critical or (data.get('history') and not data['history'][-1].get('limits_known')):
+        print(json.dumps({'status':'partial','critical_missing':critical},ensure_ascii=False),flush=True)
+        return 2
+    return 0
 
 
-if __name__=='__main__':main()
+if __name__=='__main__':raise SystemExit(main())

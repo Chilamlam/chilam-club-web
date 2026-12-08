@@ -296,7 +296,14 @@ def _basic_df(td):
 
 
 def _limit_df(td):
-    return cached("limit_%s" % td, 600, lambda: _api().limit_list_d(trade_date=td))
+    def fetch():
+        frame = _api().limit_list_d(trade_date=td)
+        if frame is None or frame.empty or not {'limit','trade_date','ts_code'} <= set(frame):
+            raise ValueError('涨跌停清单尚未发布，不能按零值统计')
+        if not frame['trade_date'].astype(str).eq(td).all() or not frame['limit'].isin(['U','D','Z']).all():
+            raise ValueError('涨跌停清单日期或类型无效')
+        return frame
+    return cached("limit_%s" % td, 600, fetch)
 
 
 # ---- 市场情绪 / 情绪面板 ----
@@ -392,10 +399,10 @@ def _broken_board(td):
     try:
         df = _limit_df(td)
         if df is None or len(df) == 0:
-            return 0
+            return None
         return int((df["limit"] == "Z").sum())
     except Exception:
-        return 0
+        return None
 
 
 # ---- 概念 / 同花顺板块 ----
@@ -525,7 +532,7 @@ def lhb_leaders(q):
 
 # ---- 指数 ----
 _INDEX_MAP = {"上证指数": "000001.SH", "深证成指": "399001.SZ", "创业板指": "399006.SZ",
-              "沪深300": "000300.SH", "中证500": "000905.SH", "中证1000": "852.SH",
+              "沪深300": "000300.SH", "中证500": "000905.SH", "中证1000": "000852.SH",
               "上证50": "000016.SH", "科创50": "000688.SH"}
 
 

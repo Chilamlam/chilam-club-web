@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent / "quantplay"
-PARAMETERS = {"trade_date", "ts_code", "code", "concept_code", "concepts", "theme", "exchange", "underlying", "limit", "scenario_change", "index_change"}
+PARAMETERS = {"trade_date", "ts_code", "code", "concept_code", "concepts", "theme", "exchange", "underlying", "limit", "scenario_change", "index_change", "view"}
 
 
 def allowed_paths():

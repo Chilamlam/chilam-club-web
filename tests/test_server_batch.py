@@ -190,6 +190,24 @@ class BatchValidationTests(unittest.TestCase):
                                                    now=dt.datetime(2026,12,3,19)),0)
                 self.assertTrue(set(batch.POST_STEPS) <= set(seen))
 
+    @unittest.skipIf(os.name == "nt", "Production publication uses Linux symlinks")
+    def test_repair_keeps_newer_morning_publication(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);seed_data(root/'data/seed','20261203')
+            (root/'data/current').symlink_to(root/'data/seed',target_is_directory=True)
+            source=root/'source';source.mkdir();secrets=root/'secrets.json'
+            batch.write_json(secrets,{})
+            previous_work=root/'batch/runs/old';(previous_work/'data').mkdir(parents=True)
+            batch.write_json(root/'state/batch.json',dict(date='20261203',published=True,status='degraded',workspace=str(previous_work),steps={},post={}))
+            (root/'data/seed/morning-marker.json').write_text('{"new":true}')
+            seen=[]
+            def run(step,work,env,logs,**kwargs):
+                seen.append(step['key']);self.assertTrue((work/'data/morning-marker.json').exists())
+                return dict(code=0)
+            with patch.object(batch,'run_step',side_effect=run):
+                batch.execute('repair',root=root,source=source,secrets_path=secrets,data_only=True,now=dt.datetime(2026,12,3,19))
+            self.assertTrue(seen)
+
 
 class DeliveryDurabilityTests(unittest.TestCase):
     def test_success_checkpoint_survives_next_channel_failure(self):

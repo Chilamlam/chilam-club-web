@@ -255,7 +255,9 @@ def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=Fal
         prior_results = {}
     if mode == "repair" and previous_matches:
         previous_work = Path(previous.get("workspace", "/nonexistent"))
-        if previous_work.is_relative_to(root / "batch/runs") and (previous_work / "data").is_dir():
+        # A published run may predate a newer morning publication. Repair that
+        # current snapshot; only rescue an unpublished run's successful steps.
+        if not previous.get('published') and previous_work.is_relative_to(root / "batch/runs") and (previous_work / "data").is_dir():
             base = previous_work / "data"
         selected = repair_steps(prior_results, validate_data(base, expected),
                                 interrupted=previous.get("status") in ("running", "error", "blocked"))

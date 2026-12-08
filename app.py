@@ -236,8 +236,9 @@ def render_market_dashboard():
     # Actions 机房经常不可达，产物常年滞后于其他数据，观感「不同步」。
     # 产物文件保留：daily_review_ai 仍作 AI 答卷依据（带日期等值门控）。
 
-    # === B. 核心 KPI ===
-    if df_sent is not None and not df_sent.empty:
+    # === B. 核心 KPI（与研究台共用盘中快照） ===
+    from live_market_ui import render_market_snapshot
+    if not render_market_snapshot() and df_sent is not None and not df_sent.empty:
         last = df_sent.iloc[-1]
         up_count = int(last["up_count"])
         down_count = int(last["down_count"])

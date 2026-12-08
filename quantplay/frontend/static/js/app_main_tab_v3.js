@@ -17,7 +17,7 @@
   const fmt = (v, digits = 2) => number(v) ? Number(v).toLocaleString('zh-CN', {maximumFractionDigits:digits, minimumFractionDigits:digits}) : '—';
   const pct = v => number(v) ? (Number(v) > 0 ? '+' : '') + fmt(v) + '%' : '—';
   const tone = v => !number(v) || Number(v) === 0 ? '' : Number(v) > 0 ? 'up' : 'down';
-  const labels = {real:'真实数据', derived:'派生观察', partial:'部分覆盖', empty:'暂无记录', unavailable:'数据未就绪', mock:'演示数据'};
+  const labels = {real:'真实数据', derived:'派生观察', partial:'部分覆盖', empty:'暂无记录', unavailable:'数据未就绪', stale:'行情延迟', mock:'演示数据'};
   const state = {tab:'sentiment', date:'latest', epoch:0, rows:[], columns:[], charts:[], exchange:'CFFEX', lastCn:'sentiment', lastUs:'UsTop30'};
   const embedded = document.body.dataset.embedded === 'true';
   const $ = selector => document.querySelector(selector);
@@ -78,8 +78,11 @@
       queueMicrotask(pumpBridge);
     }
   });
+  const requestCache = new Map();
   async function request(path, extra = {}, date = state.date) {
     const url = path + '?' + new URLSearchParams({trade_date:date, ...extra}).toString();
+    const hit=requestCache.get(url);
+    if(hit&&Date.now()-hit.at<(path==='/api/mood_summary'?20000:60000))return hit.value;
     let envelope;
     if (embedded) envelope = await new Promise((resolve,reject) => {bridgeQueue.push({url,resolve,reject}); queueMicrotask(pumpBridge);});
     else {
@@ -92,6 +95,10 @@
       } finally {clearTimeout(timer);}
     }
     if (envelope?.success === false) throw new Error(envelope.error || '读取失败');
+    if(!envelope?.data?.pending&&envelope?._meta?.status!=='unavailable'){
+      if(requestCache.size>24)requestCache.delete(requestCache.keys().next().value);
+      requestCache.set(url,{at:Date.now(),value:envelope});
+    }
     return envelope;
   }
   function current() {
@@ -115,7 +122,7 @@
     ctx.set('method', esc([...new Set([meta.note, data.methodology, data.coverage_note])].filter(Boolean).join(' ') || '数据按所示交易日展示。— 代表缺失；0 代表已取得的零值。')+(data.source_errors&&Object.keys(data.source_errors).length?'<br>源端缺口：'+esc(Object.entries(data.source_errors).map(([k,v])=>k+' '+v).join('；')):''));
     ctx.section.dataset.source = kind;
     $('#latest-date').classList.toggle('active', state.date==='latest');
-    $('#last-update').textContent = '本次读取 ' + new Date().toLocaleTimeString('zh-CN', {timeZone:'Asia/Shanghai'}) + ' CST';
+    $('#last-update').textContent = data.intraday ? '源行情 ' + String(data.quote_time).replace('T',' ').slice(0,19) + ' · 每5分钟采集' : '数据生成 ' + String(data.built_at || meta.updated_at || stamp || '待提供').replace('T',' ').slice(0,19);
     return {data,meta,kind};
   }
   function bars(rows, key, suffix='', limit=8) {
@@ -175,6 +182,7 @@
     ctx.set('metrics',metric('覆盖'+noun,fmt(rows.length,0),unit,'当前数据范围')+metric('上涨样本',fmt(valid.filter(r=>r.pct_chg>0).length,0),unit,'涨跌幅 > 0','up')+metric('下跌样本',fmt(valid.filter(r=>r.pct_chg<0).length,0),unit,'涨跌幅 < 0','down')+metric('价格字段',fmt(rows.filter(r=>number(r.price ?? r.close)).length,0),'条','缺失数据不填零'));
   }
   async function render(ctx,d,meta) {
+    if(window.MarketLive && MarketLive.render(ctx,d,{state,request,navigate,metric,dataTable})) return;
     if(window.ResearchDesk && await ResearchDesk.render(ctx,d,{state,request,navigate})) return;
     const rows=d.data_list || [];
     ctx.set('insight',context('读数方式','','先核对数据日期，再比较同口径样本。')+context('覆盖范围','',meta.note || '空值以 — 显示，保留真实零值。'));
@@ -306,14 +314,16 @@
     const epoch=showDialog(exchange+' · 期权链'),date=state.date;
     try {const e=await request('/api/cn_futures/hot_options/detail',{exchange},date);if(epoch!==detailEpoch)return;const rows=e.data?.options||e.data?.data_list||[];if(!rows.length){$('#detail-body').innerHTML=empty('暂无期权日线',e._meta?.note);return;}$('#detail-body').innerHTML='<div id="dialog-options" class="table-controls"></div><div id="dialog-chain"></div>';optionSelector($('#dialog-options'),rows,s=>{$('#dialog-chain').innerHTML=chainHTML(s);});}catch(e){if(epoch===detailEpoch)$('#detail-body').innerHTML=empty('期权读取失败',e.message);}
   }
-  async function load() {
+  async function load(prefetched=null) {
     ++state.epoch;const ctx=current();if($('#detail-dialog').open)$('#detail-dialog').close();state.charts.forEach(c=>c.dispose());state.charts=[];state.rows=[];state.columns=[];
     ctx.section.dataset.ready='false';ctx.section.dataset.source='loading';$('#export').disabled=true;$('#refresh').disabled=true;
     ['metrics','controls','table','chart-caption'].forEach(s=>ctx.set(s,''));ctx.set('visual',loading);ctx.set('status','正在核对数据与交易日…');ctx.set('insight',context('正在读取','','读取完成后会显示数据来源、实际日期与覆盖范围。'));
     try {
-      const e=window.ResearchDesk?.tabs.includes(ctx.tab)?await ResearchDesk.waitData(CONFIG[ctx.tab][0],{},{state,request,navigate},ctx):await request(CONFIG[ctx.tab][0],ctx.tab==='CnFutures'?{exchange:state.exchange}:{},ctx.date);
+      const liveMode=ctx.date==='latest'&&window.MarketLive?.tabs.includes(ctx.tab);
+      const view=['sentiment','bidding','Ladder'].includes(ctx.tab)?ctx.tab:'research';
+      const e=prefetched || (liveMode?await request('/api/mood_summary',{view:ctx.tab},ctx.date):window.ResearchDesk?.tabs.includes(ctx.tab)?await ResearchDesk.waitData(CONFIG[ctx.tab][0],{view},{state,request,navigate},ctx):await request(CONFIG[ctx.tab][0],ctx.tab==='CnFutures'?{exchange:state.exchange}:{},ctx.date));
       if(!e)return;
-      if(!ctx.live())return;const {data,meta,kind}=status(ctx,e);
+      if(!ctx.live())return;const {data,meta,kind}=status(ctx,e);state.snapshotId=data.snapshot_id || null;
       if(kind==='unavailable'){ctx.set('metrics',metric('数据状态','待就绪','','未使用模拟数据替代')+metric('选择日期',ctx.date==='latest'?'最新可用':ctx.date)+metric('来源',meta.source||'—')+metric('操作','可重试','','使用顶部刷新按钮'));ctx.set('visual',empty('数据暂未就绪',meta.note));ctx.set('insight',context('覆盖状态','',meta.note));ctx.set('table',empty('暂无明细'));}
       else await render(ctx,data,meta);
     }catch(e){if(!ctx.live())return;ctx.section.dataset.source='unavailable';ctx.set('status','读取失败 · 可点击刷新重试');ctx.set('visual',empty('连接暂时中断',e.name==='AbortError'?'请求超时，请重试。':e.message));ctx.set('table',empty('暂无明细'));}
@@ -382,10 +392,25 @@
 
   $('#trade-date').onchange=e=>changeDate(e.target.value || 'latest');
   $('#latest-date').onclick=()=>changeDate('latest');
-  $('#refresh').onclick=load;$('#export').onclick=exportCSV;$('#workspace-back').onclick=goBack;
+  $('#refresh').onclick=()=>{requestCache.clear();load();};$('#export').onclick=exportCSV;$('#workspace-back').onclick=goBack;
   $('#close-detail').onclick=()=>{$('#detail-dialog').close();++detailEpoch;};$('#detail-dialog').addEventListener('cancel',()=>++detailEpoch);
   document.addEventListener('click',async e=>{const stock=e.target.closest('[data-stock]');if(stock)openStock(stock.dataset.stock);const concept=e.target.closest('[data-concept]');if(concept){const code=concept.dataset.concept;await navigate('ConceptMining');if(state.tab==='ConceptMining')document.querySelector(`[data-pick="${CSS.escape(code)}"]`)?.click();}});
   window.addEventListener('resize',()=>state.charts.forEach(c=>c.resize()));
+  // Poll the small shared file; only redraw after a new five-minute snapshot.
+  // Hidden tabs, historical views, open details and active input keep their state.
+  let autoBusy=false;
+  async function autoRefresh(){
+    if(autoBusy||document.hidden||state.date!=='latest'||!window.MarketLive?.tabs.includes(state.tab)||$('#refresh').disabled||$('#detail-dialog').open||/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||''))return;
+    autoBusy=true;const tab=state.tab,epoch=state.epoch;
+    try{
+      const e=await request('/api/mood_summary',{view:tab},'latest');
+      if(epoch!==state.epoch)return;
+      if(e.data?.snapshot_id&&e.data.snapshot_id!==state.snapshotId)await load(e);
+      else if(e.data?.intraday){status(current(),e);const s=current().el('insight');if(e.data.stale)s.classList.add('live-delayed');}
+    }catch(_){}finally{autoBusy=false;}
+  }
+  setInterval(autoRefresh,60000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)autoRefresh();});
   function restoreURL() {
     const route=locationRoute();
     if(!CONFIG[route.tab]||(route.tab===state.tab&&route.date===state.date))return;

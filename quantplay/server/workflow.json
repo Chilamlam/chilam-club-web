@@ -1,7 +1,7 @@
 {
   "groups": [
     {"id":"home","label":"工作台","hint":"待办与最近记录","items":[{"page":"🗂 我的复盘","label":"我的工作台"}]},
-    {"id":"market","label":"市场总览","hint":"先判断市场环境","items":[{"tab":"sentiment","label":"情绪与量能"},{"tab":"bidding","label":"开盘表现"},{"tab":"IntradayTimeline","label":"盘中回看"},{"page":"🛸 全市场看板","label":"指数看板"},{"page":"📈 资金与基差","label":"资金与基差"},{"page":"🌐 宏观与股债性价比","label":"宏观与股债"}]},
+    {"id":"market","label":"市场总览","hint":"先判断市场环境","items":[{"tab":"sentiment","label":"情绪与量能"},{"tab":"bidding","label":"开盘表现"},{"tab":"IntradayTimeline","label":"盘中追踪"},{"page":"🛸 全市场看板","label":"指数看板"},{"page":"📈 资金与基差","label":"资金与基差"},{"page":"🌐 宏观与股债性价比","label":"宏观与股债"}]},
     {"id":"themes","label":"题材研究","hint":"找到方向与催化","items":[{"tab":"CnThemeTracker","label":"题材强度"},{"tab":"ConceptMining","label":"概念交集"},{"page":"🔄 板块轮动","label":"板块轮动"},{"page":"🧩 题材跟踪","label":"题材名单"},{"page":"🏭 行业信号","label":"行业趋势"}]},
     {"id":"stocks","label":"个股筛选","hint":"比较标的与风险","items":[{"tab":"Ladder","label":"涨停梯队"},{"tab":"DragonMap","label":"题材代表股"},{"tab":"AbnScenarioV2","label":"异动窗口"},{"tab":"Lhb","label":"龙虎榜"},{"page":"🧭 多策略选股","label":"策略筛选"},{"page":"🔥 强势股","label":"RPS与突破"},{"page":"🧭 题材接力预案","label":"接力预案"},{"page":"⚡ 实时行情 + 技术分析","label":"技术分析"}]},
     {"id":"review","label":"复盘计划","hint":"核对事实，记录计划","items":[{"tab":"AiReview","label":"收盘事实"},{"tab":"Opinion","label":"研究笔记"},{"page":"📋 晚间复盘与次日计划","label":"次日计划"},{"page":"📮 收盘摘要","label":"收盘摘要"},{"page":"📝 复盘答卷","label":"复盘答卷"}]},
