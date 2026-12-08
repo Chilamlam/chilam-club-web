@@ -98,6 +98,25 @@ class ReviewModelTests(unittest.TestCase):
 
 
 class ReviewGenerationTests(unittest.TestCase):
+    def test_ai_theme_options_match_the_daily_form_not_ten_day_leaders(self):
+        import page_review
+        import review_evidence
+        day = "20261207"
+        daily = [{"name": "当日领先", "pct_chg": 3.6}, {"name": "当日第二", "pct_chg": 2.1}]
+        rolling = {"date": day, "top": [{"name": "十日领先", "pct_chg": -0.4}]}
+        with patch.object(review, "_load_json", return_value=rolling), \
+             patch.object(review, "daily_sector_rows", return_value=daily) as ai_rows, \
+             patch.object(review_evidence, "daily_sector_rows", return_value=daily) as form_rows, \
+             patch.object(review, "build_evidence", return_value={}):
+            ctx = review.build_context(day)
+            self.assertEqual([row["name"] for row in ctx["sector_top10"]], page_review._sector_options(day))
+            self.assertEqual(ctx["sector_top10"][0]["pct"], 3.6)
+            prompt = review.build_prompt(day, ctx)
+            self.assertIn("当日领先", prompt)
+            self.assertNotIn("十日领先", prompt)
+            ai_rows.assert_called_once_with(day)
+            form_rows.assert_called_once_with(day)
+
     def test_failed_model_never_publishes_answer(self):
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"CHILAM_SERVER_BATCH": "1"}), \
              patch.object(review, "OUT_DIR", temp), patch.object(review, "_snapshot_trade_date", return_value="20261207"), \

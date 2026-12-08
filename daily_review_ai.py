@@ -35,7 +35,7 @@ import sys
 from datetime import datetime, timezone, timedelta
 
 from review_template import DEFAULT_TEMPLATE
-from review_evidence import ladder_snapshot, sector_snapshot, build_evidence
+from review_evidence import ladder_snapshot, daily_sector_rows, build_evidence
 from review_model import ModelError, model_config, call_review_model
 
 OUT_DIR = os.path.join("data", "review", "ai_answers")
@@ -129,15 +129,13 @@ def _snapshot_trade_date() -> str:
 def build_context(trade_date: str) -> dict:
     """组装当日数据上下文（AI 答卷的依据全集）。
 
-    天梯与板块取数走 review_evidence（一处实现）——本函数历史版本取
-    板块涨幅用 pct_1d 字段，实际字段名是 pct_chg，恒 None 的静默 bug
-    在收口到 ladder_snapshot/sector_snapshot 时一并修复（2026-09-11）。
+    天梯与板块取数走 review_evidence（一处实现）。题材选项与页面共用
+    daily_sector_rows，当日涨幅榜不能被 analysis.top 的近10日榜单替代。
     另注入每题标的参考（qid → evidence），与页面填卷看到同一份素材，
     「看盘面作答」两侧对齐。"""
     derived = _load_json(DERIVED_PATH)
     ladder = _load_json(LADDER_PATH)
     ai_analysis = _load_json(ANALYSIS_PATH)
-    sector = _load_json(SECTOR_PATH)
     ctx = {"trade_date": trade_date}
     if derived and str(derived.get("date")) == trade_date:
         ctx["derived"] = {
@@ -160,8 +158,12 @@ def build_context(trade_date: str) -> dict:
             {"name": r.get("name"), "reason": (r.get("reason") or "")[:80]}
             for r in (ai_analysis.get("limit_reasons") or [])[:10]
         ]
-    if sector and str(sector.get("date")).replace("-", "") == trade_date:
-        ctx["sector_top10"] = sector_snapshot(sector)
+    sectors = daily_sector_rows(trade_date)
+    if sectors:
+        ctx["sector_top10"] = [
+            {"name": row["name"], "pct": row.get("pct_chg"), "pct_5d": row.get("pct_5d")}
+            for row in sectors
+        ]
     # 每题当日标的/数据参考（用户 2026-09-11 反馈：题目下要有对应标的）。
     # evidence 与页面共用；里含的板块 pct 已是正确字段（pct_chg）。
     ev = build_evidence(trade_date)
