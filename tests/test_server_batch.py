@@ -198,7 +198,7 @@ class BatchValidationTests(unittest.TestCase):
             source=root/'source';source.mkdir();secrets=root/'secrets.json'
             batch.write_json(secrets,{})
             previous_work=root/'batch/runs/old';(previous_work/'data').mkdir(parents=True)
-            batch.write_json(root/'state/batch.json',dict(date='20261203',published=True,status='degraded',workspace=str(previous_work),steps={},post={}))
+            batch.write_json(root/'state/batch.json',dict(date='20261203',published=True,status='degraded',workspace=str(previous_work),steps={'etf_flows': {'code': 2}},post={}))
             (root/'data/seed/morning-marker.json').write_text('{"new":true}')
             seen=[]
             def run(step,work,env,logs,**kwargs):
@@ -207,6 +207,8 @@ class BatchValidationTests(unittest.TestCase):
             with patch.object(batch,'run_step',side_effect=run):
                 batch.execute('repair',root=root,source=source,secrets_path=secrets,data_only=True,now=dt.datetime(2026,12,3,19))
             self.assertTrue(seen)
+            self.assertIn('etf_flows', seen)
+            self.assertTrue((root/'data/current/morning-marker.json').exists())
 
 
 class DeliveryDurabilityTests(unittest.TestCase):
