@@ -24,7 +24,7 @@ class ReviewRetryTests(unittest.TestCase):
                  patch.object(ai, "_snapshot_trade_date", return_value="20261202"), \
                  patch.object(ai, "build_context", return_value={"derived": {}}), \
                  patch.object(ai, "validate_answer", return_value=(cached, [])), \
-                 patch.object(ai, "call_deepseek") as generate, \
+                 patch.object(ai, "call_review_model") as generate, \
                  patch.object(ai, "_upsert_to_supabase", side_effect=["unavailable", None]) as write:
                 self.assertEqual(ai.main(), 2)
                 self.assertEqual(ai.main(), 0)

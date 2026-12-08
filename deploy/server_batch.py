@@ -191,7 +191,7 @@ def run_step(step, work, env, logs, attempts=2):
         result = {"code": code, "attempts": attempt,
                   "seconds": round(time.monotonic() - started, 2)}
         print(f"step={step['key']} attempt={attempt} code={code}", flush=True)
-        if code == 0:
+        if code == 0 or code in step.get("no_retry_codes", ()):
             break
         if attempt < attempts:
             time.sleep(3)

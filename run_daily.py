@@ -120,7 +120,7 @@ STEPS: list[dict] = [
     {"key": "digest", "script": "daily_digest.py", "label": "收盘摘要与推送",
      "backfill": BACKFILL_NONE, "timeout": 900},
     {"key": "review_ai", "script": "daily_review_ai.py", "label": "复盘 AI 答卷",
-     "backfill": BACKFILL_NONE, "timeout": 300},
+     "backfill": BACKFILL_NONE, "timeout": 300, "no_retry_codes": [75, 78]},
     {"key": "review_score", "script": "daily_review_score.py", "label": "复盘答卷回验",
      "backfill": BACKFILL_NONE, "timeout": 300},
 ]

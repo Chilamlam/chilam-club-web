@@ -17,7 +17,7 @@ REVIEW_MODULES = (
     "abnormal_windows", "abnormal_data", "page_abnormal_windows",
     "strategy_playbooks", "us_options", "us_options_data", "decision_workbench", "journal_store",
     "ladder_themes", "theme_catalog", "sector_rotation", "review_template", "sentiment",
-    "industry_signal", "review_language", "evening_plan", "scorecard", "page_scorecard", "narrative", "review_evidence", "digest",
+    "industry_signal", "review_language", "evening_plan", "scorecard", "page_scorecard", "narrative", "review_evidence", "review_model", "daily_review_ai", "digest",
     "market_insights", "theme_activity", "theme_activity_ui", "research_workspace", "research_store", "candidate_compare",
     "theme_relay", "theme_relay_data", "page_theme_relay",
     "page_us_options", "workbench_insights_ui", "research_ui", "candidate_ui", "page_personal_review", "page_decision_workbench",

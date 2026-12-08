@@ -66,7 +66,7 @@ ck(q03["ai_checkable"], "情绪周期题可判分（次日晋级率/溢价回验
 ck(set(q03["options"]) == {"启动", "发酵", "高潮", "退潮", "冰点"},
    "情绪周期五档选项完整")
 
-# ---- 2. AI 答卷脚本：不 import streamlit、DeepSeek、宁缺毋滥 ----
+# ---- 2. AI 答卷脚本：不 import streamlit、可配置模型、宁缺毋滥 ----
 drai_src = open(os.path.join(ROOT, "daily_review_ai.py"), encoding="utf-8").read()
 # AST 查 import 语句（子串匹配会误命中 docstring 里的「不 import streamlit」）
 _drai_ast0 = ast.parse(drai_src)
@@ -77,19 +77,19 @@ for _n in _drai_ast0.body:
     elif isinstance(_n, ast.ImportFrom):
         _imports.append(_n.module or "")
 ck("streamlit" not in _imports, "AI 答卷脚本不 import streamlit（跑批层纪律，AST 判定）")
-# 模型已切 DeepSeek（2026-09-10 用户决策，成本考量）
-ck("DEEPSEEK_KEY" in drai_src and "api.deepseek.com" in drai_src,
-   "模型为 DeepSeek（env 取 key + 官方端点）")
+model_src = open(os.path.join(ROOT, "review_model.py"), encoding="utf-8").read()
+ck("MINIMAX_API_KEY" in model_src and "api.minimax.cn" in model_src and "MiniMax-M4" in model_src,
+   "支持 MiniMax-M4（服务端 key + 官方端点）")
 # 不再残留 Gemini 调用（docstring 里的决策记录允许提及，代码不允许）
 _drai_code = "\n".join(
     ast.unparse(n) for n in _drai_ast0.body
     if not isinstance(n, ast.Expr) and not (isinstance(n, ast.Assign) and False))
 ck("generativelanguage" not in _drai_code and "GEMINI" not in _drai_code,
    "代码区不再有 Gemini 端点/变量（AST 剥离 docstring 后判定）")
-ck('"response_format": {"type": "json_object"}' in drai_src,
-   "DeepSeek 调用启用 JSON Output（结构化答卷降低非法 JSON 概率）")
-ck("call_deepseek" in drai_src and "def call_deepseek" in drai_src,
-   "DeepSeek 调用函数存在")
+ck('"response_format": {"type": "json_object"}' in model_src,
+   "模型调用启用 JSON Output（结构化答卷降低非法 JSON 概率）")
+ck("call_review_model" in drai_src and "def call_review_model" in model_src,
+   "模型调用函数已接入")
 # 答卷必须双路落盘：文件归档 + Supabase（页面对比视图与回验的数据源）
 # 锚 main() 里的真实调用点（锚函数名子串会被「删调用留定义」的突变骗过——反验实锤）
 ck("def _upsert_to_supabase" in drai_src, "AI 答卷写库函数存在")
@@ -259,7 +259,9 @@ ck("compute_actual" in drs_src, "实际盘面判据函数存在")
 # 判分语义：actual 与选项同词表
 ck("score_single" in drs_src, "单选判分函数存在")
 # 幂等：已回验不重复
-ck("不重复" in drs_src or "幂等" in drs_src, "回验幂等（同日不重复写）")
+ck(any(isinstance(n, ast.If) and ast.unparse(n.test) == "qid in scored_ids"
+       and any(isinstance(s, ast.Continue) for s in n.body) for n in ast.walk(_drs_ast0)),
+   "回验跳过已完成题目（实际分支，行为回归见 test_batch_review_retries）")
 
 # 回验判分函数实测
 spec3 = importlib.util.spec_from_file_location("drs", os.path.join(ROOT, "daily_review_score.py"))

@@ -694,6 +694,14 @@ _server_runtime = {"CHILAM_SERVER_BATCH", "CHILAM_DIGEST_DATE", "DIGEST_LEDGER_P
 _server_env = _server_environment({}, _Path("/state"), dry_run=True, expected="20261202")
 ck(all(_server_env.get(n) for n in _server_runtime),
    "服务器运行参数由调度器注入，不依赖 GitHub Secrets")
+from review_model import model_config as _review_model_config
+_model_env = _server_environment({"REVIEW_AI_PROVIDER": "minimax", "MINIMAX_API_KEY": "offline-fixture",
+                                 "MINIMAX_MODEL": "MiniMax-M4", "MINIMAX_REASONING_EFFORT": "medium"},
+                                _Path("/state"), dry_run=True, expected="20261202")
+_selected_model = _review_model_config(_model_env)
+ck(_selected_model.provider == "minimax" and _selected_model.model == "MiniMax-M4"
+   and _selected_model.key == "offline-fixture" and _selected_model.reasoning_effort == "medium",
+   "复盘模型与密钥从服务器配置传给子进程，不依赖已停用的 Actions 日批")
 _env_names -= {"ALL_SECRETS", "BACKFILL_DAYS", "ONLY_STEPS"} | _server_runtime
 _direct_names -= {"ALL_SECRETS", "BACKFILL_DAYS", "ONLY_STEPS"} | _server_runtime
 # 带非空默认值的按「配置项」摘出去（见 _defaulted_names 文档）。

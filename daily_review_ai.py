@@ -8,24 +8,17 @@
   2. Supabase review_ai_answers 表 —— 页面对比视图与回验脚本的数据源
      （只在 1 成功后写库；库写失败不回滚文件——文件是归档事实，库可补）
 
-模型：DeepSeek（deepseek-chat，OpenAI 兼容格式，api.deepseek.com）。
-为什么从 Gemini 换成 DeepSeek（2026-09-10 用户决策，成本考量）：
-  - 答卷一次调用约 6K tokens，deepseek-chat 输入 2 元/M、输出 3 元/M，
-    单次成本不到 2 分钱，比 Gemini 便宜一个数量级；
-  - 国内直连，Actions runner 与本地访问都稳定（Gemini 的
-    generativelanguage.googleapis.com 在部分网络下不可达）；
-  - OpenAI 兼容格式，requests 直发 chat/completions 即可，无 SDK 依赖。
-  - deepseek-chat 支持 JSON Output：response_format={"type":"json_object"}，
-    结构化答卷场景用它，非法 JSON 概率大幅低于 Gemini。
+模型通过 REVIEW_AI_PROVIDER 配置，支持 MiniMax 和 DeepSeek 的 OpenAI 兼容接口。
+生产使用用户提供的 MiniMax 订阅 Key，MiniMax-M4 / medium；凭据仅从服务端读取。
+模型调用、完整响应检查与脱敏错误分类集中在 review_model.py。
 
 设计原则：
   1. **每题必须带 basis**（引用哪个产物、什么数值）——AI 答卷的说服力
      全在「有数据背书」，没有 basis 的题宁可不答。
   2. **合规口径**：次日文字只列待核对指标、今日基准、阈值和观测项；
      严禁概率、资金意图、技术定性、交易动作与仓位表述。
-  3. **失败语义**：任何产物缺失或模型调用失败 → 本脚本退出码 0
-     （跑批编排器约定：任一步失败不阻断当日数据落盘），但
-     ai_answers 不写文件也不写库，页面显示「今日 AI 答卷未生成」——
+  3. **失败语义**：生产失败返回非零；限额/配置错误交给后续定时补跑，
+     不在同一轮立即重复消耗额度。ai_answers 不写文件也不写库——
      绝不写半份答卷冒充完整。
   4. **幂等**：同日重跑覆盖写（以最新数据重答），不影响已交卷用户
      的解锁逻辑（解锁条件是用户交卷时间，不是 AI 答卷时间）。
@@ -41,15 +34,11 @@ import re
 import sys
 from datetime import datetime, timezone, timedelta
 
-import requests
-
 from review_template import DEFAULT_TEMPLATE
 from review_evidence import ladder_snapshot, sector_snapshot, build_evidence
+from review_model import ModelError, model_config, call_review_model
 
 OUT_DIR = os.path.join("data", "review", "ai_answers")
-DEEPSEEK_KEY = os.getenv("DEEPSEEK_API_KEY", "")
-DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
-DEEPSEEK_MODEL = os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
 CST = timezone(timedelta(hours=8))
 
 # 语义拒绝表。按风险类别返回稳定标签，生成校验与旧答卷展示共用。
@@ -185,7 +174,7 @@ def build_context(trade_date: str) -> dict:
 
 
 def build_prompt(trade_date: str, ctx: dict) -> str:
-    """题目清单 + 数据上下文 → DeepSeek prompt。"""
+    """题目清单 + 数据上下文 → 结构化复盘 prompt。"""
     questions = []
     for q in DEFAULT_TEMPLATE:
         if q["id"] in AI_SKIP_IDS:
@@ -193,13 +182,15 @@ def build_prompt(trade_date: str, ctx: dict) -> str:
         if q["type"] == "text":
             questions.append(
                 f"- {q['id']}（{q['prompt']}）：这是文字题，只列下一交易日待核对指标、"
-                "今日基准、阈值与观测项，不写方向判断或操作建议。")
+                "今日基准、阈值与观测项，不写方向判断或操作建议。"
+                "answers 中也必须提供本题：choice 与 plan_text 相同，basis 引用今日指标数值。")
             continue
         opts = "、".join(q["options"]) if q.get("options") else "（选项来自当日板块涨幅榜，见数据）"
         if q["type"] == "choice_from_data":
             names = "、".join(t["name"] for t in (ctx.get("sector_top10") or []))
             opts = f"从当日板块涨幅榜选择：{names}"
-        questions.append(f"- {q['id']}（{q['prompt']}）选项：{opts}")
+        multiple = "（多选：多个选项原文以英文逗号分隔）" if q["type"] == "multi" else ""
+        questions.append(f"- {q['id']}（{q['prompt']}）{multiple}选项：{opts}")
     qtext = "\n".join(questions)
 
     return f"""
@@ -221,38 +212,6 @@ def build_prompt(trade_date: str, ctx: dict) -> str:
 7. 对样本较少的分组只写实际数量和待记录结果，不评价参考意义。
 8. 数据里没有的题，choice 填 "无法判断"，basis 写明缺哪个数据。
 """
-
-
-def call_deepseek(prompt: str) -> dict | None:
-    """调 DeepSeek（OpenAI 兼容 chat/completions + JSON Output）。
-    返回解析后的 dict；任何失败返回 None（宁可整份不作答，不出半份）。"""
-    if not DEEPSEEK_KEY:
-        print("⚠️ DEEPSEEK_API_KEY 未配置，AI 答卷跳过")
-        return None
-    try:
-        resp = requests.post(
-            DEEPSEEK_URL,
-            headers={"Authorization": f"Bearer {DEEPSEEK_KEY}",
-                     "Content-Type": "application/json"},
-            json={
-                "model": DEEPSEEK_MODEL,
-                "messages": [
-                    {"role": "system", "content": "你是严谨的中立A股复盘记录助手，只输出合法 JSON。"},
-                    {"role": "user", "content": prompt},
-                ],
-                "response_format": {"type": "json_object"},
-                "temperature": 0.1,   # 只保留可核对记录，进一步减少推断
-                "max_tokens": 3000,
-            },
-            timeout=90)
-        if resp.status_code != 200:
-            print(f"⚠️ DeepSeek 调用失败 HTTP {resp.status_code}: {resp.text[:200]}")
-            return None
-        text = resp.json()["choices"][0]["message"]["content"]
-        return json.loads(text)
-    except Exception as exc:
-        print(f"⚠️ DeepSeek 环节异常：{type(exc).__name__}: {exc}")
-        return None
 
 
 def validate_answer(payload: dict | None, ctx: dict) -> tuple[dict, list]:
@@ -277,12 +236,20 @@ def validate_answer(payload: dict | None, ctx: dict) -> tuple[dict, list]:
         if not a:
             problems.append(f"{qid}: 未作答")
             continue
-        choice = str(a.get("choice", "")).strip()
+        raw_choice = a.get("choice", "")
+        choice = str(raw_choice).strip()
         if q["type"] == "choice_from_data":
             ok = choice in sector_names or choice == "无法判断"
-        elif q["type"] in ("single", "multi", "yn") and q.get("options"):
-            ok = all(c in q["options"] for c in ([choice] if "," not in choice else choice.split(","))) \
-                 or choice == "无法判断"
+        elif q["type"] == "multi" and q.get("options"):
+            # Different models use lists, ASCII commas or Chinese separators.
+            # Normalize only multi-select formatting; each item still must be
+            # an exact allowed option. The stored/UI contract remains CSV.
+            choices = raw_choice if isinstance(raw_choice, list) else re.split(r"[,，、]", choice)
+            choices = list(dict.fromkeys(str(c).strip() for c in choices))
+            ok = bool(choices) and (all(c in q["options"] for c in choices) or choices == ["无法判断"])
+            choice = ",".join(choices)
+        elif q["type"] in ("single", "yn") and q.get("options"):
+            ok = choice in q["options"] or choice == "无法判断"
         else:
             ok = True
         if not ok:
@@ -332,9 +299,14 @@ def main() -> int:
         except (OSError, ValueError, AttributeError):
             pass
 
-    print(f"🧠 AI 答卷生成：交易日 {trade_date}，模型 {DEEPSEEK_MODEL}，上下文键：{sorted(ctx.keys())}")
-    payload = call_deepseek(build_prompt(trade_date, ctx))
-    cleaned, problems = validate_answer(payload, ctx)
+    try:
+        config = model_config()
+        print(f"🧠 AI 答卷生成：交易日 {trade_date}，模型 {config.model}，上下文键：{sorted(ctx.keys())}")
+        reply = call_review_model(build_prompt(trade_date, ctx), config)
+    except ModelError as exc:
+        print(f"⚠️ AI 答卷未生成：{exc.category}，HTTP {exc.http_status or '—'}")
+        return exc.exit_code if os.getenv("CHILAM_SERVER_BATCH") == "1" else 0
+    cleaned, problems = validate_answer(reply.payload, ctx)
     if not cleaned:
         print("❌ AI 答卷作废：", "; ".join(problems[:5]))
         return 2 if os.getenv("CHILAM_SERVER_BATCH") == "1" else 0
@@ -345,14 +317,20 @@ def main() -> int:
         "date": trade_date,
         "template_version": __import__("review_template").TEMPLATE_VERSION,
         "generated_at": datetime.now(CST).strftime("%Y-%m-%d %H:%M:%S"),
-        "model": DEEPSEEK_MODEL,
+        "model": reply.model,
+        "provider": config.provider,
+        "reasoning_effort": config.reasoning_effort if config.provider == "minimax" else None,
+        "usage": reply.usage,
+        "generation_seconds": reply.seconds,
         "answers": cleaned["answers"],
         "plan_text": cleaned["plan_text"],
         "problems": problems,
     }
     # 文件先落（归档事实），再写库（页面与回验的数据源）
-    with open(out_path, "w", encoding="utf-8") as f:
+    temporary = out_path + ".tmp"
+    with open(temporary, "w", encoding="utf-8") as f:
         json.dump(doc, f, ensure_ascii=False, indent=2)
+    os.replace(temporary, out_path)
     print(f"✅ AI 答卷落盘 {out_path}（{len(cleaned['answers'])} 题）")
 
     db_err = _upsert_to_supabase(trade_date, doc)
