@@ -1,416 +1,872 @@
 {
-  "date": "2026-12-07",
-  "update_time": "2026-12-07 18:39:24",
-  "total_count": 51,
+  "date": "2026-12-08",
+  "update_time": "2026-12-08 18:39:47",
+  "total_count": 108,
   "max_height": 4,
   "stocks": [
-    {
-      "code": "000536",
-      "name": "华映科技",
-      "industry": "光学光电",
-      "limit_times": 4,
-      "first_time": "09:25:00",
-      "reason": "封板资金 0.77 亿 | 炸板 3 次"
-    },
-    {
-      "code": "603232",
-      "name": "格尔软件",
-      "industry": "软件开发",
-      "limit_times": 4,
-      "first_time": "09:25:01",
-      "reason": "封板资金 3.18 亿 | 炸板 0 次"
-    },
-    {
-      "code": "001255",
-      "name": "博菲电气",
-      "industry": "塑料",
-      "limit_times": 3,
-      "first_time": "09:33:48",
-      "reason": "封板资金 2.85 亿 | 炸板 2 次"
-    },
     {
       "code": "002268",
       "name": "电科网安",
       "industry": "计算机设",
-      "limit_times": 3,
-      "first_time": "09:34:57",
-      "reason": "封板资金 0.58 亿 | 炸板 4 次"
-    },
-    {
-      "code": "000555",
-      "name": "神州信息",
-      "industry": "IT服务Ⅱ",
-      "limit_times": 3,
-      "first_time": "09:30:03",
-      "reason": "封板资金 1.67 亿 | 炸板 0 次"
+      "limit_times": 4,
+      "first_time": "14:20:36",
+      "reason": "封板资金 1.22 亿 | 炸板 0 次"
     },
     {
       "code": "603038",
       "name": "华立股份",
       "industry": "装修建材",
-      "limit_times": 2,
-      "first_time": "09:25:02",
-      "reason": "封板资金 1.26 亿 | 炸板 0 次"
-    },
-    {
-      "code": "603838",
-      "name": "四通股份",
-      "industry": "家居用品",
-      "limit_times": 2,
-      "first_time": "09:25:02",
-      "reason": "封板资金 0.9 亿 | 炸板 0 次"
+      "limit_times": 3,
+      "first_time": "09:31:18",
+      "reason": "封板资金 0.62 亿 | 炸板 2 次"
     },
     {
       "code": "002855",
       "name": "捷荣技术",
       "industry": "消费电子",
-      "limit_times": 2,
-      "first_time": "09:30:00",
-      "reason": "封板资金 0.66 亿 | 炸板 0 次"
-    },
-    {
-      "code": "603919",
-      "name": "金徽酒",
-      "industry": "白酒Ⅱ",
-      "limit_times": 2,
-      "first_time": "13:12:02",
-      "reason": "封板资金 0.34 亿 | 炸板 2 次"
+      "limit_times": 3,
+      "first_time": "09:30:06",
+      "reason": "封板资金 0.23 亿 | 炸板 5 次"
     },
     {
       "code": "000521",
       "name": "长虹美菱",
       "industry": "白色家电",
-      "limit_times": 2,
-      "first_time": "09:30:39",
-      "reason": "封板资金 0.64 亿 | 炸板 2 次"
-    },
-    {
-      "code": "603737",
-      "name": "三棵树",
-      "industry": "装修建材",
-      "limit_times": 1,
-      "first_time": "14:10:39",
-      "reason": "封板资金 0.62 亿 | 炸板 0 次"
-    },
-    {
-      "code": "300050",
-      "name": "世纪鼎利",
-      "industry": "通信服务",
-      "limit_times": 1,
-      "first_time": "10:07:18",
-      "reason": "封板资金 0.32 亿 | 炸板 1 次"
-    },
-    {
-      "code": "002713",
-      "name": "东易日盛",
-      "industry": "装修装饰",
-      "limit_times": 1,
-      "first_time": "09:34:36",
-      "reason": "封板资金 0.71 亿 | 炸板 0 次"
+      "limit_times": 3,
+      "first_time": "09:31:33",
+      "reason": "封板资金 1.47 亿 | 炸板 0 次"
     },
     {
       "code": "600280",
       "name": "中央商场",
       "industry": "一般零售",
-      "limit_times": 1,
-      "first_time": "10:15:35",
-      "reason": "封板资金 0.42 亿 | 炸板 0 次"
-    },
-    {
-      "code": "603983",
-      "name": "丸美生物",
-      "industry": "化妆品",
-      "limit_times": 1,
-      "first_time": "09:49:32",
-      "reason": "封板资金 0.33 亿 | 炸板 0 次"
-    },
-    {
-      "code": "000711",
-      "name": "京蓝科技",
-      "industry": "环境治理",
-      "limit_times": 1,
-      "first_time": "09:30:24",
-      "reason": "封板资金 1.42 亿 | 炸板 0 次"
+      "limit_times": 2,
+      "first_time": "09:30:01",
+      "reason": "封板资金 0.74 亿 | 炸板 0 次"
     },
     {
       "code": "601579",
       "name": "会稽山",
       "industry": "非白酒",
-      "limit_times": 1,
-      "first_time": "09:55:00",
-      "reason": "封板资金 1.46 亿 | 炸板 0 次"
-    },
-    {
-      "code": "002372",
-      "name": "伟星新材",
-      "industry": "装修建材",
-      "limit_times": 1,
-      "first_time": "13:40:42",
-      "reason": "封板资金 0.37 亿 | 炸板 1 次"
-    },
-    {
-      "code": "603118",
-      "name": "共进股份",
-      "industry": "通信设备",
-      "limit_times": 1,
-      "first_time": "09:31:28",
-      "reason": "封板资金 1.1 亿 | 炸板 1 次"
-    },
-    {
-      "code": "002173",
-      "name": "创新医疗",
-      "industry": "医疗服务",
-      "limit_times": 1,
-      "first_time": "09:45:30",
-      "reason": "封板资金 0.1 亿 | 炸板 6 次"
-    },
-    {
-      "code": "000786",
-      "name": "北新建材",
-      "industry": "装修建材",
-      "limit_times": 1,
-      "first_time": "14:10:39",
-      "reason": "封板资金 0.38 亿 | 炸板 2 次"
-    },
-    {
-      "code": "300741",
-      "name": "华宝股份",
-      "industry": "化学制品",
-      "limit_times": 1,
-      "first_time": "09:33:09",
-      "reason": "封板资金 0.77 亿 | 炸板 0 次"
+      "limit_times": 2,
+      "first_time": "09:33:42",
+      "reason": "封板资金 0.63 亿 | 炸板 1 次"
     },
     {
       "code": "603112",
       "name": "华翔股份",
       "industry": "家电零部",
-      "limit_times": 1,
-      "first_time": "09:57:41",
-      "reason": "封板资金 0.62 亿 | 炸板 4 次"
-    },
-    {
-      "code": "600059",
-      "name": "古越龙山",
-      "industry": "非白酒",
-      "limit_times": 1,
-      "first_time": "14:20:15",
-      "reason": "封板资金 0.14 亿 | 炸板 4 次"
-    },
-    {
-      "code": "002900",
-      "name": "哈三联",
-      "industry": "化学制药",
-      "limit_times": 1,
-      "first_time": "14:02:45",
-      "reason": "封板资金 0.08 亿 | 炸板 2 次"
+      "limit_times": 2,
+      "first_time": "11:02:28",
+      "reason": "封板资金 0.4 亿 | 炸板 1 次"
     },
     {
       "code": "001306",
       "name": "夏厦精密",
       "industry": "通用设备",
-      "limit_times": 1,
-      "first_time": "10:57:12",
-      "reason": "封板资金 0.5 亿 | 炸板 1 次"
+      "limit_times": 2,
+      "first_time": "14:35:30",
+      "reason": "封板资金 0.02 亿 | 炸板 2 次"
     },
     {
       "code": "603273",
       "name": "天元智能",
       "industry": "工程机械",
-      "limit_times": 1,
-      "first_time": "09:30:26",
-      "reason": "封板资金 0.25 亿 | 炸板 0 次"
-    },
-    {
-      "code": "603708",
-      "name": "家家悦",
-      "industry": "一般零售",
-      "limit_times": 1,
-      "first_time": "10:50:18",
-      "reason": "封板资金 0.3 亿 | 炸板 0 次"
-    },
-    {
-      "code": "002195",
-      "name": "岩山科技",
-      "industry": "IT服务Ⅱ",
-      "limit_times": 1,
-      "first_time": "09:32:33",
-      "reason": "封板资金 3.58 亿 | 炸板 0 次"
-    },
-    {
-      "code": "605338",
-      "name": "巴比食品",
-      "industry": "食品加工",
-      "limit_times": 1,
-      "first_time": "13:44:56",
-      "reason": "封板资金 0.03 亿 | 炸板 3 次"
-    },
-    {
-      "code": "600356",
-      "name": "恒丰纸业",
-      "industry": "造纸",
-      "limit_times": 1,
-      "first_time": "09:34:11",
-      "reason": "封板资金 0.43 亿 | 炸板 2 次"
-    },
-    {
-      "code": "300946",
-      "name": "恒而达",
-      "industry": "通用设备",
-      "limit_times": 1,
-      "first_time": "10:48:30",
-      "reason": "封板资金 0.34 亿 | 炸板 0 次"
-    },
-    {
-      "code": "600983",
-      "name": "惠而浦",
-      "industry": "白色家电",
-      "limit_times": 1,
-      "first_time": "11:10:04",
-      "reason": "封板资金 0.18 亿 | 炸板 5 次"
+      "limit_times": 2,
+      "first_time": "09:36:51",
+      "reason": "封板资金 0.26 亿 | 炸板 0 次"
     },
     {
       "code": "603040",
       "name": "新坐标",
       "industry": "汽车零部",
-      "limit_times": 1,
-      "first_time": "09:58:28",
-      "reason": "封板资金 0.7 亿 | 炸板 0 次"
+      "limit_times": 2,
+      "first_time": "11:14:37",
+      "reason": "封板资金 0.1 亿 | 炸板 4 次"
     },
     {
       "code": "603080",
       "name": "新疆火炬",
       "industry": "燃气Ⅱ",
-      "limit_times": 1,
-      "first_time": "09:46:09",
-      "reason": "封板资金 0.66 亿 | 炸板 0 次"
-    },
-    {
-      "code": "301311",
-      "name": "昆船智能",
-      "industry": "通用设备",
-      "limit_times": 1,
-      "first_time": "09:49:21",
-      "reason": "封板资金 0.38 亿 | 炸板 0 次"
-    },
-    {
-      "code": "002076",
-      "name": "星光股份",
-      "industry": "照明设备",
-      "limit_times": 1,
-      "first_time": "09:38:00",
-      "reason": "封板资金 0.2 亿 | 炸板 0 次"
-    },
-    {
-      "code": "601778",
-      "name": "晶科科技",
-      "industry": "电力",
-      "limit_times": 1,
-      "first_time": "10:35:18",
-      "reason": "封板资金 0.51 亿 | 炸板 1 次"
-    },
-    {
-      "code": "600235",
-      "name": "民丰特纸",
-      "industry": "造纸",
-      "limit_times": 1,
-      "first_time": "09:55:00",
-      "reason": "封板资金 0.02 亿 | 炸板 5 次"
-    },
-    {
-      "code": "000890",
-      "name": "法尔胜",
-      "industry": "环保设备",
-      "limit_times": 1,
-      "first_time": "09:52:33",
-      "reason": "封板资金 0.62 亿 | 炸板 0 次"
-    },
-    {
-      "code": "000062",
-      "name": "深圳华强",
-      "industry": "其他电子",
-      "limit_times": 1,
-      "first_time": "09:55:06",
-      "reason": "封板资金 0.8 亿 | 炸板 4 次"
-    },
-    {
-      "code": "002172",
-      "name": "澳洋健康",
-      "industry": "医疗服务",
-      "limit_times": 1,
-      "first_time": "10:00:15",
-      "reason": "封板资金 1.21 亿 | 炸板 0 次"
-    },
-    {
-      "code": "002568",
-      "name": "百润股份",
-      "industry": "非白酒",
-      "limit_times": 1,
-      "first_time": "10:58:33",
-      "reason": "封板资金 0.29 亿 | 炸板 1 次"
-    },
-    {
-      "code": "002990",
-      "name": "盛视科技",
-      "industry": "计算机设",
-      "limit_times": 1,
-      "first_time": "10:01:15",
-      "reason": "封板资金 0.32 亿 | 炸板 2 次"
-    },
-    {
-      "code": "003005",
-      "name": "竞业达",
-      "industry": "IT服务Ⅱ",
-      "limit_times": 1,
-      "first_time": "09:41:39",
-      "reason": "封板资金 0.83 亿 | 炸板 0 次"
+      "limit_times": 2,
+      "first_time": "10:53:04",
+      "reason": "封板资金 0.44 亿 | 炸板 0 次"
     },
     {
       "code": "002868",
       "name": "绿康生化",
       "industry": "动物保健",
-      "limit_times": 1,
-      "first_time": "09:39:15",
-      "reason": "封板资金 0.05 亿 | 炸板 1 次"
-    },
-    {
-      "code": "003010",
-      "name": "若羽臣",
-      "industry": "互联网电",
-      "limit_times": 1,
-      "first_time": "10:33:21",
-      "reason": "封板资金 0.53 亿 | 炸板 0 次"
+      "limit_times": 2,
+      "first_time": "09:30:09",
+      "reason": "封板资金 0.55 亿 | 炸板 0 次"
     },
     {
       "code": "000721",
       "name": "西安饮食",
       "industry": "酒店餐饮",
+      "limit_times": 2,
+      "first_time": "09:25:00",
+      "reason": "封板资金 1.21 亿 | 炸板 0 次"
+    },
+    {
+      "code": "605179",
+      "name": "一鸣食品",
+      "industry": "饮料乳品",
       "limit_times": 1,
-      "first_time": "09:37:54",
+      "first_time": "09:34:34",
+      "reason": "封板资金 0.32 亿 | 炸板 1 次"
+    },
+    {
+      "code": "603663",
+      "name": "三祥新材",
+      "industry": "化学原料",
+      "limit_times": 1,
+      "first_time": "10:31:15",
+      "reason": "封板资金 1.01 亿 | 炸板 1 次"
+    },
+    {
+      "code": "001282",
+      "name": "三联锻造",
+      "industry": "汽车零部",
+      "limit_times": 1,
+      "first_time": "14:18:24",
+      "reason": "封板资金 0.17 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600838",
+      "name": "上海九百",
+      "industry": "一般零售",
+      "limit_times": 1,
+      "first_time": "10:56:25",
+      "reason": "封板资金 0.54 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600835",
+      "name": "上海机电",
+      "industry": "专用设备",
+      "limit_times": 1,
+      "first_time": "13:53:23",
+      "reason": "封板资金 0.31 亿 | 炸板 0 次"
+    },
+    {
+      "code": "301062",
+      "name": "上海艾录",
+      "industry": "包装印刷",
+      "limit_times": 1,
+      "first_time": "09:49:36",
+      "reason": "封板资金 0.14 亿 | 炸板 1 次"
+    },
+    {
+      "code": "002819",
+      "name": "东方中科",
+      "industry": "通用设备",
+      "limit_times": 1,
+      "first_time": "11:15:33",
+      "reason": "封板资金 0.1 亿 | 炸板 2 次"
+    },
+    {
+      "code": "002086",
+      "name": "东方海洋",
+      "industry": "农产品加",
+      "limit_times": 1,
+      "first_time": "09:38:36",
+      "reason": "封板资金 2.24 亿 | 炸板 1 次"
+    },
+    {
+      "code": "000889",
+      "name": "中嘉博创",
+      "industry": "通信服务",
+      "limit_times": 1,
+      "first_time": "09:48:03",
+      "reason": "封板资金 0.83 亿 | 炸板 0 次"
+    },
+    {
+      "code": "001280",
+      "name": "中国铀业",
+      "industry": "小金属",
+      "limit_times": 1,
+      "first_time": "10:32:36",
+      "reason": "封板资金 0.76 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002467",
+      "name": "二六三",
+      "industry": "通信服务",
+      "limit_times": 1,
+      "first_time": "09:32:24",
+      "reason": "封板资金 0.83 亿 | 炸板 0 次"
+    },
+    {
+      "code": "300695",
+      "name": "兆丰股份",
+      "industry": "汽车零部",
+      "limit_times": 1,
+      "first_time": "10:00:51",
+      "reason": "封板资金 0.42 亿 | 炸板 2 次"
+    },
+    {
+      "code": "600708",
+      "name": "光明地产",
+      "industry": "房地产开",
+      "limit_times": 1,
+      "first_time": "10:45:31",
+      "reason": "封板资金 0.07 亿 | 炸板 1 次"
+    },
+    {
+      "code": "002708",
+      "name": "光洋股份",
+      "industry": "汽车零部",
+      "limit_times": 1,
+      "first_time": "11:03:42",
+      "reason": "封板资金 0.86 亿 | 炸板 1 次"
+    },
+    {
+      "code": "603169",
+      "name": "兰石重装",
+      "industry": "专用设备",
+      "limit_times": 1,
+      "first_time": "09:52:46",
+      "reason": "封板资金 0.54 亿 | 炸板 0 次"
+    },
+    {
+      "code": "300991",
+      "name": "创益通",
+      "industry": "其他电子",
+      "limit_times": 1,
+      "first_time": "09:44:09",
+      "reason": "封板资金 0.84 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002131",
+      "name": "利欧股份",
+      "industry": "通用设备",
+      "limit_times": 1,
+      "first_time": "09:42:36",
+      "reason": "封板资金 3.72 亿 | 炸板 0 次"
+    },
+    {
+      "code": "000788",
+      "name": "北大医药",
+      "industry": "化学制药",
+      "limit_times": 1,
+      "first_time": "14:18:48",
       "reason": "封板资金 0.25 亿 | 炸板 0 次"
     },
     {
-      "code": "002161",
-      "name": "远 望 谷",
-      "industry": "其他电子",
+      "code": "603009",
+      "name": "北特科技",
+      "industry": "汽车零部",
       "limit_times": 1,
-      "first_time": "09:32:30",
-      "reason": "封板资金 0.38 亿 | 炸板 0 次"
+      "first_time": "10:58:43",
+      "reason": "封板资金 1.54 亿 | 炸板 0 次"
     },
     {
-      "code": "002578",
-      "name": "闽发铝业",
-      "industry": "工业金属",
+      "code": "600360",
+      "name": "华微电子",
+      "industry": "半导体",
       "limit_times": 1,
-      "first_time": "09:30:51",
-      "reason": "封板资金 0.56 亿 | 炸板 2 次"
+      "first_time": "11:28:36",
+      "reason": "封板资金 0.26 亿 | 炸板 1 次"
     },
     {
-      "code": "603610",
-      "name": "麒盛科技",
-      "industry": "家居用品",
+      "code": "300809",
+      "name": "华辰装备",
+      "industry": "通用设备",
       "limit_times": 1,
-      "first_time": "09:48:07",
-      "reason": "封板资金 0.55 亿 | 炸板 1 次"
+      "first_time": "13:06:00",
+      "reason": "封板资金 0.51 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600712",
+      "name": "南宁百货",
+      "industry": "一般零售",
+      "limit_times": 1,
+      "first_time": "13:55:21",
+      "reason": "封板资金 0.22 亿 | 炸板 2 次"
+    },
+    {
+      "code": "002297",
+      "name": "博云新材",
+      "industry": "航空装备",
+      "limit_times": 1,
+      "first_time": "09:57:48",
+      "reason": "封板资金 1.18 亿 | 炸板 0 次"
+    },
+    {
+      "code": "603068",
+      "name": "博通集成",
+      "industry": "半导体",
+      "limit_times": 1,
+      "first_time": "11:01:13",
+      "reason": "封板资金 0.32 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600173",
+      "name": "卧龙新能",
+      "industry": "房地产开",
+      "limit_times": 1,
+      "first_time": "11:21:25",
+      "reason": "封板资金 0.2 亿 | 炸板 4 次"
+    },
+    {
+      "code": "002208",
+      "name": "合肥城建",
+      "industry": "房地产开",
+      "limit_times": 1,
+      "first_time": "13:42:03",
+      "reason": "封板资金 0.29 亿 | 炸板 0 次"
+    },
+    {
+      "code": "603011",
+      "name": "合锻智能",
+      "industry": "专用设备",
+      "limit_times": 1,
+      "first_time": "10:12:31",
+      "reason": "封板资金 0.76 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600664",
+      "name": "哈药股份",
+      "industry": "化学制药",
+      "limit_times": 1,
+      "first_time": "10:54:37",
+      "reason": "封板资金 0.86 亿 | 炸板 1 次"
+    },
+    {
+      "code": "600990",
+      "name": "四创电子",
+      "industry": "军工电子",
+      "limit_times": 1,
+      "first_time": "13:02:45",
+      "reason": "封板资金 0.26 亿 | 炸板 2 次"
+    },
+    {
+      "code": "001337",
+      "name": "四川黄金",
+      "industry": "贵金属",
+      "limit_times": 1,
+      "first_time": "10:06:00",
+      "reason": "封板资金 0.53 亿 | 炸板 0 次"
+    },
+    {
+      "code": "605122",
+      "name": "四方新材",
+      "industry": "水泥",
+      "limit_times": 1,
+      "first_time": "10:54:40",
+      "reason": "封板资金 0.25 亿 | 炸板 2 次"
+    },
+    {
+      "code": "002045",
+      "name": "国光电器",
+      "industry": "消费电子",
+      "limit_times": 1,
+      "first_time": "11:24:54",
+      "reason": "封板资金 0.8 亿 | 炸板 0 次"
+    },
+    {
+      "code": "603178",
+      "name": "圣龙股份",
+      "industry": "汽车零部",
+      "limit_times": 1,
+      "first_time": "10:36:16",
+      "reason": "封板资金 0.56 亿 | 炸板 0 次"
+    },
+    {
+      "code": "605388",
+      "name": "均瑶健康",
+      "industry": "饮料乳品",
+      "limit_times": 1,
+      "first_time": "09:31:17",
+      "reason": "封板资金 0.28 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600460",
+      "name": "士兰微",
+      "industry": "半导体",
+      "limit_times": 1,
+      "first_time": "11:28:09",
+      "reason": "封板资金 1.41 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002531",
+      "name": "天顺风能",
+      "industry": "风电设备",
+      "limit_times": 1,
+      "first_time": "11:17:39",
+      "reason": "封板资金 0.78 亿 | 炸板 0 次"
+    },
+    {
+      "code": "603001",
+      "name": "奥康国际",
+      "industry": "服装家纺",
+      "limit_times": 1,
+      "first_time": "10:32:09",
+      "reason": "封板资金 0.46 亿 | 炸板 1 次"
+    },
+    {
+      "code": "002338",
+      "name": "奥普光电",
+      "industry": "军工电子",
+      "limit_times": 1,
+      "first_time": "10:01:36",
+      "reason": "封板资金 0.59 亿 | 炸板 0 次"
+    },
+    {
+      "code": "688613",
+      "name": "奥精医疗",
+      "industry": "医疗器械",
+      "limit_times": 1,
+      "first_time": "10:46:13",
+      "reason": "封板资金 0.29 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600467",
+      "name": "好当家",
+      "industry": "渔业",
+      "limit_times": 1,
+      "first_time": "09:45:09",
+      "reason": "封板资金 0.38 亿 | 炸板 4 次"
+    },
+    {
+      "code": "603036",
+      "name": "如通股份",
+      "industry": "专用设备",
+      "limit_times": 1,
+      "first_time": "10:33:15",
+      "reason": "封板资金 0.46 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002849",
+      "name": "威星智能",
+      "industry": "通用设备",
+      "limit_times": 1,
+      "first_time": "11:20:09",
+      "reason": "封板资金 0.02 亿 | 炸板 0 次"
+    },
+    {
+      "code": "000526",
+      "name": "学大教育",
+      "industry": "教育",
+      "limit_times": 1,
+      "first_time": "10:45:27",
+      "reason": "封板资金 0.21 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002164",
+      "name": "宁波东力",
+      "industry": "通用设备",
+      "limit_times": 1,
+      "first_time": "13:12:09",
+      "reason": "封板资金 0.13 亿 | 炸板 3 次"
+    },
+    {
+      "code": "002272",
+      "name": "川润股份",
+      "industry": "通用设备",
+      "limit_times": 1,
+      "first_time": "09:50:15",
+      "reason": "封板资金 0.54 亿 | 炸板 2 次"
+    },
+    {
+      "code": "002897",
+      "name": "意华股份",
+      "industry": "通信设备",
+      "limit_times": 1,
+      "first_time": "09:45:03",
+      "reason": "封板资金 1.13 亿 | 炸板 1 次"
+    },
+    {
+      "code": "000506",
+      "name": "招金黄金",
+      "industry": "贵金属",
+      "limit_times": 1,
+      "first_time": "10:38:42",
+      "reason": "封板资金 0.14 亿 | 炸板 2 次"
+    },
+    {
+      "code": "002123",
+      "name": "梦网科技",
+      "industry": "通信服务",
+      "limit_times": 1,
+      "first_time": "13:41:42",
+      "reason": "封板资金 0.26 亿 | 炸板 0 次"
+    },
+    {
+      "code": "603098",
+      "name": "森特股份",
+      "industry": "专业工程",
+      "limit_times": 1,
+      "first_time": "09:32:04",
+      "reason": "封板资金 0.52 亿 | 炸板 0 次"
+    },
+    {
+      "code": "001223",
+      "name": "欧克科技",
+      "industry": "自动化设",
+      "limit_times": 1,
+      "first_time": "13:58:24",
+      "reason": "封板资金 0.21 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002456",
+      "name": "欧菲光",
+      "industry": "光学光电",
+      "limit_times": 1,
+      "first_time": "09:54:48",
+      "reason": "封板资金 1.9 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600418",
+      "name": "江淮汽车",
+      "industry": "商用车",
+      "limit_times": 1,
+      "first_time": "10:33:50",
+      "reason": "封板资金 1.5 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002843",
+      "name": "泰嘉股份",
+      "industry": "通用设备",
+      "limit_times": 1,
+      "first_time": "09:33:15",
+      "reason": "封板资金 1.28 亿 | 炸板 0 次"
+    },
+    {
+      "code": "688787",
+      "name": "海天瑞声",
+      "industry": "IT服务Ⅱ",
+      "limit_times": 1,
+      "first_time": "11:11:36",
+      "reason": "封板资金 0.84 亿 | 炸板 0 次"
+    },
+    {
+      "code": "000017",
+      "name": "深中华A",
+      "industry": "饰品",
+      "limit_times": 1,
+      "first_time": "09:50:57",
+      "reason": "封板资金 0.39 亿 | 炸板 0 次"
+    },
+    {
+      "code": "603978",
+      "name": "深圳新星",
+      "industry": "金属新材",
+      "limit_times": 1,
+      "first_time": "11:10:28",
+      "reason": "封板资金 0.11 亿 | 炸板 0 次"
+    },
+    {
+      "code": "300696",
+      "name": "爱乐达",
+      "industry": "航空装备",
+      "limit_times": 1,
+      "first_time": "10:02:54",
+      "reason": "封板资金 0.22 亿 | 炸板 2 次"
+    },
+    {
+      "code": "002069",
+      "name": "獐子岛",
+      "industry": "渔业",
+      "limit_times": 1,
+      "first_time": "10:58:24",
+      "reason": "封板资金 0.75 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002735",
+      "name": "王子新材",
+      "industry": "包装印刷",
+      "limit_times": 1,
+      "first_time": "10:33:27",
+      "reason": "封板资金 0.54 亿 | 炸板 2 次"
+    },
+    {
+      "code": "603803",
+      "name": "瑞斯康达",
+      "industry": "通信设备",
+      "limit_times": 1,
+      "first_time": "09:41:16",
+      "reason": "封板资金 0.62 亿 | 炸板 1 次"
+    },
+    {
+      "code": "603893",
+      "name": "瑞芯微",
+      "industry": "半导体",
+      "limit_times": 1,
+      "first_time": "11:01:39",
+      "reason": "封板资金 1.79 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002997",
+      "name": "瑞鹄模具",
+      "industry": "汽车零部",
+      "limit_times": 1,
+      "first_time": "11:19:15",
+      "reason": "封板资金 0.13 亿 | 炸板 2 次"
+    },
+    {
+      "code": "603360",
+      "name": "百傲化学",
+      "industry": "农化制品",
+      "limit_times": 1,
+      "first_time": "09:46:09",
+      "reason": "封板资金 0.47 亿 | 炸板 1 次"
+    },
+    {
+      "code": "002696",
+      "name": "百洋股份",
+      "industry": "饲料",
+      "limit_times": 1,
+      "first_time": "13:38:42",
+      "reason": "封板资金 0.55 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002331",
+      "name": "皖通科技",
+      "industry": "IT服务Ⅱ",
+      "limit_times": 1,
+      "first_time": "09:51:18",
+      "reason": "封板资金 0.62 亿 | 炸板 0 次"
+    },
+    {
+      "code": "301226",
+      "name": "祥明智能",
+      "industry": "电机Ⅱ",
+      "limit_times": 1,
+      "first_time": "13:36:12",
+      "reason": "封板资金 0.11 亿 | 炸板 0 次"
+    },
+    {
+      "code": "000573",
+      "name": "粤宏远Ａ",
+      "industry": "房地产开",
+      "limit_times": 1,
+      "first_time": "14:41:42",
+      "reason": "封板资金 0.16 亿 | 炸板 0 次"
+    },
+    {
+      "code": "000525",
+      "name": "红太阳",
+      "industry": "农化制品",
+      "limit_times": 1,
+      "first_time": "09:37:48",
+      "reason": "封板资金 0.69 亿 | 炸板 0 次"
+    },
+    {
+      "code": "688449",
+      "name": "联芸科技",
+      "industry": "半导体",
+      "limit_times": 1,
+      "first_time": "14:26:26",
+      "reason": "封板资金 0.39 亿 | 炸板 0 次"
+    },
+    {
+      "code": "688669",
+      "name": "聚石化学",
+      "industry": "塑料",
+      "limit_times": 1,
+      "first_time": "14:43:27",
+      "reason": "封板资金 0.16 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600391",
+      "name": "航发科技",
+      "industry": "航空装备",
+      "limit_times": 1,
+      "first_time": "09:44:08",
+      "reason": "封板资金 0.66 亿 | 炸板 1 次"
+    },
+    {
+      "code": "600343",
+      "name": "航天动力",
+      "industry": "通用设备",
+      "limit_times": 1,
+      "first_time": "14:41:50",
+      "reason": "封板资金 0.23 亿 | 炸板 0 次"
+    },
+    {
+      "code": "000547",
+      "name": "航天发展",
+      "industry": "军工电子",
+      "limit_times": 1,
+      "first_time": "13:50:39",
+      "reason": "封板资金 0.71 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600879",
+      "name": "航天电子",
+      "industry": "航天装备",
+      "limit_times": 1,
+      "first_time": "14:35:11",
+      "reason": "封板资金 0.68 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002899",
+      "name": "英派斯",
+      "industry": "文娱用品",
+      "limit_times": 1,
+      "first_time": "13:39:18",
+      "reason": "封板资金 0.12 亿 | 炸板 0 次"
+    },
+    {
+      "code": "000668",
+      "name": "荣丰控股",
+      "industry": "房地产开",
+      "limit_times": 1,
+      "first_time": "09:54:54",
+      "reason": "封板资金 0.73 亿 | 炸板 0 次"
+    },
+    {
+      "code": "000678",
+      "name": "襄阳轴承",
+      "industry": "汽车零部",
+      "limit_times": 1,
+      "first_time": "11:03:09",
+      "reason": "封板资金 1.26 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600505",
+      "name": "西昌电力",
+      "industry": "电力",
+      "limit_times": 1,
+      "first_time": "09:39:45",
+      "reason": "封板资金 0.03 亿 | 炸板 5 次"
+    },
+    {
+      "code": "002149",
+      "name": "西部材料",
+      "industry": "小金属",
+      "limit_times": 1,
+      "first_time": "11:21:21",
+      "reason": "封板资金 1.21 亿 | 炸板 0 次"
+    },
+    {
+      "code": "603316",
+      "name": "诚邦股份",
+      "industry": "半导体",
+      "limit_times": 1,
+      "first_time": "09:30:41",
+      "reason": "封板资金 0.64 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002692",
+      "name": "远程股份",
+      "industry": "电网设备",
+      "limit_times": 1,
+      "first_time": "09:30:00",
+      "reason": "封板资金 0.36 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002811",
+      "name": "郑中设计",
+      "industry": "装修装饰",
+      "limit_times": 1,
+      "first_time": "13:29:06",
+      "reason": "封板资金 0.5 亿 | 炸板 1 次"
+    },
+    {
+      "code": "603270",
+      "name": "金帝股份",
+      "industry": "通用设备",
+      "limit_times": 1,
+      "first_time": "14:19:11",
+      "reason": "封板资金 0.39 亿 | 炸板 1 次"
+    },
+    {
+      "code": "603396",
+      "name": "金辰股份",
+      "industry": "光伏设备",
+      "limit_times": 1,
+      "first_time": "13:49:36",
+      "reason": "封板资金 0.31 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600255",
+      "name": "鑫科材料",
+      "industry": "金属新材",
+      "limit_times": 1,
+      "first_time": "09:25:02",
+      "reason": "封板资金 0.63 亿 | 炸板 0 次"
+    },
+    {
+      "code": "002786",
+      "name": "银宝山新",
+      "industry": "专用设备",
+      "limit_times": 1,
+      "first_time": "09:34:06",
+      "reason": "封板资金 0.77 亿 | 炸板 0 次"
+    },
+    {
+      "code": "603897",
+      "name": "长城科技",
+      "industry": "电网设备",
+      "limit_times": 1,
+      "first_time": "13:14:05",
+      "reason": "封板资金 0.21 亿 | 炸板 2 次"
+    },
+    {
+      "code": "603466",
+      "name": "风语筑",
+      "industry": "数字媒体",
+      "limit_times": 1,
+      "first_time": "10:01:13",
+      "reason": "封板资金 0.54 亿 | 炸板 2 次"
+    },
+    {
+      "code": "600162",
+      "name": "香江控股",
+      "industry": "房地产开",
+      "limit_times": 1,
+      "first_time": "13:00:03",
+      "reason": "封板资金 0.46 亿 | 炸板 1 次"
+    },
+    {
+      "code": "002955",
+      "name": "鸿合科技",
+      "industry": "光学光电",
+      "limit_times": 1,
+      "first_time": "11:17:21",
+      "reason": "封板资金 0.41 亿 | 炸板 2 次"
+    },
+    {
+      "code": "603051",
+      "name": "鹿山新材",
+      "industry": "化学制品",
+      "limit_times": 1,
+      "first_time": "10:07:34",
+      "reason": "封板资金 0.67 亿 | 炸板 1 次"
+    },
+    {
+      "code": "603990",
+      "name": "麦迪科技",
+      "industry": "软件开发",
+      "limit_times": 1,
+      "first_time": "10:22:47",
+      "reason": "封板资金 0.33 亿 | 炸板 1 次"
+    },
+    {
+      "code": "600510",
+      "name": "黑牡丹",
+      "industry": "房地产开",
+      "limit_times": 1,
+      "first_time": "10:16:51",
+      "reason": "封板资金 0.12 亿 | 炸板 2 次"
+    },
+    {
+      "code": "000716",
+      "name": "黑芝麻",
+      "industry": "休闲食品",
+      "limit_times": 1,
+      "first_time": "09:31:15",
+      "reason": "封板资金 0.55 亿 | 炸板 0 次"
+    },
+    {
+      "code": "600592",
+      "name": "龙溪股份",
+      "industry": "通用设备",
+      "limit_times": 1,
+      "first_time": "11:02:18",
+      "reason": "封板资金 0.4 亿 | 炸板 0 次"
     }
   ]
 }

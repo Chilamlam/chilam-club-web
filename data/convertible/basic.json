@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07T18:40:08.736295+08:00",
+  "generated_at": "2026-12-08T18:40:53.632409+08:00",
   "rows": [
     {
       "ts_code": "128044.SZ",
@@ -37,7 +37,7 @@
       "stk_code": "601108.SH",
       "stk_short_name": "财通证券",
       "conv_price": 7.98,
-      "remain_size": 3798102397.38,
+      "remain_size": 3797754485.34,
       "list_date": "20201228",
       "delist_date": "20261210"
     },
@@ -47,7 +47,7 @@
       "stk_code": "000552.SZ",
       "stk_short_name": "甘肃能化",
       "conv_price": 2.93,
-      "remain_size": 1946053100.0,
+      "remain_size": 1946025700.0,
       "list_date": "20210122",
       "delist_date": "20261210"
     },
@@ -57,9 +57,9 @@
       "stk_code": "300707.SZ",
       "stk_short_name": "威唐工业",
       "conv_price": 14.97,
-      "remain_size": 300185400.0,
+      "remain_size": 300163500.0,
       "list_date": "20210106",
-      "delist_date": ""
+      "delist_date": "20261215"
     },
     {
       "ts_code": "128142.SZ",
@@ -67,7 +67,7 @@
       "stk_code": "002946.SZ",
       "stk_short_name": "新乳业",
       "conv_price": 17.5,
-      "remain_size": 717564000.0,
+      "remain_size": 717551000.0,
       "list_date": "20210119",
       "delist_date": ""
     },
@@ -87,7 +87,7 @@
       "stk_code": "603979.SH",
       "stk_short_name": "金诚信",
       "conv_price": 11.12,
-      "remain_size": 234515797.28,
+      "remain_size": 198815026.16,
       "list_date": "20210114",
       "delist_date": "20261223"
     },
@@ -97,7 +97,7 @@
       "stk_code": "300196.SZ",
       "stk_short_name": "长海股份",
       "conv_price": 14.79,
-      "remain_size": 544430000.0,
+      "remain_size": 544396000.0,
       "list_date": "20210115",
       "delist_date": ""
     },
@@ -117,7 +117,7 @@
       "stk_code": "603501.SH",
       "stk_short_name": "豪威集团",
       "conv_price": 159.02,
-      "remain_size": 2431899688.76,
+      "remain_size": 2431898734.64,
       "list_date": "20210122",
       "delist_date": "20261228"
     },
@@ -192,16 +192,6 @@
       "delist_date": ""
     },
     {
-      "ts_code": "127033.SZ",
-      "bond_short_name": "中装转2",
-      "stk_code": "002822.SZ",
-      "stk_short_name": "ST中装",
-      "conv_price": 3.79,
-      "remain_size": 9180800.0,
-      "list_date": "20210524",
-      "delist_date": "20261210"
-    },
-    {
       "ts_code": "123113.SZ",
       "bond_short_name": "仙乐转债",
       "stk_code": "300791.SZ",
@@ -227,7 +217,7 @@
       "stk_code": "002887.SZ",
       "stk_short_name": "绿茵生态",
       "conv_price": 8.0,
-      "remain_size": 427887000.0,
+      "remain_size": 427877000.0,
       "list_date": "20210528",
       "delist_date": ""
     },
@@ -466,7 +456,7 @@
       "bond_short_name": "奥飞转债",
       "stk_code": "300738.SZ",
       "stk_short_name": "奥飞数据",
-      "conv_price": 10.05,
+      "conv_price": 10.03,
       "remain_size": 315912800.0,
       "list_date": "20211222",
       "delist_date": ""
@@ -1087,7 +1077,7 @@
       "stk_code": "688779.SH",
       "stk_short_name": "五矿新能",
       "conv_price": 15.49,
-      "remain_size": 3249776043.2,
+      "remain_size": 3249773069.12,
       "list_date": "20221107",
       "delist_date": ""
     },
@@ -1867,7 +1857,7 @@
       "stk_code": "003036.SZ",
       "stk_short_name": "泰坦股份",
       "conv_price": 13.17,
-      "remain_size": 287398200.0,
+      "remain_size": 287392200.0,
       "list_date": "20231115",
       "delist_date": ""
     },
@@ -2317,7 +2307,7 @@
       "stk_code": "003816.SZ",
       "stk_short_name": "中国广核",
       "conv_price": 3.58,
-      "remain_size": 1663463200.0,
+      "remain_size": 1140960400.0,
       "list_date": "20250725",
       "delist_date": ""
     },
@@ -2677,7 +2667,7 @@
       "stk_code": "300881.SZ",
       "stk_short_name": "盛德鑫泰",
       "conv_price": 53.43,
-      "remain_size": 405096800.0,
+      "remain_size": 405095800.0,
       "list_date": "20260612",
       "delist_date": ""
     },
@@ -3267,7 +3257,7 @@
       "stk_code": "600900.SH",
       "stk_short_name": "长江电力",
       "conv_price": 21.2,
-      "remain_size": 5625995410.0,
+      "remain_size": 5602058490.0,
       "list_date": "20220608",
       "delist_date": ""
     },
