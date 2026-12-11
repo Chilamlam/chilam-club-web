@@ -109,6 +109,7 @@ def get_fast_news(force: bool = False, limit: int = 40) -> dict:
             with _mem_lock:
                 _mem_cache["fast_news"] = (now, result)
             _write_disk_snapshot("fast_news", result)
+            _append_rolling_7d_news(items)
             return result
     except Exception:
         pass
@@ -145,6 +146,114 @@ def get_fast_news_cached_or_bg(limit: int = 12) -> dict:
     if snap and snap.get("items"):
         return snap
     return {"status": "loading", "stale": False, "items": []}
+
+
+# ==================== 1b. 7-Day Lightweight Rolling News Archive & On-Demand Stock Notices ====================
+
+_archive_lock = threading.Lock()
+
+
+def _append_rolling_7d_news(new_items: list[dict]) -> None:
+    """Maintain a tiny (~1.5 MB) 7-day rolling fast-news archive on disk (zero DB overhead)."""
+    if not new_items:
+        return
+    cutoff = (datetime.now(CST) - timedelta(days=7)).strftime("%Y-%m-%d %H:%M:%S")
+    with _archive_lock:
+        existing = (_read_disk_snapshot("news_archive_7d") or {}).get("items") or []
+        by_id: dict[str, dict] = {}
+        for row in existing + new_items:
+            if not isinstance(row, dict) or not row.get("id"):
+                continue
+            t = str(row.get("time") or "")
+            if t and t < cutoff:
+                continue
+            by_id[str(row["id"])] = {
+                "id": str(row["id"]),
+                "title": str(row.get("title") or ""),
+                "summary": str(row.get("summary") or "")[:160],
+                "time": t,
+                "url": str(row.get("url") or ""),
+            }
+        merged = sorted(by_id.values(), key=lambda r: r["time"], reverse=True)[:5000]
+        _write_disk_snapshot("news_archive_7d", {"updated_at": _now_iso(), "count": len(merged), "items": merged})
+
+
+def search_rolling_7d_news(keywords: list[str], limit: int = 15) -> dict[str, Any]:
+    """Search the lightweight 7-day rolling fast-news archive (<5ms, zero DB)."""
+    kws = [str(k).strip().casefold() for k in keywords if str(k).strip() and len(str(k).strip()) >= 2]
+    snap = _read_disk_snapshot("news_archive_7d") or _read_disk_snapshot("fast_news") or {}
+    items = snap.get("items") or []
+    matched = []
+    if kws:
+        for row in items:
+            blob = f"{row.get('title', '')} {row.get('summary', '')}".casefold()
+            hit_kw = next((k for k in kws if k in blob), None)
+            if hit_kw:
+                matched.append({**row, "matched_keyword": hit_kw})
+                if len(matched) >= limit:
+                    break
+    return {
+        "archive_count": len(items),
+        "updated_at": snap.get("updated_at") or snap.get("fetched_at") or "",
+        "items": matched,
+    }
+
+
+def fetch_stock_notices(raw_symbol: str, page_size: int = 12) -> dict[str, Any]:
+    """On-demand per-stock official exchange announcements (10-min memory cache, 0 idle CPU)."""
+    code6 = re.sub(r"\D", "", str(raw_symbol or ""))[:6]
+    if len(code6) != 6:
+        return {"status": "unavailable", "items": []}
+    cache_key = f"notices:{code6}"
+    now = time.monotonic()
+    with _mem_lock:
+        hit = _mem_cache.get(cache_key)
+        if hit and now - hit[0] < 600.0:
+            return hit[1]
+
+    url = (
+        "https://np-anotice-stock.eastmoney.com/api/security/ann"
+        f"?sr=-1&page_size={min(max(page_size, 5), 20)}&page_index=1&ann_type=A&stock_list={code6}&f_node=0&s_node=0"
+    )
+    cutoff_7d = (datetime.now(CST) - timedelta(days=7)).strftime("%Y-%m-%d")
+    try:
+        d = json.loads(_http_get(url, _UA_EM, timeout=6.0))
+        rows = (d.get("data") or {}).get("list") or []
+        items = []
+        for r in rows:
+            art = str(r.get("art_code") or "")
+            dt_s = str(r.get("notice_date") or "")[:10]
+            title = str(r.get("title") or "").strip()
+            cols = [c.get("column_name") for c in (r.get("columns") or []) if isinstance(c, dict) and c.get("column_name")]
+            if title:
+                items.append({
+                    "id": art or f"{code6}_{dt_s}_{len(items)}",
+                    "date": dt_s,
+                    "within_7d": bool(dt_s and dt_s >= cutoff_7d),
+                    "title": title,
+                    "category": cols[0] if cols else "公司公告",
+                    "url": f"https://data.eastmoney.com/notices/detail/{code6}/{art}.html" if art else f"https://data.eastmoney.com/notices/stock/{code6}.html",
+                })
+        res = {"status": "ok", "fetched_at": _now_iso(), "items": items}
+        with _mem_lock:
+            if len(_mem_cache) > 128:
+                _mem_cache.clear()
+            _mem_cache[cache_key] = (now, res)
+        return res
+    except Exception:
+        return {"status": "unavailable", "fetched_at": "", "items": []}
+
+
+def start_news_archive_daemon() -> None:
+    """Ultra-lightweight background loop (every 10 min) keeping the 7-day news archive fresh."""
+    def _loop():
+        while True:
+            try:
+                get_fast_news(force=True, limit=50)
+            except Exception:
+                pass
+            time.sleep(600)
+    threading.Thread(target=_loop, daemon=True, name="chilam-news-archive").start()
 
 
 # ==================== 2. Global Core Assets (全球资产，多源兜底) ====================

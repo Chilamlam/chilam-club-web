@@ -137,6 +137,16 @@ class TestApiV2(unittest.TestCase):
         self.assertIn("price_vs_news", res["grounded"])
         self.assertIn("highlight_industry_codes", res["grounded"])
 
+    def test_industry_drilldown_and_stock_7d_news(self):
+        st, d = call_json("GET", "/api/v2/themes/industry/801082.SI/stocks")
+        self.assertEqual(st, 200)
+        self.assertTrue(d["ok"])
+        self.assertIn("stocks", d)
+        st2, n = call_json("GET", "/api/v2/stocks/600519.SH/news")
+        self.assertEqual(st2, 200)
+        self.assertTrue(n["ok"])
+        self.assertGreaterEqual(len(n["external_links"]), 4)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Flame, Layers, Radar, GitCompareArrows, ChevronDown, ChevronRight, Star, Zap } from 'lucide-react'
+import { Flame, Layers, Radar, GitCompareArrows, ChevronDown, ChevronRight, Star, Zap, Newspaper, X } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { EChart } from '../components/EChart'
 import { CatalystWorkbench } from '../components/CatalystWorkbench'
+import { StockNewsModal } from '../components/StockNewsModal'
 
 export function MarketThemesPage() {
   const [params, setParams] = useSearchParams()
@@ -21,6 +22,24 @@ export function MarketThemesPage() {
   const [expandedTheme, setExpandedTheme] = useState<string | null>(null)
   const [indSearch, setIndSearch] = useState('')
   const [onlyHit, setOnlyHit] = useState(false)
+
+  // SW L2 Industry Constituent Drilldown state
+  const [drillCode, setDrillCode] = useState<string | null>(null)
+  const [drillData, setDrillData] = useState<any>(null)
+  const [drillLoading, setDrillLoading] = useState(false)
+  const [drillSort, setDrillSort] = useState<'default' | 'pct' | 'r10' | 'r20' | 'rps'>('default')
+  const [newsModalStock, setNewsModalStock] = useState<{ code: string; name: string } | null>(null)
+
+  const openIndustryDrill = (code: string) => {
+    if (!code) return
+    setDrillCode(code)
+    setDrillLoading(true)
+    setDrillSort('default')
+    apiGet(`/api/v2/themes/industry/${encodeURIComponent(code)}/stocks`)
+      .then(setDrillData)
+      .catch(() => setDrillData(null))
+      .finally(() => setDrillLoading(false))
+  }
 
   // Concept intersection state (via /api/qp/concept_cross/*)
   const [crossOptions, setCrossOptions] = useState<any[]>([])
@@ -167,6 +186,15 @@ export function MarketThemesPage() {
       .sort((a, b) => Number(b.is_hit) - Number(a.is_hit) || (b.amt_pct ?? -1) - (a.amt_pct ?? -1))
   }, [themes, onlyHit, indSearch])
 
+  const sortedDrillStocks = useMemo(() => {
+    const list: any[] = [...(drillData?.stocks || [])]
+    if (drillSort === 'pct') list.sort((a, b) => (b.pct_chg ?? -999) - (a.pct_chg ?? -999))
+    else if (drillSort === 'r10') list.sort((a, b) => (b.ret_10d ?? -999) - (a.ret_10d ?? -999))
+    else if (drillSort === 'r20') list.sort((a, b) => (b.ret_20d ?? -999) - (a.ret_20d ?? -999))
+    else if (drillSort === 'rps') list.sort((a, b) => (b.rps50 ?? -1) - (a.rps50 ?? -1))
+    return list
+  }, [drillData, drillSort])
+
   const derived = market?.derived || {}
   const rot = themes?.rotation || {}
   const lt = themes?.limit_themes || {}
@@ -206,6 +234,10 @@ export function MarketThemesPage() {
         <CatalystWorkbench
           industryRows={isig.rows || []}
           thresholds={isig.thresholds || { mv_pct_max: 30, amt_pct_min: 80 }}
+          onSelectIndustry={(code) => {
+            switchTab('industry')
+            openIndustryDrill(code)
+          }}
         />
       )}
 
@@ -422,15 +454,160 @@ export function MarketThemesPage() {
                   .filter((r: any) => r.is_hit)
                   .sort((a: any, b: any) => (b.amt_pct ?? 0) - (a.amt_pct ?? 0))
                   .map((r: any) => (
-                    <span key={r.code} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg badge-signal text-xs font-semibold tabular-nums">
+                    <button
+                      key={r.code}
+                      onClick={() => openIndustryDrill(r.code)}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold tabular-nums transition-all cursor-pointer border ${
+                        drillCode === r.code
+                          ? 'bg-[var(--signal)] text-white border-[var(--signal)]'
+                          : 'badge-signal border-amber-500/30 hover:border-[var(--signal)]'
+                      }`}
+                    >
                       <span>{r.name}</span>
-                      <span className="opacity-75 text-[11px]">市值 {fmtNum(r.mv_pct, 0)}% / 热度 {fmtNum(r.amt_pct, 0)}%</span>
-                    </span>
+                      <span className="opacity-80 text-[11px]">市值 {fmtNum(r.mv_pct, 0)}% / 热度 {fmtNum(r.amt_pct, 0)}% · 点看成分股</span>
+                    </button>
                   ))}
               </div>
             )}
-            {industryScatterOption ? <EChart option={industryScatterOption} height={380} /> : <div className="py-12 text-center text-xs text-[var(--text-muted)]">暂无行业信号数据</div>}
+            <div className="text-[11px] text-[var(--text-muted)]">
+              提示：点击象限图中<strong>任意圆点</strong>、上方命中筹码或下方行业表格任意行，即可展开该行业全部成分股（含实时涨跌、10/20日涨幅、RPS 与近7日消息回溯）。
+            </div>
+            {industryScatterOption ? (
+              <EChart
+                option={industryScatterOption}
+                height={380}
+                onPointClick={(p) => {
+                  const code = p?.data?.meta?.code
+                  if (code) openIndustryDrill(code)
+                }}
+              />
+            ) : (
+              <div className="py-12 text-center text-xs text-[var(--text-muted)]">暂无行业信号数据</div>
+            )}
           </div>
+
+          {/* Interactive SW L2 Constituent Stock Drilldown Panel */}
+          {drillCode && (
+            <div className="card p-4 sm:p-5 space-y-3 border-[var(--accent)]/40 min-w-0 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-[var(--border-subtle)]">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-bold text-base">
+                      {drillData?.industry?.name || drillCode} · 行业成分股钻取
+                    </h3>
+                    {drillData?.industry?.l1_name && (
+                      <span className="text-xs px-2 py-0.5 rounded badge-accent font-medium">{drillData.industry.l1_name}</span>
+                    )}
+                    <span className="text-xs text-[var(--text-muted)] tabular-nums">
+                      共 {drillData?.count ?? '—'} 只 · {drillData?.source || ''}
+                    </span>
+                  </div>
+                  {drillData?.industry && (
+                    <div className="text-xs text-[var(--text-muted)] mt-1 tabular-nums">
+                      市值分位 <strong>{fmtNum(drillData.industry.mv_pct, 1)}%</strong> · 成交热度 <strong>{fmtNum(drillData.industry.amt_pct, 1)}%</strong> · 行业涨跌 <strong className={pctColorClass(drillData.industry.pct_chg)}>{fmtPct(drillData.industry.pct_chg)}</strong>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="flex gap-1 p-0.5 rounded-lg bg-[var(--bg-muted)] text-[11px]">
+                    {([['default', '综合强度'], ['pct', '今日涨跌'], ['r10', '10日涨幅'], ['r20', '20日涨幅'], ['rps', 'RPS50']] as const).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        onClick={() => setDrillSort(k)}
+                        className={`px-2 py-1 rounded-md font-semibold ${drillSort === k ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-muted)]'}`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    onClick={() => { setDrillCode(null); setDrillData(null) }}
+                    className="p-1.5 rounded-lg hover:bg-[var(--bg-muted)] text-[var(--text-muted)]"
+                    aria-label="收起成分股"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {drillLoading ? (
+                <div className="py-10 text-center text-xs text-[var(--text-muted)]">正在拉取申万官方成分股与 10/20 日区间涨跌幅…</div>
+              ) : sortedDrillStocks.length > 0 ? (
+                <div className="overflow-x-auto max-h-[460px]">
+                  <table className="w-full text-xs tabular-nums">
+                    <thead className="sticky top-0 bg-[var(--bg-surface)]">
+                      <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                        <th className="py-2 pr-2">标的</th>
+                        <th className="py-2 pr-2 text-right">现价 / 今日</th>
+                        <th className="py-2 pr-2 text-right">10日涨幅</th>
+                        <th className="py-2 pr-2 text-right">20日涨幅</th>
+                        <th className="py-2 pr-2 text-right">RPS50</th>
+                        <th className="py-2 pr-2">概念题材 / 站内信号</th>
+                        <th className="py-2 text-right">消息回溯 / 自选</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                      {sortedDrillStocks.map((s: any) => {
+                        const watched = isWatched(s.code)
+                        return (
+                          <tr key={s.code} onClick={() => openStock(s.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
+                            <td className="py-2.5 pr-2 whitespace-nowrap">
+                              <div className="font-semibold text-[var(--text-primary)]">{s.name}</div>
+                              <div className="text-[10px] font-mono text-[var(--text-muted)]">{s.code}</div>
+                            </td>
+                            <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                              <span className="font-semibold">{fmtNum(s.price)}</span>
+                              <span className={`ml-1.5 font-bold ${pctColorClass(s.pct_chg)}`}>{fmtPct(s.pct_chg)}</span>
+                              {s.live_tag && (
+                                <span className={`ml-1 text-[10px] px-1 rounded font-semibold ${toneClass(s.live_tone)}`}>{s.live_tag}</span>
+                              )}
+                            </td>
+                            <td className={`py-2.5 pr-2 text-right font-semibold ${pctColorClass(s.ret_10d)}`}>{fmtPct(s.ret_10d)}</td>
+                            <td className={`py-2.5 pr-2 text-right font-semibold ${pctColorClass(s.ret_20d)}`}>{fmtPct(s.ret_20d)}</td>
+                            <td className="py-2.5 pr-2 text-right font-bold text-[var(--accent)]">{s.rps50 != null ? fmtNum(s.rps50, 1) : '—'}</td>
+                            <td className="py-2.5 pr-2 max-w-[210px]">
+                              <div className="flex flex-wrap gap-1">
+                                {(s.badges || []).slice(0, 2).map((b: any) => (
+                                  <span key={b.label} className={`text-[10px] px-1.5 py-0.2 rounded font-medium ${toneClass(b.tone)}`}>{b.label}</span>
+                                ))}
+                                {(s.themes || []).slice(0, 1).map((t: string) => (
+                                  <span key={t} className="text-[10px] text-[var(--text-muted)] truncate max-w-[160px]" title={t}>{t}</span>
+                                ))}
+                                {(!s.badges?.length && !s.themes?.length) && <span className="text-[var(--text-faint)]">—</span>}
+                              </div>
+                            </td>
+                            <td className="py-2.5 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setNewsModalStock({ code: s.code, name: s.name })
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--bg-muted)] hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] text-[11px] font-semibold transition-colors"
+                                  title="查该股近7日公告、快讯与全网外链"
+                                >
+                                  <Newspaper className="w-3 h-3" /> 近7日消息
+                                </button>
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); toggleWatchlist(s.code) }}
+                                  className="p-1 rounded-md hover:bg-[var(--bg-muted)]"
+                                >
+                                  <Star className={`w-3.5 h-3.5 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="py-8 text-center text-xs text-[var(--text-muted)]">暂未取到该行业成分股列表。</div>
+              )}
+            </div>
+          )}
 
           <div className="card p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -463,8 +640,12 @@ export function MarketThemesPage() {
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
                   {filteredIndustries.map((r: any) => (
-                    <tr key={r.code} className="hover:bg-[var(--bg-subtle)]">
-                      <td className="py-2 font-semibold">{r.name}</td>
+                    <tr
+                      key={r.code}
+                      onClick={() => openIndustryDrill(r.code)}
+                      className={`hover:bg-[var(--accent-soft)]/50 cursor-pointer transition-colors ${drillCode === r.code ? 'bg-[var(--accent-soft)]' : ''}`}
+                    >
+                      <td className="py-2 font-semibold text-[var(--accent)] hover:underline">{r.name}</td>
                       <td className="py-2 text-[var(--text-muted)]">{r.l1_name}</td>
                       <td className="py-2 text-right">{fmtPct(r.mv_pct, 1, false)}</td>
                       <td className="py-2 text-right font-semibold">{fmtPct(r.amt_pct, 1, false)}</td>
@@ -554,6 +735,12 @@ export function MarketThemesPage() {
           )}
         </div>
       )}
+
+      <StockNewsModal
+        symbol={newsModalStock?.code || null}
+        stockName={newsModalStock?.name}
+        onClose={() => setNewsModalStock(null)}
+      />
     </div>
   )
 }

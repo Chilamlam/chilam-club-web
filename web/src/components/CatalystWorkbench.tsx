@@ -21,9 +21,10 @@ import { EChart } from './EChart'
 interface CatalystWorkbenchProps {
   industryRows: any[]
   thresholds: { mv_pct_max?: number; amt_pct_min?: number }
+  onSelectIndustry?: (code: string) => void
 }
 
-export function CatalystWorkbench({ industryRows, thresholds }: CatalystWorkbenchProps) {
+export function CatalystWorkbench({ industryRows, thresholds, onSelectIndustry }: CatalystWorkbenchProps) {
   const [params, setParams] = useSearchParams()
   const { openStock, isWatched, toggleWatchlist, setAuthOpen, showToast } = useApp()
 
@@ -329,8 +330,8 @@ export function CatalystWorkbench({ industryRows, thresholds }: CatalystWorkbenc
               </div>
               {quadrantOption && (
                 <div className="pt-2">
-                  <div className="text-xs font-semibold text-[var(--text-muted)] mb-1">当前申万二级行业「市值分位 × 成交热度」全景象限（挖掘后将自动标红定位）</div>
-                  <EChart option={quadrantOption} height={280} />
+                  <div className="text-xs font-semibold text-[var(--text-muted)] mb-1">当前申万二级行业「市值分位 × 成交热度」全景象限（点击圆点可看成分股，挖掘后将自动标红定位）</div>
+                  <EChart option={quadrantOption} height={280} onPointClick={(p) => p?.data?.meta?.code && onSelectIndustry?.(p.data.meta.code)} />
                 </div>
               )}
             </div>
@@ -439,7 +440,13 @@ export function CatalystWorkbench({ industryRows, thresholds }: CatalystWorkbenc
                   ))}
                 </div>
 
-                {quadrantOption && <EChart option={quadrantOption} height={270} />}
+                {quadrantOption && (
+                  <EChart
+                    option={quadrantOption}
+                    height={270}
+                    onPointClick={(p) => p?.data?.meta?.code && onSelectIndustry?.(p.data.meta.code)}
+                  />
+                )}
               </div>
 
               {/* Card 3: Real Grounded Stocks & ETFs (Zero Hallucinations!) */}

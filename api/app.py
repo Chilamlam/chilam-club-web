@@ -26,7 +26,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import ai_mining, auth_web, services, store  # noqa: E402
+from api import ai_mining, auth_web, industry_drill, resilient_feeds, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -101,6 +101,16 @@ async def api_market(request: Request) -> JSONResponse:
 
 async def api_themes(request: Request) -> JSONResponse:
     return _json(services.get_themes_hub(), cache_max_age=30)
+
+
+async def api_industry_stocks(request: Request) -> JSONResponse:
+    l2_code = request.path_params["l2_code"]
+    return _json(industry_drill.get_industry_constituents(l2_code), cache_max_age=30)
+
+
+async def api_stock_news_7d(request: Request) -> JSONResponse:
+    symbol = request.path_params["symbol"]
+    return _json(industry_drill.get_stock_7d_news_hub(symbol), cache_max_age=60)
 
 
 async def api_stocks(request: Request) -> JSONResponse:
@@ -300,7 +310,9 @@ routes = [
     Route("/api/v2/search", api_search, methods=["GET"]),
     Route("/api/v2/market", api_market, methods=["GET"]),
     Route("/api/v2/themes", api_themes, methods=["GET"]),
+    Route("/api/v2/themes/industry/{l2_code:str}/stocks", api_industry_stocks, methods=["GET"]),
     Route("/api/v2/stocks", api_stocks, methods=["GET"]),
+    Route("/api/v2/stocks/{symbol:str}/news", api_stock_news_7d, methods=["GET"]),
     Route("/api/v2/stocks/{symbol:str}", api_stock_detail, methods=["GET"]),
     Route("/api/v2/review", api_review, methods=["GET"]),
     Route("/api/v2/toolbox/{section:str}", api_toolbox, methods=["GET"]),
@@ -323,9 +335,19 @@ if (WEB_DIST / "assets").is_dir():
 routes.append(Route("/", spa_fallback, methods=["GET"]))
 routes.append(Route("/{full_path:path}", spa_fallback, methods=["GET"]))
 
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def _lifespan(_app):
+    resilient_feeds.start_news_archive_daemon()
+    yield
+
+
 app = Starlette(
     debug=os.environ.get("CHILAM_DEBUG") == "1",
     routes=routes,
+    lifespan=_lifespan,
     middleware=[
         Middleware(GZipMiddleware, minimum_size=500),
         Middleware(

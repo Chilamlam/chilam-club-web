@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Star, X, ExternalLink, BookmarkPlus, Activity, Sparkles, Zap } from 'lucide-react'
+import { Star, X, ExternalLink, BookmarkPlus, Activity, Sparkles, Zap, Newspaper } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet, apiSend } from '../lib/api'
 import { fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { EChart } from './EChart'
+import { StockNewsModal } from './StockNewsModal'
 
 export function StockDrawer() {
   const { drawerSymbol, closeStock, isWatched, toggleWatchlist, addNote } = useApp()
@@ -21,6 +22,7 @@ export function StockDrawer() {
   const [aiResult, setAiResult] = useState<any>(null)
   const [aiLoading, setAiLoading] = useState(false)
   const [aiError, setAiError] = useState('')
+  const [newsOpen, setNewsOpen] = useState(false)
 
   useEffect(() => {
     if (!drawerSymbol) return
@@ -184,6 +186,13 @@ export function StockDrawer() {
           >
             <Zap className="w-3.5 h-3.5" />
             {aiLoading ? 'AI 拆解中…' : 'AI 龙头与扩散'}
+          </button>
+          <button
+            onClick={() => setNewsOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)]"
+          >
+            <Newspaper className="w-3.5 h-3.5" />
+            近7日消息
           </button>
           <button
             onClick={() => {
@@ -428,6 +437,7 @@ export function StockDrawer() {
           </div>
         </div>
       </aside>
+      <StockNewsModal symbol={newsOpen ? code : null} stockName={name} onClose={() => setNewsOpen(false)} />
     </div>
   )
 }
