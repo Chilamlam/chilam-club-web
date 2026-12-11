@@ -168,9 +168,10 @@ def _call_llm(system_prompt: str, user_prompt: str, model_tier: str = "flash") -
             "response_format": {"type": "json_object"},
         }
         if model == "MiniMax-M4":
-            payload.update(reasoning_effort="low", max_completion_tokens=4096)
+            payload.update(reasoning_effort="medium", max_completion_tokens=8192)
         else:
-            payload.update(temperature=0.2, max_completion_tokens=2048)
+            # MiniMax-M3.1-Flash defaults to max reasoning effort if omitted; bound it to low for 3-5s fast JSON!
+            payload.update(reasoning_effort="low", temperature=0.2, max_completion_tokens=4096)
 
         t0 = time.monotonic()
         resp = requests.post(
