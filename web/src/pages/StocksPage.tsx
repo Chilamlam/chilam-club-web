@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Flame, TrendingUp, Layers, AlertTriangle, Activity, Star, Search } from 'lucide-react'
+import { Flame, TrendingUp, Layers, AlertTriangle, Activity, Star, Search, Zap } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { EChart } from '../components/EChart'
+import { StockAiPanel } from '../components/StockAiPanel'
 
 const QUICK_SYMBOLS = [
   { code: '600519.SH', name: '贵州茅台' },
@@ -18,7 +19,7 @@ const QUICK_SYMBOLS = [
 
 export function StocksPage() {
   const [params, setParams] = useSearchParams()
-  const { openStock, isWatched, toggleWatchlist } = useApp()
+  const { openStock, isWatched, toggleWatchlist, getStockAi, runStockAi } = useApp()
 
   const initTab = params.get('tab') || 'ladder'
   const [tab, setTab] = useState<'ladder' | 'screener' | 'pools' | 'abnormal' | 'tech'>(
@@ -933,6 +934,21 @@ export function StocksPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
+                {(() => {
+                  const symCode = techData?.code || techSymbol
+                  const symName = techData?.name || techSymbol
+                  const task = getStockAi(symCode)
+                  return (
+                    <button
+                      onClick={() => runStockAi(symCode, symName)}
+                      disabled={Boolean(task?.loading)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors"
+                    >
+                      <Zap className="w-3.5 h-3.5" />
+                      {task?.loading ? 'AI 后台拆解中…' : task?.result?.analysis ? '已生成 AI 拆解' : 'AI 龙头与扩散'}
+                    </button>
+                  )
+                })()}
                 <div className="flex gap-1 p-0.5 rounded-lg bg-[var(--bg-muted)]">
                   {([['day', '日K'], ['week', '周K'], ['month', '月K'], ['m60', '60分'], ['m30', '30分']] as const).map(([p, lbl]) => (
                     <button
@@ -954,6 +970,8 @@ export function StocksPage() {
                 </label>
               </div>
             </div>
+
+            <StockAiPanel code={techData?.code || techSymbol} name={techData?.name || techSymbol} />
 
             {techLoading ? (
               <div className="h-[440px] flex items-center justify-center text-xs text-[var(--text-muted)]">正在拉取前复权 K 线并计算缠论/帝纳波利结构…</div>

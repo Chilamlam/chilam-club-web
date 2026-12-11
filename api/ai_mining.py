@@ -36,11 +36,11 @@ CST = timezone(timedelta(hours=8))
 _BASE_CACHE = Path(os.environ.get("QP_CACHE_DIR") or (store.ROOT / "quantplay" / ".cache"))
 _AI_CACHE_DIR = _BASE_CACHE / "ai_mining_cache"
 _QUOTA_DIR = _BASE_CACHE / "ai_quota"
-_quota_lock = threading.Lock()
+_quota_lock = threading.RLock()
 
 TIERS = {
-    "guest": {"label": "游客体验", "news_limit": 3, "stock_limit": 1, "models": ["flash"]},
-    "free": {"label": "免费账号", "news_limit": 5, "stock_limit": 2, "models": ["flash"]},
+    "guest": {"label": "游客体验", "news_limit": 3, "stock_limit": 2, "models": ["flash"]},
+    "free": {"label": "免费账号", "news_limit": 5, "stock_limit": 3, "models": ["flash"]},
     "basic": {"label": "基础会员", "news_limit": 30, "stock_limit": 15, "models": ["flash"]},
     "pro": {"label": "进阶专业版", "news_limit": 100, "stock_limit": 50, "models": ["flash", "pro"]},
     "admin": {"label": "管理员", "news_limit": 999, "stock_limit": 999, "models": ["flash", "pro"]},
@@ -88,14 +88,8 @@ def _write_quota_day(day: str, data: dict) -> None:
         pass
 
 
-def get_quota_status(user_profile: dict | None, client_ip: str) -> dict[str, Any]:
-    tier = _tier_for_user(user_profile)
+def _format_quota_status(day: str, tier: str, rec: dict) -> dict[str, Any]:
     cfg = TIERS[tier]
-    qkey = _quota_key(user_profile, client_ip)
-    day = _today_str()
-    with _quota_lock:
-        ledger = _read_quota_day(day)
-        rec = ledger.get(qkey) or {"news": 0, "stock": 0}
     return {
         "date": day,
         "tier": tier,
@@ -110,22 +104,74 @@ def get_quota_status(user_profile: dict | None, client_ip: str) -> dict[str, Any
     }
 
 
-def _consume_quota(user_profile: dict | None, client_ip: str, kind: str) -> tuple[bool, dict[str, Any]]:
+def get_quota_status(user_profile: dict | None, client_ip: str) -> dict[str, Any]:
     tier = _tier_for_user(user_profile)
-    cfg = TIERS[tier]
-    limit = cfg["news_limit"] if kind == "news" else cfg["stock_limit"]
     qkey = _quota_key(user_profile, client_ip)
     day = _today_str()
     with _quota_lock:
         ledger = _read_quota_day(day)
         rec = ledger.get(qkey) or {"news": 0, "stock": 0}
+    return _format_quota_status(day, tier, rec)
+
+
+def _check_quota_available(
+    user_profile: dict | None,
+    client_ip: str,
+    kind: str,
+    item_key: str = "",
+) -> tuple[bool, bool, dict[str, Any]]:
+    """Return (allowed, already_unlocked_today, quota_status) WITHOUT deducting yet."""
+    tier = _tier_for_user(user_profile)
+    cfg = TIERS[tier]
+    limit = cfg["news_limit"] if kind == "news" else cfg["stock_limit"]
+    qkey = _quota_key(user_profile, client_ip)
+    day = _today_str()
+    unlock_field = "unlocked_news" if kind == "news" else "unlocked_stocks"
+    with _quota_lock:
+        ledger = _read_quota_day(day)
+        rec = ledger.get(qkey) or {"news": 0, "stock": 0}
+        unlocked = list(rec.get(unlock_field) or [])
+        already = bool(item_key and item_key in unlocked)
         used = int(rec.get(kind, 0))
-        if used >= limit:
-            return False, get_quota_status(user_profile, client_ip)
-        rec[kind] = used + 1
-        ledger[qkey] = rec
-        _write_quota_day(day, ledger)
-    return True, get_quota_status(user_profile, client_ip)
+        status = _format_quota_status(day, tier, rec)
+    if already:
+        return True, True, status
+    return (used < limit), False, status
+
+
+def _commit_quota(
+    user_profile: dict | None,
+    client_ip: str,
+    kind: str,
+    item_key: str = "",
+) -> dict[str, Any]:
+    """Commit 1 quota unit ONLY after a real result succeeds; idempotent per item_key per day."""
+    tier = _tier_for_user(user_profile)
+    qkey = _quota_key(user_profile, client_ip)
+    day = _today_str()
+    unlock_field = "unlocked_news" if kind == "news" else "unlocked_stocks"
+    with _quota_lock:
+        ledger = _read_quota_day(day)
+        rec = ledger.get(qkey) or {"news": 0, "stock": 0}
+        unlocked = list(rec.get(unlock_field) or [])
+        if not (item_key and item_key in unlocked):
+            rec[kind] = int(rec.get(kind, 0)) + 1
+            if item_key:
+                unlocked.append(item_key)
+                rec[unlock_field] = unlocked[-100:]
+            ledger[qkey] = rec
+            _write_quota_day(day, ledger)
+        return _format_quota_status(day, tier, rec)
+
+
+def _consume_quota(user_profile: dict | None, client_ip: str, kind: str) -> tuple[bool, dict[str, Any]]:
+    """Legacy wrapper kept for compatibility."""
+    allowed, already, status = _check_quota_available(user_profile, client_ip, kind)
+    if not allowed:
+        return False, status
+    if already:
+        return True, status
+    return True, _commit_quota(user_profile, client_ip, kind)
 
 
 # ==================== LLM Transport (MiniMax-M3.1-Flash / M4 / DeepSeek) ====================
@@ -530,8 +576,11 @@ def mine_news_catalyst(
     if model_tier == "pro" and "pro" not in TIERS[tier]["models"]:
         model_tier = "flash"
 
-    # Check quota before calling (even cached reads count or are fast—here we consume 1 quota unit per mine action)
-    allowed, quota = _consume_quota(user_profile, client_ip, "news")
+    # Cache key based on news_id or content hash + prompt version + model tier
+    dedup_raw = f"{NEWS_PROMPT_VERSION}:{model_tier}:{news_id or hashlib.sha256((title + '|' + content).encode('utf-8')).hexdigest()[:20]}"
+    cache_key = "news_" + hashlib.sha256(dedup_raw.encode("utf-8")).hexdigest()[:24]
+
+    allowed, already_unlocked, quota = _check_quota_available(user_profile, client_ip, "news", item_key=cache_key)
     if not allowed:
         return {
             "ok": False,
@@ -540,16 +589,14 @@ def mine_news_catalyst(
             "quota": quota,
         }, 429
 
-    # Cache key based on news_id or content hash + prompt version + model tier
-    dedup_raw = f"{NEWS_PROMPT_VERSION}:{model_tier}:{news_id or hashlib.sha256((title + '|' + content).encode('utf-8')).hexdigest()[:20]}"
-    cache_key = "news_" + hashlib.sha256(dedup_raw.encode("utf-8")).hexdigest()[:24]
-
     cached = _read_ai_cache(cache_key, max_age_sec=86400)
     cache_hit = False
+    used_real_llm = False
     if cached and cached.get("extraction"):
         extraction = cached["extraction"]
         llm_meta = {**(cached.get("llm_meta") or {}), "cache_hit": True}
         cache_hit = True
+        used_real_llm = True
     else:
         ind_sig = store.load_json("data/industry_signal/signal.json", {})
         rotation = store.load_json("data/sector_rotation/analysis.json", {})
@@ -568,10 +615,16 @@ def mine_news_catalyst(
         try:
             extraction, llm_meta = _call_llm(sys_p, usr_p, model_tier=model_tier)
             llm_meta["cache_hit"] = False
+            used_real_llm = True
             _write_ai_cache(cache_key, {"extraction": extraction, "llm_meta": llm_meta})
         except Exception:
             extraction, llm_meta = _local_news_fallback(title, content, sw_names, hot_concepts)
             llm_meta["cache_hit"] = False
+
+    quota_charged = False
+    if used_real_llm and not already_unlocked:
+        quota = _commit_quota(user_profile, client_ip, "news", item_key=cache_key)
+        quota_charged = True
 
     # ALWAYS run live market grounding dynamically so prices & heat are fresh!
     grounded = ground_catalyst_to_market(extraction)
@@ -583,48 +636,17 @@ def mine_news_catalyst(
         "grounded": grounded,
         "llm": llm_meta,
         "cache_hit": cache_hit,
+        "quota_charged": quota_charged,
         "quota": quota,
         "disclaimer": "AI 催化拆解与盘面关联基于公开快讯与站内统计快照，仅供研究参考，不构成投资建议。",
     }), 200
 
 
-def mine_stock_diffusion(
-    *,
-    symbol: str,
-    model_tier: str = "flash",
-    user_profile: dict | None = None,
-    client_ip: str = "",
-) -> tuple[dict[str, Any], int]:
-    code = store.norm_symbol(symbol)
-    if not code:
-        return {"ok": False, "error": "请输入有效的股票代码。"}, 400
+def _stock_cache_key(code: str, model_tier: str = "flash") -> str:
+    return "stock_" + hashlib.sha256(f"{STOCK_PROMPT_VERSION}:{model_tier}:{code}:{_today_str()}".encode("utf-8")).hexdigest()[:24]
 
-    tier = _tier_for_user(user_profile)
-    if model_tier == "pro" and "pro" not in TIERS[tier]["models"]:
-        model_tier = "flash"
 
-    allowed, quota = _consume_quota(user_profile, client_ip, "stock")
-    if not allowed:
-        return {
-            "ok": False,
-            "code": "QUOTA_EXCEEDED",
-            "error": f"今日「{quota['tier_label']}」龙头深度拆解额度（{quota['stock_limit']} 次）已用完，登录或升级会员可解锁更多次数。",
-            "quota": quota,
-        }, 429
-
-    # Assemble real grounded stock context
-    stocks, hits = store.get_indexes()
-    local_info = next((s for s in stocks if s["code"] == code), None)
-    hit = hits.get(code) or {}
-    live_q = fetch_live_quote(code)
-    kline = fetch_kline_and_tech(code, period="day", count=140, with_tech=True)
-    tech = kline.get("tech") or {}
-
-    stock_name = (live_q.get("name") if live_q.get("status") == "ok" else None) or (local_info["name"] if local_info else code)
-    industry = (local_info["industry"] if local_info else "")
-
-    # Gather real same-industry / same-theme peers from live snapshots
-    _, _, live_map = services._live_stock_map(services.live_mod.read_file("market-live.json"))
+def _build_stock_peers(code: str, industry: str, stocks: list[dict], hits: dict, live_map: dict) -> list[dict]:
     peers = []
     for s in stocks:
         if s["code"] == code or s["kind"] != "stock":
@@ -643,49 +665,133 @@ def mine_stock_diffusion(
                 "badges": [b["label"] for b in (h_p.get("badges") or [])[:2]],
             }))
     peers.sort(key=lambda x: -x[0])
-    peer_list = [p[1] for p in peers[:12]]
+    return [p[1] for p in peers[:12]]
 
-    stock_context = {
+
+def get_cached_stock_diffusion(
+    *,
+    symbol: str,
+    model_tier: str = "flash",
+    user_profile: dict | None = None,
+    client_ip: str = "",
+) -> dict[str, Any]:
+    """Free read-only check: return today's cached AI stock analysis if already generated (zero quota)."""
+    code = store.norm_symbol(symbol)
+    if not code:
+        return {"ok": True, "cached": False}
+    cache_key = _stock_cache_key(code, model_tier=model_tier)
+    cached = _read_ai_cache(cache_key, max_age_sec=21600)
+    if not cached or not cached.get("analysis"):
+        return {"ok": True, "cached": False, "code": code}
+    stocks, hits = store.get_indexes()
+    local_info = next((s for s in stocks if s["code"] == code), None)
+    industry = (local_info["industry"] if local_info else "")
+    _, _, live_map = services._live_stock_map(services.live_mod.read_file("market-live.json"))
+    peer_list = _build_stock_peers(code, industry, stocks, hits, live_map)
+    return store.sanitize({
+        "ok": True,
+        "cached": True,
         "code": code,
-        "name": stock_name,
-        "industry": industry,
-        "live_quote": {
-            "price": live_q.get("price") if live_q.get("status") == "ok" else (local_info["close"] if local_info else None),
-            "pct_chg": live_q.get("pct_chg") if live_q.get("status") == "ok" else None,
-            "amount_yi": live_q.get("amount_yi"),
-            "turnover": live_q.get("turnover"),
-            "pe_ttm": live_q.get("pe_ttm"),
-            "circ_mv_yi": live_q.get("circ_mv_yi"),
-        },
-        "site_hits": {
-            "badges": [b["label"] for b in (hit.get("badges") or [])],
-            "limit_times": hit.get("limit_times"),
-            "rps50": hit.get("rps50"),
-            "themes": hit.get("themes") or [],
-            "reasons": hit.get("reasons") or [],
-        },
-        "tech_structure": {
-            "chan": tech.get("chan_status") or "",
-            "dinapoli": tech.get("dinapoli_summary") or "",
-            "levels": (tech.get("levels") or [])[:6],
-        },
-    }
+        "name": cached.get("name") or (local_info["name"] if local_info else code),
+        "industry": cached.get("industry") or industry,
+        "analysis": cached["analysis"],
+        "peers": peer_list[:8],
+        "llm": {**(cached.get("llm_meta") or {}), "cache_hit": True},
+        "quota_charged": False,
+        "quota": get_quota_status(user_profile, client_ip),
+        "disclaimer": "AI 个股拆解仅基于公开盘面与技术结构事实，不构成买卖建议。",
+    })
 
-    cache_key = "stock_" + hashlib.sha256(f"{STOCK_PROMPT_VERSION}:{model_tier}:{code}:{_today_str()}".encode("utf-8")).hexdigest()[:24]
-    cached = _read_ai_cache(cache_key, max_age_sec=1800)  # 30-min cache for stock analysis
+
+def mine_stock_diffusion(
+    *,
+    symbol: str,
+    model_tier: str = "flash",
+    user_profile: dict | None = None,
+    client_ip: str = "",
+) -> tuple[dict[str, Any], int]:
+    code = store.norm_symbol(symbol)
+    if not code:
+        return {"ok": False, "error": "请输入有效的股票代码。"}, 400
+
+    tier = _tier_for_user(user_profile)
+    if model_tier == "pro" and "pro" not in TIERS[tier]["models"]:
+        model_tier = "flash"
+
+    cache_key = _stock_cache_key(code, model_tier=model_tier)
+    allowed, already_unlocked, quota = _check_quota_available(user_profile, client_ip, "stock", item_key=cache_key)
+    if not allowed:
+        return {
+            "ok": False,
+            "code": "QUOTA_EXCEEDED",
+            "error": f"今日「{quota['tier_label']}」龙头深度拆解额度（{quota['stock_limit']} 次）已用完，登录或升级会员可解锁更多次数。",
+            "quota": quota,
+        }, 429
+
+    # Assemble fast grounded stock context (reuse in-memory live_map first!)
+    stocks, hits = store.get_indexes()
+    local_info = next((s for s in stocks if s["code"] == code), None)
+    hit = hits.get(code) or {}
+    _, _, live_map = services._live_stock_map(services.live_mod.read_file("market-live.json"))
+    lr_self = live_map.get(code)
+    stock_name = (lr_self.get("name") if lr_self else None) or (local_info["name"] if local_info else code)
+    industry = (local_info["industry"] if local_info else "")
+    peer_list = _build_stock_peers(code, industry, stocks, hits, live_map)
+
+    # Cache-first: return instantly (<30ms) without re-fetching kline or burning duplicate quota!
+    cached = _read_ai_cache(cache_key, max_age_sec=21600)
+    used_real_llm = False
     if cached and cached.get("analysis"):
         analysis = cached["analysis"]
         llm_meta = {**(cached.get("llm_meta") or {}), "cache_hit": True}
+        used_real_llm = True
     else:
+        live_q = {"status": "ok", **lr_self} if lr_self else fetch_live_quote(code)
+        kline = fetch_kline_and_tech(code, period="day", count=140, with_tech=True)
+        tech = kline.get("tech") or {}
+        if live_q.get("name"):
+            stock_name = str(live_q["name"])
+
+        stock_context = {
+            "code": code,
+            "name": stock_name,
+            "industry": industry,
+            "live_quote": {
+                "price": live_q.get("price") if live_q.get("status") == "ok" else (local_info["close"] if local_info else None),
+                "pct_chg": live_q.get("pct_chg") if live_q.get("status") == "ok" else None,
+                "amount_yi": live_q.get("amount_yi"),
+                "turnover": live_q.get("turnover") or live_q.get("turnover_rate"),
+                "pe_ttm": live_q.get("pe_ttm"),
+                "circ_mv_yi": live_q.get("circ_mv_yi"),
+            },
+            "site_hits": {
+                "badges": [b["label"] for b in (hit.get("badges") or [])],
+                "limit_times": hit.get("limit_times"),
+                "rps50": hit.get("rps50"),
+                "themes": hit.get("themes") or [],
+                "reasons": hit.get("reasons") or [],
+            },
+            "tech_structure": {
+                "chan": tech.get("chan_status") or "",
+                "dinapoli": tech.get("dinapoli_summary") or "",
+                "levels": (tech.get("levels") or [])[:6],
+            },
+        }
         sys_p, usr_p = build_stock_diffusion_prompt(stock_context=stock_context, peers=peer_list)
         try:
             analysis, llm_meta = _call_llm(sys_p, usr_p, model_tier=model_tier)
             llm_meta["cache_hit"] = False
-            _write_ai_cache(cache_key, {"analysis": analysis, "llm_meta": llm_meta})
+            used_real_llm = True
+            _write_ai_cache(cache_key, {
+                "name": stock_name,
+                "industry": industry,
+                "analysis": analysis,
+                "llm_meta": llm_meta,
+            })
         except Exception:
             analysis = {
                 "role_tag": "核心高标/辨识度" if (hit.get("limit_times") or 0) >= 3 else "趋势中军" if hit.get("rps50") else "低位潜伏观察",
-                "role_reason": f"{stock_name}（{industry or 'A股'}）基于当前站内真实快照生成的离线结构摘要。",
+                "role_reason": f"{stock_name}（{industry or 'A股'}）基于当前站内真实快照生成的离线结构摘要（模型暂不可用，未消耗本次额度）。",
                 "price_structure": tech.get("chan_status") or "请结合 K 线中枢与关键均线核对强弱。",
                 "diffusion_clues": [{"angle": "同行业活跃对照", "logic": f"对照 {industry or '同板块'} 其余活跃标的观察梯队联动", "peer_names": [p["name"] for p in peer_list[:3]]}],
                 "key_levels": {"support": "参考近20日均线与中枢下沿", "resistance": "参考前高与帝纳波利目标位", "invalidation": "放量跌破关键支撑或同题材高标集体退潮"},
@@ -693,6 +799,11 @@ def mine_stock_diffusion(
                 "next_check": "观察下一交易日竞价强弱及同行业跟风标的反馈。",
             }
             llm_meta = {"provider": "local", "model": "local-fallback", "seconds": 0.01, "cache_hit": False}
+
+    quota_charged = False
+    if used_real_llm and not already_unlocked:
+        quota = _commit_quota(user_profile, client_ip, "stock", item_key=cache_key)
+        quota_charged = True
 
     return store.sanitize({
         "ok": True,
@@ -702,6 +813,7 @@ def mine_stock_diffusion(
         "analysis": analysis,
         "peers": peer_list[:8],
         "llm": llm_meta,
+        "quota_charged": quota_charged,
         "quota": quota,
         "disclaimer": "AI 个股拆解仅基于公开盘面与技术结构事实，不构成买卖建议。",
     }), 200

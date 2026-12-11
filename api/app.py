@@ -234,8 +234,10 @@ async def api_ai_quota(request: Request) -> JSONResponse:
 
 
 async def api_ai_mine_news(request: Request) -> JSONResponse:
+    import asyncio
     body = await request.json()
-    res, code = ai_mining.mine_news_catalyst(
+    res, code = await asyncio.to_thread(
+        ai_mining.mine_news_catalyst,
         news_id=str(body.get("news_id") or ""),
         title=str(body.get("title") or ""),
         content=str(body.get("content") or ""),
@@ -248,14 +250,28 @@ async def api_ai_mine_news(request: Request) -> JSONResponse:
 
 
 async def api_ai_mine_stock(request: Request) -> JSONResponse:
+    import asyncio
     body = await request.json()
-    res, code = ai_mining.mine_stock_diffusion(
+    res, code = await asyncio.to_thread(
+        ai_mining.mine_stock_diffusion,
         symbol=str(body.get("symbol") or ""),
         model_tier=str(body.get("model_tier") or "flash"),
         user_profile=_optional_profile(request),
         client_ip=_client_ip(request),
     )
     return _json(res, status_code=code)
+
+
+async def api_ai_stock_cache(request: Request) -> JSONResponse:
+    symbol = request.path_params["symbol"]
+    model_tier = request.query_params.get("model_tier", "flash")
+    res = ai_mining.get_cached_stock_diffusion(
+        symbol=symbol,
+        model_tier=model_tier,
+        user_profile=_optional_profile(request),
+        client_ip=_client_ip(request),
+    )
+    return _json(res)
 
 
 async def api_feedback_submit(request: Request) -> JSONResponse:
@@ -332,6 +348,7 @@ routes = [
     Route("/api/v2/ai/quota", api_ai_quota, methods=["GET"]),
     Route("/api/v2/ai/mine-news", api_ai_mine_news, methods=["POST"]),
     Route("/api/v2/ai/mine-stock", api_ai_mine_stock, methods=["POST"]),
+    Route("/api/v2/ai/stock-cache/{symbol:str}", api_ai_stock_cache, methods=["GET"]),
     Route("/api/v2/feedback", api_feedback_submit, methods=["POST"]),
 ]
 

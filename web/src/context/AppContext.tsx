@@ -25,6 +25,60 @@ export interface UserProfile {
   supabase_ready?: boolean
 }
 
+export interface StockAiTask {
+  code: string
+  name?: string
+  loading: boolean
+  startedAt?: number
+  result?: any
+  error?: string
+  date?: string
+}
+
+const STOCK_AI_STORAGE_KEY = 'chilam_stock_ai_v1'
+
+function todayKey(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function normCodeKey(code: string): string {
+  return (code || '').trim().toUpperCase()
+}
+
+function loadSavedStockAi(): Record<string, StockAiTask> {
+  try {
+    const raw = localStorage.getItem(STOCK_AI_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return {}
+    const today = todayKey()
+    const clean: Record<string, StockAiTask> = {}
+    for (const [k, v] of Object.entries(parsed)) {
+      const item = v as StockAiTask
+      if (item && item.date === today && item.result?.analysis) {
+        clean[k] = { ...item, loading: false, error: undefined }
+      }
+    }
+    return clean
+  } catch {
+    return {}
+  }
+}
+
+function persistStockAi(map: Record<string, StockAiTask>) {
+  try {
+    const today = todayKey()
+    const toSave: Record<string, StockAiTask> = {}
+    for (const [k, v] of Object.entries(map)) {
+      if (v && v.result?.analysis) {
+        toSave[k] = { code: v.code, name: v.name, loading: false, result: v.result, date: v.date || today }
+      }
+    }
+    localStorage.setItem(STOCK_AI_STORAGE_KEY, JSON.stringify(toSave))
+  } catch {}
+}
+
 interface AppContextValue {
   user: UserProfile | null
   refreshUser: () => Promise<void>
@@ -48,6 +102,9 @@ interface AppContextValue {
   toggleTheme: () => void
   toast: string | null
   showToast: (msg: string) => void
+  getStockAi: (code: string) => StockAiTask | undefined
+  runStockAi: (code: string, name?: string) => Promise<void>
+  hydrateStockAi: (code: string) => Promise<void>
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -62,11 +119,96 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme())
   const [toast, setToast] = useState<string | null>(null)
+  const [stockAiMap, setStockAiMap] = useState<Record<string, StockAiTask>>(() => loadSavedStockAi())
+  const [aiReadyNotice, setAiReadyNotice] = useState<{ code: string; name: string } | null>(null)
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800)
   }, [])
+
+  const getStockAi = useCallback(
+    (code: string) => {
+      const k = normCodeKey(code)
+      return k ? stockAiMap[k] : undefined
+    },
+    [stockAiMap]
+  )
+
+  const hydrateStockAi = useCallback(async (code: string) => {
+    const k = normCodeKey(code)
+    if (!k) return
+    let alreadyHave = false
+    setStockAiMap((prev) => {
+      if (prev[k]?.loading || prev[k]?.result?.analysis) alreadyHave = true
+      return prev
+    })
+    if (alreadyHave) return
+    try {
+      const res: any = await apiGet(`/api/v2/ai/stock-cache/${encodeURIComponent(k)}`)
+      if (res?.cached && res?.analysis) {
+        setStockAiMap((prev) => {
+          if (prev[k]?.loading) return prev
+          const next = {
+            ...prev,
+            [k]: { code: k, name: res.name || k, loading: false, result: res, date: todayKey() },
+          }
+          persistStockAi(next)
+          return next
+        })
+      }
+    } catch {}
+  }, [])
+
+  const runStockAi = useCallback(
+    async (code: string, name?: string) => {
+      const k = normCodeKey(code)
+      if (!k) return
+      let skip = false
+      setStockAiMap((prev) => {
+        if (prev[k]?.loading) {
+          skip = true
+          return prev
+        }
+        return {
+          ...prev,
+          [k]: {
+            ...(prev[k] || { code: k }),
+            code: k,
+            name: name || prev[k]?.name || k,
+            loading: true,
+            startedAt: Date.now(),
+            error: undefined,
+          },
+        }
+      })
+      if (skip) return
+
+      try {
+        const res: any = await apiSend('/api/v2/ai/mine-stock', 'POST', { symbol: k, model_tier: 'flash' })
+        const dispName = res?.name || name || k
+        setStockAiMap((prev) => {
+          const next = {
+            ...prev,
+            [k]: { code: k, name: dispName, loading: false, result: res, error: undefined, date: todayKey() },
+          }
+          persistStockAi(next)
+          return next
+        })
+        setAiReadyNotice({ code: k, name: dispName })
+        window.setTimeout(() => {
+          setAiReadyNotice((cur) => (cur?.code === k ? null : cur))
+        }, 9000)
+      } catch (ex: any) {
+        const msg = ex?.message || 'AI 龙头拆解失败，请稍后重试'
+        setStockAiMap((prev) => ({
+          ...prev,
+          [k]: { ...(prev[k] || { code: k }), code: k, name: name || k, loading: false, error: msg },
+        }))
+      }
+    },
+    []
+  )
 
   useEffect(() => {
     saveTheme(theme)
@@ -195,9 +337,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         toggleTheme,
         toast,
         showToast,
+        getStockAi,
+        runStockAi,
+        hydrateStockAi,
       }}
     >
       {children}
+      {aiReadyNotice && (
+        <div className="fixed bottom-20 lg:bottom-6 right-4 sm:right-6 z-[125] flex items-center gap-3 px-4 py-3 rounded-xl bg-[#0f1d33] text-white shadow-2xl border border-blue-400/40 text-xs sm:text-sm">
+          <span>
+            ✅ <strong>{aiReadyNotice.name}</strong> AI 拆解已完成并已保存
+          </span>
+          <button
+            onClick={() => {
+              setDrawerSymbol(aiReadyNotice.code)
+              setAiReadyNotice(null)
+            }}
+            className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white text-xs font-bold"
+          >
+            立即查看 →
+          </button>
+          <button
+            onClick={() => setAiReadyNotice(null)}
+            className="text-slate-400 hover:text-white text-xs px-1"
+            aria-label="关闭提醒"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       {toast && (
         <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[120] px-4 py-2 rounded-full text-sm font-medium bg-[#0f1d33] text-white shadow-lg border border-white/10">
           {toast}

@@ -123,19 +123,32 @@ class TestApiV2(unittest.TestCase):
                 self.assertEqual(mock_fb.call_args.kwargs["category"], "功能建议")
 
     def test_ai_quota_and_mining_grounding(self):
-        st, q = call_json("GET", "/api/v2/ai/quota")
-        self.assertEqual(st, 200)
-        self.assertIn("news_limit", q)
-        self.assertIn("stock_limit", q)
-        st2, res = call_json("POST", "/api/v2/ai/mine-news", {
-            "news_id": "unit_test_ssd",
-            "title": "调查公司：满产SSD供货持续紧张 价格连续七个季度上涨",
-        })
+        from api import ai_mining
+        # Test deadlock-free quota + idempotent same-day free replay + stock cache read
+        test_ip = "10.99.88.77"
+        res1, st1 = ai_mining.mine_news_catalyst(
+            news_id="unit_test_ssd_idempotent",
+            title="调查公司：满产SSD供货持续紧张 价格连续七个季度上涨",
+            client_ip=test_ip,
+        )
+        self.assertEqual(st1, 200)
+        self.assertTrue(res1["ok"])
+        self.assertIn("extraction", res1)
+        self.assertIn("price_vs_news", res1["grounded"])
+        self.assertIn("highlight_industry_codes", res1["grounded"])
+        # Re-mining same news on same day must NEVER charge quota twice
+        q_before = res1["quota"]["news_used"]
+        res2, st2 = ai_mining.mine_news_catalyst(
+            news_id="unit_test_ssd_idempotent",
+            title="调查公司：满产SSD供货持续紧张 价格连续七个季度上涨",
+            client_ip=test_ip,
+        )
         self.assertEqual(st2, 200)
-        self.assertTrue(res["ok"])
-        self.assertIn("extraction", res)
-        self.assertIn("price_vs_news", res["grounded"])
-        self.assertIn("highlight_industry_codes", res["grounded"])
+        self.assertEqual(res2["quota"]["news_used"], q_before)
+        # Stock cache read endpoint returns 200 cleanly
+        st_c, cache_res = call_json("GET", "/api/v2/ai/stock-cache/603166.SH")
+        self.assertEqual(st_c, 200)
+        self.assertTrue(cache_res["ok"])
 
     def test_industry_drilldown_and_stock_7d_news(self):
         st, d = call_json("GET", "/api/v2/themes/industry/801082.SI/stocks")
