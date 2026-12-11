@@ -390,26 +390,35 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
     ladder_stocks = ladder.get("stocks") or []
     ladder_date = norm_date(ladder.get("date"))
     live_relay, live_map = _build_live_relay_summary(ladder_stocks, ladder_date, live_snap)
+    live_td = norm_date((live_snap or {}).get("trade_date"))
     theme_counter: Counter[str] = Counter()
     top_leaders = []
     for row in sorted(ladder_stocks, key=lambda x: (-(int(x.get("limit_times") or 0)), str(x.get("first_time") or "99:99"))):
         code = norm_symbol(row.get("code", ""))
         attr = attribution_for(code, ladder_date, themes_payload)
-        theme = (attr or {}).get("theme") or row.get("industry") or ""
-        if theme:
-            for t in theme.split("、"):
-                if t.strip():
-                    theme_counter[t.strip()] += 1
+        raw_theme = (attr or {}).get("theme") or ""
+        ind_name = str(row.get("industry") or "")
+        # Extract concise theme tags (split by 、 and +; skip verbose event sentences > 8 chars)
+        candidates = []
+        if raw_theme:
+            for part in raw_theme.replace("+", "、").split("、"):
+                p = part.strip()
+                if 2 <= len(p) <= 8 and not any(w in p for w in ("变更", "回购", "出售", "拟", "预案", "摘帽", "更名", "签署", "合同", "中标", "业绩")):
+                    candidates.append(p)
+        if not candidates and ind_name:
+            candidates.append(ind_name)
+        for t in dict.fromkeys(candidates[:3]):
+            theme_counter[t] += 1
         if len(top_leaders) < 10:
             lt = int(row.get("limit_times") or 1)
             live_info = _live_relay_tag(lt, live_map.get(code)) if live_relay else {}
             top_leaders.append({
                 "code": code,
                 "name": row.get("name", ""),
-                "industry": row.get("industry", ""),
+                "industry": ind_name,
                 "limit_times": lt,
                 "first_time": str(row.get("first_time") or ""),
-                "theme": theme,
+                "theme": raw_theme or ind_name,
                 "reason": (attr or {}).get("reason") or row.get("reason") or "",
                 **live_info,
             })
@@ -440,7 +449,8 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
         for p in (ind_sig.get("picks") or [])[:5]
     ]
 
-    has_live_market = bool(live_relay or use_live)
+    # Keep showing daily % change when market-live.json covers today's intraday OR today's 15:00 close!
+    has_live_market = bool(live_relay or use_live or (live_td and live_td == pub.get("asof_raw") and live_map))
     rps_top = []
     if not df_strong.empty:
         for row in df_strong.sort_values("RPS_50", ascending=False).head(10).itertuples(index=False):
@@ -550,7 +560,7 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
             "excerpt": str(digest_meta.get("plain") or "")[:240],
         },
         "news": (news_data.get("items") or [])[:6],
-        "watchlist_health": _evaluate_watchlist(watchlist_codes or [], live_map if use_live or live_relay else None),
+        "watchlist_health": _evaluate_watchlist(watchlist_codes or [], live_map if has_live_market else None),
     })
 
 

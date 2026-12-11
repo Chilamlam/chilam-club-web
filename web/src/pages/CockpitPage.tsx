@@ -97,8 +97,8 @@ export function CockpitPage() {
               <span className="w-1.5 h-1.5 rounded-full bg-current" />
               {session.label || '盘后复盘'}
             </span>
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight">今日投资驾驶舱</h1>
-            <span className="text-xs text-[var(--text-muted)] inline-flex items-center gap-1 tabular-nums">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">今日投资驾驶舱</h1>
+            <span className="text-xs sm:text-sm text-[var(--text-muted)] inline-flex items-center gap-1 tabular-nums">
               <Clock className="w-3.5 h-3.5" />
               数据口径 {t.is_live ? `盘中 ${t.quote_time}` : `收盘 ${pub.asof || '最新'}`}
             </span>
@@ -134,8 +134,8 @@ export function CockpitPage() {
               </span>
             ))}
           </div>
-          <p className="text-sm text-[var(--text-primary)] leading-relaxed">{plain.headline}</p>
-          <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-[var(--text-muted)]">
+          <p className="text-sm sm:text-[15px] font-medium text-[var(--text-primary)] leading-relaxed">{plain.headline}</p>
+          <div className="flex items-center justify-between gap-2 flex-wrap text-xs text-[var(--text-muted)]">
             <span>{session.hint}</span>
             <span className="inline-flex items-center gap-1">
               <ShieldCheck className="w-3.5 h-3.5 text-[var(--down)]" />
@@ -157,11 +157,11 @@ export function CockpitPage() {
 
         {/* Live Core Indices Ticker Strip */}
         {data?.indices?.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 pt-0.5 tabular-nums">
+          <div className="flex items-center gap-2.5 overflow-x-auto pb-0.5 pt-0.5 tabular-nums">
             {data.indices.map((idx: any) => (
               <div
                 key={idx.code || idx.name}
-                className="shrink-0 px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center gap-2 text-xs"
+                className="shrink-0 px-3 py-1.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center gap-2 text-xs sm:text-[13px]"
               >
                 <span className="font-medium text-[var(--text-secondary)]">{idx.name}</span>
                 <span className="font-semibold text-[var(--text-primary)]">{fmtNum(idx.price, 2)}</span>
@@ -173,27 +173,27 @@ export function CockpitPage() {
       </section>
 
       {/* 6-Card Market Thermometer Grid (Never Truncates!) */}
-      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 tabular-nums">
-        <div className="card p-3.5">
-          <div className="text-xs text-[var(--text-muted)] font-medium">涨跌广度</div>
+      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5 tabular-nums">
+        <div className="card p-4">
+          <div className="text-xs sm:text-[13px] text-[var(--text-muted)] font-medium">涨跌广度</div>
           <div className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap">
-            <span className="text-lg font-bold text-up">{fmtInt(t.up_count)}</span>
-            <span className="text-xs text-[var(--text-faint)]">/</span>
-            <span className="text-lg font-bold text-down">{fmtInt(t.down_count)}</span>
+            <span className="text-xl sm:text-2xl font-bold text-up">{fmtInt(t.up_count)}</span>
+            <span className="text-sm text-[var(--text-faint)]">/</span>
+            <span className="text-xl sm:text-2xl font-bold text-down">{fmtInt(t.down_count)}</span>
           </div>
-          <div className="mt-2 h-1.5 rounded-full bg-[var(--down)]/25 overflow-hidden">
+          <div className="mt-2.5 h-1.5 rounded-full bg-[var(--down)]/25 overflow-hidden">
             <div className="h-full bg-[var(--up)] rounded-full" style={{ width: `${upPct}%` }} />
           </div>
-          <div className="mt-1 text-[11px] text-[var(--text-muted)] flex justify-between">
+          <div className="mt-1.5 text-xs text-[var(--text-muted)] flex justify-between">
             <span>上涨 {fmtPct(t.up_ratio, 1, false)}</span>
             <span>中位 {fmtPct(t.median_pct)}</span>
           </div>
         </div>
 
-        <div className="card p-3.5">
-          <div className="text-xs text-[var(--text-muted)] font-medium">全市场成交</div>
-          <div className="mt-1.5 text-lg font-bold whitespace-nowrap">{fmtYi(t.amount_yi, 0)}</div>
-          <div className="mt-2 text-[11px] text-[var(--text-muted)]">
+        <div className="card p-4">
+          <div className="text-xs sm:text-[13px] text-[var(--text-muted)] font-medium">全市场成交</div>
+          <div className="mt-1.5 text-xl sm:text-2xl font-bold whitespace-nowrap">{fmtYi(t.amount_yi, 0)}</div>
+          <div className="mt-2.5 text-xs text-[var(--text-muted)]">
             较 20 日均量：
             <strong className={t.vol_ratio_20d && t.vol_ratio_20d >= 1 ? 'text-up' : 'text-[var(--text-primary)]'}>
               {t.vol_ratio_20d ? `${fmtNum(t.vol_ratio_20d, 2)}x` : '—'}
@@ -201,45 +201,45 @@ export function CockpitPage() {
           </div>
         </div>
 
-        <div className="card p-3.5">
-          <div className="text-xs text-[var(--text-muted)] font-medium">涨停 / 空间高度</div>
+        <div className="card p-4">
+          <div className="text-xs sm:text-[13px] text-[var(--text-muted)] font-medium">涨停 / 空间高度</div>
           <div className="mt-1.5 flex items-baseline gap-2 whitespace-nowrap">
-            <span className="text-lg font-bold text-up">{fmtInt(t.limit_up)} 家</span>
-            <span className="text-xs px-1.5 py-0.5 rounded badge-up font-bold">{t.max_height || 0} 连板</span>
+            <span className="text-xl sm:text-2xl font-bold text-up">{fmtInt(t.limit_up)} 家</span>
+            <span className="text-xs px-2 py-0.5 rounded badge-up font-bold">{t.max_height || 0} 连板</span>
           </div>
-          <div className="mt-2 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-2.5 text-xs text-[var(--text-muted)]">
             {t.broken !== null && t.broken !== undefined ? `炸板 ${fmtInt(t.broken)} 家` : `统计日 ${st.date || '—'}`}
           </div>
         </div>
 
-        <div className="card p-3.5">
-          <div className="text-xs text-[var(--text-muted)] font-medium">短线接力温度</div>
+        <div className="card p-4">
+          <div className="text-xs sm:text-[13px] text-[var(--text-muted)] font-medium">短线接力温度</div>
           <div className="mt-1.5 flex items-baseline gap-2 whitespace-nowrap">
-            <span className="text-lg font-bold">{fmtPct(t.promo_12, 1, false)}</span>
-            <span className="text-[11px] text-[var(--text-muted)]">1进2</span>
+            <span className="text-xl sm:text-2xl font-bold">{fmtPct(t.promo_12, 1, false)}</span>
+            <span className="text-xs text-[var(--text-muted)]">1进2</span>
           </div>
-          <div className="mt-2 text-[11px] text-[var(--text-muted)]">
+          <div className="mt-2.5 text-xs text-[var(--text-muted)]">
             昨连板中位：<strong className={pctColorClass(t.premium_median)}>{fmtPct(t.premium_median)}</strong>
           </div>
         </div>
 
-        <div className="card p-3.5">
-          <div className="text-xs text-[var(--text-muted)] font-medium">主线延续度</div>
+        <div className="card p-4">
+          <div className="text-xs sm:text-[13px] text-[var(--text-muted)] font-medium">主线延续度</div>
           <div className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap">
-            <span className="text-lg font-bold text-[var(--accent)]">
+            <span className="text-xl sm:text-2xl font-bold text-[var(--accent)]">
               {tr.overlap_count ?? '—'} / {tr.overlap_denominator ?? 10}
             </span>
           </div>
-          <div className="mt-2 text-[11px] text-[var(--text-muted)] truncate">{tr.rotation_verdict || 'Top10 概念重合'}</div>
+          <div className="mt-2.5 text-xs text-[var(--text-muted)] truncate">{tr.rotation_verdict || 'Top10 概念重合'}</div>
         </div>
 
-        <div className="card p-3.5">
-          <div className="text-xs text-[var(--text-muted)] font-medium">行业低位高热</div>
+        <div className="card p-4">
+          <div className="text-xs sm:text-[13px] text-[var(--text-muted)] font-medium">行业低位高热</div>
           <div className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap">
-            <span className="text-lg font-bold text-signal">{fmtInt(tr.industry_hits_count)} 个</span>
-            <span className="text-[11px] text-[var(--text-muted)]">命中</span>
+            <span className="text-xl sm:text-2xl font-bold text-signal">{fmtInt(tr.industry_hits_count)} 个</span>
+            <span className="text-xs text-[var(--text-muted)]">命中</span>
           </div>
-          <div className="mt-2 text-[11px] text-[var(--text-muted)] truncate">
+          <div className="mt-2.5 text-xs text-[var(--text-muted)] truncate">
             {(tr.industry_picks || []).slice(0, 2).map((p: any) => p.name).join(' · ') || '申万二级扫描'}
           </div>
         </div>
@@ -321,9 +321,9 @@ export function CockpitPage() {
 
           {/* Top Ladder Stocks */}
           <div className="overflow-x-auto -mx-2 px-2">
-            <table className="w-full text-xs tabular-nums">
+            <table className="w-full text-[13px] sm:text-sm tabular-nums">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
                   <th className="py-2 font-medium">标的</th>
                   <th className="py-2 font-medium">{st.live_relay?.is_live ? '昨高度' : '高度'}</th>
                   {st.live_relay?.is_live ? (
@@ -346,28 +346,28 @@ export function CockpitPage() {
                     >
                       <td className="py-2.5 pr-2 whitespace-nowrap">
                         <div className="font-semibold text-[var(--text-primary)]">{row.name}</div>
-                        <div className="text-[10px] font-mono text-[var(--text-muted)]">{row.code}</div>
+                        <div className="text-xs font-mono text-[var(--text-muted)]">{row.code}</div>
                       </td>
                       <td className="py-2.5 pr-2 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-md badge-neutral font-bold tabular-nums">{row.limit_times}板</span>
+                        <span className="px-2 py-0.5 rounded-md badge-neutral text-xs font-bold tabular-nums">{row.limit_times}板</span>
                       </td>
                       {st.live_relay?.is_live ? (
                         <td className="py-2.5 pr-2 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
-                            <span className={`font-bold text-xs ${pctColorClass(row.live_pct)}`}>
+                            <span className={`font-bold text-sm ${pctColorClass(row.live_pct)}`}>
                               {fmtPct(row.live_pct)}
                             </span>
                             {row.live_tag && (
-                              <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${toneClass(row.live_tone)}`}>
+                              <span className={`text-xs px-1.5 py-0.5 rounded font-semibold ${toneClass(row.live_tone)}`}>
                                 {row.live_tag}
                               </span>
                             )}
                           </div>
                         </td>
                       ) : (
-                        <td className="py-2.5 pr-2 font-mono text-[var(--text-secondary)] whitespace-nowrap">{row.first_time || '—'}</td>
+                        <td className="py-2.5 pr-2 font-mono text-xs sm:text-sm text-[var(--text-secondary)] whitespace-nowrap">{row.first_time || '—'}</td>
                       )}
-                      <td className="py-2.5 pr-2 max-w-[160px] truncate text-[var(--text-secondary)]" title={row.reason || row.theme}>
+                      <td className="py-2.5 pr-2 max-w-[240px] truncate text-xs sm:text-[13px] text-[var(--text-secondary)]" title={row.reason || row.theme}>
                         {row.theme || row.industry || '—'}
                       </td>
                       <td className="py-2.5 text-right">
@@ -379,7 +379,7 @@ export function CockpitPage() {
                           className="p-1 rounded-md hover:bg-[var(--bg-muted)]"
                           title={watched ? '移出自选' : '加自选'}
                         >
-                          <Star className={`w-3.5 h-3.5 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                          <Star className={`w-4 h-4 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
                         </button>
                       </td>
                     </tr>
@@ -442,12 +442,12 @@ export function CockpitPage() {
           </div>
 
           <div className="overflow-x-auto -mx-2 px-2">
-            <table className="w-full text-xs tabular-nums">
+            <table className="w-full text-[13px] sm:text-sm tabular-nums">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
                   <th className="py-2 font-medium">标的</th>
                   <th className="py-2 font-medium">{trendTab === 'etf' ? '类型' : '行业 / 突破'}</th>
-                  <th className="py-2 text-right font-medium">{t.is_live || st.live_relay?.is_live ? '今日实时' : '收盘价'}</th>
+                  <th className="py-2 text-right font-medium">现价 / 今日涨跌</th>
                   <th className="py-2 text-right font-medium">{trendTab === 'breakout' ? '突破日涨跌' : 'RPS50'}</th>
                   <th className="py-2 text-right font-medium">自选</th>
                 </tr>
@@ -465,19 +465,19 @@ export function CockpitPage() {
                     >
                       <td className="py-2.5 pr-2 whitespace-nowrap">
                         <div className="font-semibold text-[var(--text-primary)]">{row.name}</div>
-                        <div className="text-[10px] font-mono text-[var(--text-muted)]">{row.code}</div>
+                        <div className="text-xs font-mono text-[var(--text-muted)]">{row.code}</div>
                       </td>
-                      <td className="py-2.5 pr-2 text-[var(--text-secondary)] max-w-[130px] truncate">
+                      <td className="py-2.5 pr-2 text-xs sm:text-[13px] text-[var(--text-secondary)] max-w-[160px] truncate">
                         {trendTab === 'breakout' ? row.level || row.industry : trendTab === 'etf' ? '场内 ETF' : row.industry}
                       </td>
                       <td className="py-2.5 pr-2 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center justify-end gap-1.5">
+                        <div className="inline-flex items-center justify-end gap-2">
                           <span className="font-semibold">{fmtNum(dispPrice, trendTab === 'etf' ? 3 : 2)}</span>
                           {row.live_pct !== undefined && row.live_pct !== null && (
                             <span className={`font-bold ${pctColorClass(row.live_pct)}`}>{fmtPct(row.live_pct)}</span>
                           )}
                           {row.live_tag && (
-                            <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${toneClass(row.live_tone)}`}>
+                            <span className={`text-xs px-1.5 py-0.2 rounded font-semibold ${toneClass(row.live_tone)}`}>
                               {row.live_tag}
                             </span>
                           )}
@@ -494,7 +494,7 @@ export function CockpitPage() {
                           }}
                           className="p-1 rounded-md hover:bg-[var(--bg-muted)]"
                         >
-                          <Star className={`w-3.5 h-3.5 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                          <Star className={`w-4 h-4 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
                         </button>
                       </td>
                     </tr>
@@ -514,7 +514,7 @@ export function CockpitPage() {
             <div className="flex items-center gap-2">
               <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
               <h2 className="font-bold text-base">我的自选今日体检</h2>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-muted)]">
+              <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-muted)]">
                 {wlItems.length} 只（免登录可先本地试用）
               </span>
             </div>
@@ -567,15 +567,15 @@ export function CockpitPage() {
                       )}
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-1.5">
                     {item.badges?.length ? (
                       item.badges.slice(0, 3).map((b: any) => (
-                        <span key={b.label} className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${toneClass(b.tone)}`}>
+                        <span key={b.label} className={`text-xs px-2 py-0.5 rounded font-medium ${toneClass(b.tone)}`}>
                           {b.label}
                         </span>
                       ))
                     ) : (
-                      <span className="text-[11px] text-[var(--text-faint)]">暂未触发站内异动/榜单信号</span>
+                      <span className="text-xs text-[var(--text-faint)]">暂未触发站内异动/榜单信号</span>
                     )}
                   </div>
                 </div>
@@ -588,7 +588,7 @@ export function CockpitPage() {
         <div className="card p-4 sm:p-5 flex flex-col justify-between gap-3">
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5 font-bold text-sm">
+              <div className="flex items-center gap-1.5 font-bold text-base">
                 <Newspaper className="w-4 h-4 text-[var(--accent)]" />
                 最新收盘摘要 & 快讯
               </div>
@@ -599,9 +599,9 @@ export function CockpitPage() {
             {data?.digest_brief?.excerpt && (
               <Link
                 to="/review"
-                className="block p-3 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-muted)] border border-[var(--border-subtle)] transition-colors"
+                className="block p-3.5 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-muted)] border border-[var(--border-subtle)] transition-colors"
               >
-                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                <div className="text-[13px] font-semibold text-[var(--text-primary)]">
                   {data.digest_brief.date} · {data.digest_brief.title}
                 </div>
                 <p className="mt-1 text-xs text-[var(--text-muted)] line-clamp-3 leading-relaxed">
@@ -614,7 +614,7 @@ export function CockpitPage() {
               {(data?.news || []).slice(0, 4).map((n: any) => (
                 <div
                   key={n.id}
-                  className="py-1.5 border-b border-[var(--border-subtle)] last:border-0 flex items-start justify-between gap-2"
+                  className="py-2 border-b border-[var(--border-subtle)] last:border-0 flex items-start justify-between gap-2"
                 >
                   <a
                     href={n.url}
@@ -622,15 +622,15 @@ export function CockpitPage() {
                     rel="noreferrer"
                     className="min-w-0 flex-1 hover:text-[var(--accent)] transition-colors"
                   >
-                    <div className="text-[10px] text-[var(--text-faint)] tabular-nums">{n.time}</div>
-                    <div className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-snug">{n.title}</div>
+                    <div className="text-xs text-[var(--text-faint)] tabular-nums">{n.time}</div>
+                    <div className="text-[13px] text-[var(--text-secondary)] line-clamp-2 leading-snug">{n.title}</div>
                   </a>
                   <Link
                     to={`/market?tab=mining&news_id=${encodeURIComponent(n.id || '')}&title=${encodeURIComponent(n.title || '')}&time=${encodeURIComponent(n.time || '')}`}
-                    className="shrink-0 mt-1 inline-flex items-center gap-0.5 px-2 py-1 rounded-md badge-accent text-[10px] font-bold hover:opacity-85"
+                    className="shrink-0 mt-1 inline-flex items-center gap-1 px-2.5 py-1 rounded-md badge-accent text-xs font-bold hover:opacity-85"
                     title="一键 AI 催化挖掘与热力验证"
                   >
-                    <Zap className="w-2.5 h-2.5" /> 挖掘
+                    <Zap className="w-3 h-3" /> 挖掘
                   </Link>
                 </div>
               ))}
