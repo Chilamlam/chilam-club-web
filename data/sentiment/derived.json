@@ -2,7 +2,7 @@
   "status": "complete",
   "date": "20261211",
   "prev_date": "20261210",
-  "generated_at": "2026-12-11 18:46:55",
+  "generated_at": "2026-12-11 20:47:07",
   "archive_days": 81,
   "promotion": {
     "status": "ok",
@@ -467,6 +467,75 @@
     "limit_again": 4,
     "reason": null
   },
+  "relay_temperature": {
+    "status": "ok",
+    "is_live": false,
+    "date": "20261211",
+    "prev_date": "20261210",
+    "score": 43,
+    "label": "分歧核人",
+    "tone": "down",
+    "phase": "退潮期",
+    "cap_reason": null,
+    "summary": "高标换手晋级 2/11（另有 2 只一字），昨连板日内承接中位 -0.91%；昨涨停红盘率 61%、大面率 25%（剧烈分化 P75-P25=11.0%）；断板高标次日中位 +5.04%（3 只）",
+    "components": {
+      "high_relay": {
+        "score": 40.7,
+        "weight": 35,
+        "multi_total": 13,
+        "multi_promoted": 4,
+        "one_word_promoted": 2,
+        "turnover_pool": 11,
+        "turnover_promoted": 2,
+        "turnover_promo_rate": 18.2,
+        "high_tier_label": "≥3板",
+        "high_tier_total": 6,
+        "high_tier_promoted": 1,
+        "high_tier_turnover_promoted": 0,
+        "high_tier_turnover_pool": 5,
+        "multi_intraday_med": -0.91,
+        "multi_pct_med": 1.94
+      },
+      "loss_control": {
+        "score": 28.4,
+        "weight": 30,
+        "all_total": 59,
+        "all_big_loss": 15,
+        "all_big_loss_rate": 25.4,
+        "multi_big_loss": 4,
+        "multi_big_loss_rate": 30.8,
+        "first_big_loss": 11,
+        "first_big_loss_rate": 23.9,
+        "limit_down": 0,
+        "broken": 9,
+        "effective_big_loss_rate": 28.6
+      },
+      "divergence": {
+        "score": 44.3,
+        "weight": 25,
+        "all_red_rate": 61.0,
+        "all_intraday_win_rate": 50.8,
+        "all_med_pct": 1.94,
+        "all_intraday_med": 0.32,
+        "p25": -2.62,
+        "p75": 8.34,
+        "iqr_pct": 11.0,
+        "div_label": "剧烈分化"
+      },
+      "broken_high": {
+        "score": 95.3,
+        "weight": 10,
+        "count": 3,
+        "median_pct": 5.04,
+        "samples": [
+          "电科网安",
+          "长虹美菱",
+          "新坐标"
+        ]
+      }
+    },
+    "note": "四维客观盘面温度（高标换手接力35% + 核按钮/大面控制30% + 昨涨停分化覆盖25% + 断板高标次日反馈10%），仅刻画短线生态温度，不构成买卖建议。"
+  },
   "ladder_gap": {
     "status": "ok",
     "max_height": 5,
@@ -512,8 +581,11 @@
   },
   "phase": {
     "status": "ok",
-    "phase": "发酵期",
-    "basis": "首板次日继续涨停比例 23.9%；昨日连板样本今日中位涨跌幅 +1.94%；中间 [4] 板无股票",
+    "method": "relay_temperature_v2",
+    "phase": "退潮期",
+    "score": 43,
+    "label": "分歧核人",
+    "basis": "接力温度 43℃（分歧核人）：高标换手晋级 2/11（另有 2 只一字），昨连板日内承接中位 -0.91%；昨涨停红盘率 61%、大面率 25%（剧烈分化 P75-P25=11.0%）；断板高标次日中位 +5.04%（3 只）",
     "r12": 0.2391304347826087,
     "premium_median": 1.938,
     "thresholds": {
@@ -527,7 +599,7 @@
       "window_to": "20261210",
       "note": "自适应阈值：近 60 个交易日 1进2 晋级率分位 p80/p55/p25 = 23.9% / 18.5% / 11.2%"
     },
-    "note": "档位是连板样本的统计分组，不构成参与建议；未验证其预测收益的能力。"
+    "note": "档位由四维短线接力温度（高标换手/大面率/分化度/断板高标反馈）客观统计得出，不构成买卖建议。"
   },
   "phase_thresholds": {
     "method": "percentile",
