@@ -7,3 +7,4 @@ data/chilam.db
 quantplay/.cache/
 web/node_modules/
 web/dist/
+*.tsbuildinfo
