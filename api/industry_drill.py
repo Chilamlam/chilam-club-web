@@ -18,9 +18,10 @@ from api.resilient_feeds import fetch_stock_notices, search_rolling_7d_news
 CST = timezone(timedelta(hours=8))
 _BASE_CACHE = Path(os.environ.get("QP_CACHE_DIR") or (store.ROOT / "quantplay" / ".cache"))
 _SW_DIR = _BASE_CACHE / "sw_members"
+_DC_DIR = _BASE_CACHE / "dc_members"
 _RET_DIR = _BASE_CACHE / "sw_returns"
 _price_lock = threading.Lock()
-_local_returns_cache: dict[str, Any] = {"rev": None, "map": {}}
+_local_returns_cache: dict[str, Any] = {"rev": None, "abn_rev": None, "map": {}}
 
 
 def _tushare_pro():
@@ -56,24 +57,47 @@ def _write_disk(path: Path, data: dict) -> None:
 
 
 def _local_scorecard_returns() -> dict[str, dict[str, float | None]]:
-    """Compute 10d and 20d returns from local data/scorecard/prices.csv (fast mtime-cached)."""
+    """Compute 10d and 20d returns from abn_market_cache.csv.gz (all ~5300 stocks) + scorecard/prices.csv."""
     _, rev = store._resolve("data/scorecard/prices.csv")
+    abn_path, abn_rev = store._resolve("data/speculation/abn_market_cache.csv.gz")
     with _price_lock:
-        if _local_returns_cache["rev"] == rev and _local_returns_cache["map"]:
+        if _local_returns_cache["rev"] == rev and _local_returns_cache["abn_rev"] == abn_rev and _local_returns_cache["map"]:
             return _local_returns_cache["map"]
-    df = store.load_csv("data/scorecard/prices.csv")
+
     out: dict[str, dict[str, float | None]] = {}
+    # 1. Preferred: 45-day full-market rolling cache (~5300 stocks, instant!)
+    if abn_path is not None and abn_path.exists():
+        try:
+            df_abn = pd.read_csv(abn_path, dtype={"trade_date": str, "ts_code": str})
+            if not df_abn.empty and {"trade_date", "ts_code", "adj_close"} <= set(df_abn.columns):
+                df_abn = df_abn.sort_values(["ts_code", "trade_date"])
+                for code, grp in df_abn.groupby("ts_code", sort=False):
+                    closes = pd.to_numeric(grp["adj_close"], errors="coerce").dropna().tolist()
+                    if len(closes) >= 2:
+                        last = closes[-1]
+                        r10 = store.round_num((last / closes[-11] - 1) * 100, 2) if len(closes) >= 11 and closes[-11] > 0 else None
+                        r20 = store.round_num((last / closes[-21] - 1) * 100, 2) if len(closes) >= 21 and closes[-21] > 0 else None
+                        out[store.norm_symbol(code)] = {"ret_10d": r10, "ret_20d": r20}
+        except Exception:
+            pass
+
+    # 2. Supplement with scorecard/prices.csv if any stock missing
+    df = store.load_csv("data/scorecard/prices.csv")
     if not df.empty and {"date", "ts_code", "adj_close"} <= set(df.columns):
         df = df.sort_values(["ts_code", "date"])
         for code, grp in df.groupby("ts_code", sort=False):
+            sym = store.norm_symbol(code)
+            if sym in out and out[sym].get("ret_20d") is not None:
+                continue
             closes = pd.to_numeric(grp["adj_close"], errors="coerce").dropna().tolist()
             if len(closes) >= 2:
                 last = closes[-1]
                 r10 = store.round_num((last / closes[-11] - 1) * 100, 2) if len(closes) >= 11 and closes[-11] > 0 else None
                 r20 = store.round_num((last / closes[-21] - 1) * 100, 2) if len(closes) >= 21 and closes[-21] > 0 else None
-                out[store.norm_symbol(code)] = {"ret_10d": r10, "ret_20d": r20}
+                out[sym] = {"ret_10d": r10, "ret_20d": r20}
     with _price_lock:
         _local_returns_cache["rev"] = rev
+        _local_returns_cache["abn_rev"] = abn_rev
         _local_returns_cache["map"] = out
     return out
 
@@ -167,26 +191,13 @@ def _get_tushare_10d_20d(l2_code: str, codes: list[str], local_ret: dict[str, di
     return out
 
 
-def get_industry_constituents(l2_code: str) -> dict[str, Any]:
-    """Return enriched constituent stock list for any clicked SW L2 industry on the quadrant chart."""
-    ind_sig = store.load_json("data/industry_signal/signal.json", {})
-    rows = ind_sig.get("rows") or ind_sig.get("industries") or []
-    meta = next((r for r in rows if str(r.get("code") or "") == l2_code or str(r.get("name") or "") == l2_code), None)
-    if not meta:
-        return {"ok": False, "error": f"未找到申万二级行业：{l2_code}"}
-
-    real_code = str(meta.get("code") or l2_code)
-    l2_name = str(meta.get("name") or l2_code)
-    l1_name = str(meta.get("l1_name") or "")
-
-    members, source = _get_sw_members(real_code, l2_name, l1_name)
+def _enrich_constituent_rows(cache_key: str, members: list[dict]) -> tuple[list[dict], str]:
+    """Attach live price, % change, 10d/20d returns, RPS50, turnover, badges, and themes to any constituent list."""
     member_codes = [m["code"] for m in members]
-
     stocks, hits = store.get_indexes()
     stock_map = {s["code"]: s for s in stocks}
     _, quote_time, live_map = services._live_stock_map(services.live_mod.read_file("market-live.json"))
 
-    # RPS lookup from strong_stocks.csv
     df_strong = store.load_csv("data/strong_stocks.csv")
     rps_map: dict[str, dict] = {}
     if not df_strong.empty:
@@ -199,11 +210,15 @@ def get_industry_constituents(l2_code: str) -> dict[str, Any]:
             }
 
     local_ret = _local_scorecard_returns()
-    ts_ret = _get_tushare_10d_20d(real_code, member_codes, local_ret)
+    ts_ret = _get_tushare_10d_20d(cache_key, member_codes, local_ret)
 
     enriched = []
+    seen: set[str] = set()
     for m in members:
         code = m["code"]
+        if not code or code in seen:
+            continue
+        seen.add(code)
         s_info = stock_map.get(code) or {}
         lr = live_map.get(code)
         hit = hits.get(code) or {}
@@ -219,6 +234,7 @@ def get_industry_constituents(l2_code: str) -> dict[str, Any]:
         enriched.append({
             "code": code,
             "name": m["name"] or s_info.get("name") or code,
+            "industry": s_info.get("industry") or "",
             "price": live_price if live_price is not None else s_info.get("close"),
             "pct_chg": live_pct if live_pct is not None else s_info.get("pct_chg"),
             "is_live": bool(lr),
@@ -234,24 +250,216 @@ def get_industry_constituents(l2_code: str) -> dict[str, Any]:
             "limit_times": hit.get("limit_times"),
         })
 
-    # Sort: limit-up / high RPS / strong today pct first
     enriched.sort(key=lambda x: (
         -(x.get("limit_times") or 0),
         -(1 if x.get("rps50") else 0),
         -(x.get("rps50") or 0),
         -(x.get("pct_chg") if x.get("pct_chg") is not None else -999),
     ))
+    return enriched, quote_time
 
+
+def get_industry_constituents(l2_code: str) -> dict[str, Any]:
+    """Return enriched constituent stock list for any clicked SW L2 industry or sector name."""
+    ind_sig = store.load_json("data/industry_signal/signal.json", {})
+    rows = ind_sig.get("rows") or ind_sig.get("industries") or []
+    key = str(l2_code or "").strip()
+    meta = next(
+        (r for r in rows if str(r.get("code") or "") == key or str(r.get("name") or "") == key),
+        None,
+    )
+    if not meta:
+        # Fuzzy match SW L2 name (e.g. clicking '软件服务' / '半导体' in sentiment sector hot table)
+        clean_k = key.replace("Ⅱ", "").replace("Ⅲ", "").strip()
+        meta = next(
+            (r for r in rows if clean_k and (clean_k in str(r.get("name") or "") or str(r.get("name") or "").replace("Ⅱ", "") in clean_k)),
+            None,
+        )
+
+    if meta:
+        real_code = str(meta.get("code") or key)
+        l2_name = str(meta.get("name") or key)
+        l1_name = str(meta.get("l1_name") or "")
+        members, source = _get_sw_members(real_code, l2_name, l1_name)
+    else:
+        real_code = key
+        l2_name = key
+        l1_name = ""
+        members, source = _get_sw_members("", key, key)
+
+    if not meta and not members:
+        return {"ok": False, "error": f"暂未找到行业「{key}」的成分股数据"}
+
+    enriched, quote_time = _enrich_constituent_rows(real_code or l2_name, members)
     return store.sanitize({
         "ok": True,
         "industry": {
             "code": real_code,
             "name": l2_name,
             "l1_name": l1_name,
-            "mv_pct": store.round_num(meta.get("mv_pct"), 1),
-            "amt_pct": store.round_num(meta.get("amt_pct"), 1),
-            "pct_chg": store.round_num(meta.get("pct_chg"), 2),
-            "amount_yi": store.round_num(meta.get("amount_yi"), 2),
+            "mv_pct": store.round_num((meta or {}).get("mv_pct"), 1),
+            "amt_pct": store.round_num((meta or {}).get("amt_pct"), 1),
+            "pct_chg": store.round_num((meta or {}).get("pct_chg"), 2),
+            "amount_yi": store.round_num((meta or {}).get("amount_yi"), 2),
+        },
+        "source": source,
+        "quote_time": quote_time,
+        "count": len(enriched),
+        "stocks": enriched,
+    })
+
+
+def _latest_trade_date_str() -> str:
+    rot = store.load_json("data/sector_rotation/analysis.json", {})
+    d = str(rot.get("date") or "").replace("-", "")
+    if len(d) == 8 and d.isdigit():
+        return d
+    return datetime.now(CST).strftime("%Y%m%d")
+
+
+def _get_dc_index_directory() -> list[dict[str, str]]:
+    """Fetch Eastmoney DC concept directory (code <-> name) via Tushare, cached 7 days."""
+    cache_path = _DC_DIR / "_dc_index_dir.json"
+    cached = _read_disk(cache_path, max_age_sec=7 * 86400)
+    if cached and cached.get("items"):
+        return cached["items"]
+
+    pro = _tushare_pro()
+    if not pro:
+        return []
+
+    td = _latest_trade_date_str()
+    try:
+        df = pro.dc_index(trade_date=td, fields="ts_code,name")
+        if df is None or df.empty:
+            # Try a few days earlier if holiday/weekend
+            for delta in (1, 2, 3, 4):
+                d_try = (datetime.now(CST) - timedelta(days=delta)).strftime("%Y%m%d")
+                df = pro.dc_index(trade_date=d_try, fields="ts_code,name")
+                if df is not None and not df.empty:
+                    break
+        if df is not None and not df.empty:
+            items = [
+                {
+                    "code": str(r.get("ts_code") or "").split(".")[0].upper(),
+                    "ts_code": str(r.get("ts_code") or "").upper(),
+                    "name": str(r.get("name") or "").strip(),
+                }
+                for r in df.to_dict(orient="records")
+                if r.get("ts_code") and r.get("name")
+            ]
+            if items:
+                _write_disk(cache_path, {"date": td, "items": items})
+                return items
+    except Exception:
+        pass
+    return []
+
+
+def _get_dc_members(bk_code: str, concept_name: str) -> tuple[list[dict], str]:
+    """Fetch official Eastmoney DC concept constituents via Tushare dc_member (7-day disk cache)."""
+    clean_bk = bk_code.split(".")[0].upper()
+    ts_bk = f"{clean_bk}.DC"
+    cache_path = _DC_DIR / f"{clean_bk}.json"
+    cached = _read_disk(cache_path, max_age_sec=7 * 86400)
+    if cached and cached.get("members"):
+        return cached["members"], cached.get("source") or "东财概念官方成分(Tushare)"
+
+    pro = _tushare_pro()
+    if pro and clean_bk.startswith("BK"):
+        td = _latest_trade_date_str()
+        try:
+            df = pro.dc_member(ts_code=ts_bk, trade_date=td)
+            if df is None or df.empty:
+                df = pro.dc_member(ts_code=ts_bk)
+            if df is not None and not df.empty:
+                # If multiple dates returned, keep latest trade_date only
+                if "trade_date" in df.columns:
+                    max_td = str(df["trade_date"].max())
+                    df = df[df["trade_date"].astype(str) == max_td]
+                members = []
+                for r in df.to_dict(orient="records"):
+                    raw_c = r.get("con_code") or ""
+                    sym = store.norm_symbol(raw_c)
+                    if sym:
+                        members.append({"code": sym, "name": str(r.get("name") or "")})
+                if members:
+                    payload = {
+                        "code": clean_bk,
+                        "name": concept_name,
+                        "source": "东财概念官方成分(Tushare)",
+                        "members": members,
+                    }
+                    _write_disk(cache_path, payload)
+                    return members, payload["source"]
+        except Exception:
+            pass
+    return [], ""
+
+
+def get_concept_constituents(concept_key: str) -> dict[str, Any]:
+    """Return enriched constituent stock list for any clicked rotation concept (BKxxxx or name)."""
+    key = str(concept_key or "").strip()
+    if not key:
+        return {"ok": False, "error": "请指定概念代码或名称"}
+
+    rot = store.load_json("data/sector_rotation/analysis.json", {})
+    rot_meta = next(
+        (r for r in (rot.get("top") or []) if str(r.get("code") or "").upper() == key.upper() or str(r.get("name") or "") == key),
+        None,
+    )
+
+    bk_code = str((rot_meta or {}).get("code") or "").upper()
+    concept_name = str((rot_meta or {}).get("name") or key)
+
+    if not bk_code:
+        if key.upper().startswith("BK"):
+            bk_code = key.upper().split(".")[0]
+        else:
+            directory = _get_dc_index_directory()
+            hit = next((d for d in directory if d["name"] == key), None)
+            if not hit:
+                clean_k = key.replace("概念", "").strip()
+                hit = next(
+                    (d for d in directory if clean_k and (clean_k in d["name"] or d["name"].replace("概念", "") in clean_k)),
+                    None,
+                )
+            if hit:
+                bk_code = hit["code"]
+                concept_name = hit["name"]
+
+    members: list[dict] = []
+    source = ""
+    if bk_code:
+        members, source = _get_dc_members(bk_code, concept_name)
+
+    # Fallback: match against local limit-up theme tags & stock industries if not in DC directory
+    if not members:
+        stocks, hits = store.get_indexes()
+        clean_k = concept_name.replace("概念", "").strip()
+        for s in stocks:
+            if s.get("kind") != "stock":
+                continue
+            h = hits.get(s["code"]) or {}
+            t_blob = " ".join(h.get("themes") or []) + " " + str(s.get("industry") or "")
+            if clean_k and clean_k in t_blob:
+                members.append({"code": s["code"], "name": s["name"]})
+        source = "本地涨停题材/行业匹配（离线兜底）"
+
+    if not members:
+        return {"ok": False, "error": f"暂未找到概念「{concept_name}」的成分股"}
+
+    enriched, quote_time = _enrich_constituent_rows(bk_code or concept_name, members)
+    return store.sanitize({
+        "ok": True,
+        "concept": {
+            "code": bk_code or concept_name,
+            "name": concept_name,
+            "pct_chg": store.round_num((rot_meta or {}).get("pct_chg"), 2),
+            "pct_5d": store.round_num((rot_meta or {}).get("pct_5d"), 2),
+            "pct_10d": store.round_num((rot_meta or {}).get("pct_10d"), 2),
+            "pct_20d": store.round_num((rot_meta or {}).get("pct_20d"), 2),
+            "streak": (rot_meta or {}).get("streak"),
         },
         "source": source,
         "quote_time": quote_time,

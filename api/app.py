@@ -108,6 +108,11 @@ async def api_industry_stocks(request: Request) -> JSONResponse:
     return _json(industry_drill.get_industry_constituents(l2_code), cache_max_age=30)
 
 
+async def api_concept_stocks(request: Request) -> JSONResponse:
+    concept_key = request.path_params["concept_key"]
+    return _json(industry_drill.get_concept_constituents(concept_key), cache_max_age=30)
+
+
 async def api_stock_news_7d(request: Request) -> JSONResponse:
     symbol = request.path_params["symbol"]
     return _json(industry_drill.get_stock_7d_news_hub(symbol), cache_max_age=60)
@@ -311,6 +316,7 @@ routes = [
     Route("/api/v2/market", api_market, methods=["GET"]),
     Route("/api/v2/themes", api_themes, methods=["GET"]),
     Route("/api/v2/themes/industry/{l2_code:str}/stocks", api_industry_stocks, methods=["GET"]),
+    Route("/api/v2/themes/concept/{concept_key:str}/stocks", api_concept_stocks, methods=["GET"]),
     Route("/api/v2/stocks", api_stocks, methods=["GET"]),
     Route("/api/v2/stocks/{symbol:str}/news", api_stock_news_7d, methods=["GET"]),
     Route("/api/v2/stocks/{symbol:str}", api_stock_detail, methods=["GET"]),

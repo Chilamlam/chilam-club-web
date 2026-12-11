@@ -368,8 +368,9 @@ export function CockpitPage() {
               {st.hot_limit_themes.map((item: any) => (
                 <Link
                   key={item.theme}
-                  to="/market?tab=themes"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)] border border-[var(--border-subtle)] text-xs transition-colors"
+                  to={`/market?tab=themes&concept=${encodeURIComponent(item.theme)}`}
+                  title={`点击查看「${item.theme}」成分股`}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)] border border-[var(--border-subtle)] hover:border-[var(--accent)]/40 text-xs transition-colors"
                 >
                   <span className="font-medium text-[var(--text-primary)]">{item.theme}</span>
                   <span className="text-[11px] font-bold text-up tabular-nums">{item.count}</span>
@@ -472,11 +473,16 @@ export function CockpitPage() {
               </div>
               <div className="flex flex-wrap gap-2">
                 {tr.industry_picks.map((p: any) => (
-                  <div key={p.code} className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface)] border border-amber-500/25 text-xs flex items-center gap-2 tabular-nums">
-                    <span className="font-semibold">{p.name}</span>
+                  <Link
+                    key={p.code}
+                    to={`/market?tab=industry&drill=${encodeURIComponent(p.code)}`}
+                    title={`点击查看「${p.name}」成分股`}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface)] hover:border-[var(--signal)] border border-amber-500/25 text-xs flex items-center gap-2 tabular-nums transition-colors"
+                  >
+                    <span className="font-semibold text-[var(--text-primary)]">{p.name}</span>
                     <span className="text-[11px] text-[var(--text-muted)]">市值分位 {fmtNum(p.mv_pct, 0)}%</span>
                     <span className="text-[11px] font-semibold text-signal">热度 {fmtNum(p.amt_pct, 0)}%</span>
-                  </div>
+                  </Link>
                 ))}
               </div>
             </div>

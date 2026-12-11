@@ -30,6 +30,12 @@ export function MarketThemesPage() {
   const [drillSort, setDrillSort] = useState<'default' | 'pct' | 'r10' | 'r20' | 'rps'>('default')
   const [newsModalStock, setNewsModalStock] = useState<{ code: string; name: string } | null>(null)
 
+  // Concept Constituent Drilldown state (for 10d rotation concepts & hot themes!)
+  const [conceptDrillKey, setConceptDrillKey] = useState<string | null>(null)
+  const [conceptDrillData, setConceptDrillData] = useState<any>(null)
+  const [conceptDrillLoading, setConceptDrillLoading] = useState(false)
+  const [conceptDrillSort, setConceptDrillSort] = useState<'default' | 'pct' | 'r10' | 'r20' | 'rps'>('default')
+
   const openIndustryDrill = (code: string) => {
     if (!code) return
     setDrillCode(code)
@@ -40,6 +46,26 @@ export function MarketThemesPage() {
       .catch(() => setDrillData(null))
       .finally(() => setDrillLoading(false))
   }
+
+  const openConceptDrill = (key: string) => {
+    if (!key) return
+    setConceptDrillKey(key)
+    setConceptDrillLoading(true)
+    setConceptDrillSort('default')
+    apiGet(`/api/v2/themes/concept/${encodeURIComponent(key)}/stocks`)
+      .then(setConceptDrillData)
+      .catch(() => setConceptDrillData(null))
+      .finally(() => setConceptDrillLoading(false))
+  }
+
+  const sortedConceptStocks = useMemo(() => {
+    const list: any[] = [...(conceptDrillData?.stocks || [])]
+    if (conceptDrillSort === 'pct') list.sort((a, b) => (b.pct_chg ?? -999) - (a.pct_chg ?? -999))
+    else if (conceptDrillSort === 'r10') list.sort((a, b) => (b.ret_10d ?? -999) - (a.ret_10d ?? -999))
+    else if (conceptDrillSort === 'r20') list.sort((a, b) => (b.ret_20d ?? -999) - (a.ret_20d ?? -999))
+    else if (conceptDrillSort === 'rps') list.sort((a, b) => (b.rps50 ?? -1) - (a.rps50 ?? -1))
+    return list
+  }, [conceptDrillData, conceptDrillSort])
 
   // Concept intersection state (via /api/qp/concept_cross/*)
   const [crossOptions, setCrossOptions] = useState<any[]>([])
@@ -52,6 +78,14 @@ export function MarketThemesPage() {
     const t = params.get('tab')
     if (t && ['mining', 'sentiment', 'themes', 'industry', 'cross'].includes(t)) {
       setTab(t as any)
+    }
+    const cParam = params.get('concept')
+    if (cParam && cParam !== conceptDrillKey) {
+      openConceptDrill(cParam)
+    }
+    const dParam = params.get('drill')
+    if (dParam && dParam !== drillCode) {
+      openIndustryDrill(dParam)
     }
   }, [params])
 
@@ -237,6 +271,10 @@ export function MarketThemesPage() {
           onSelectIndustry={(code) => {
             switchTab('industry')
             openIndustryDrill(code)
+          }}
+          onSelectConcept={(conceptKey) => {
+            switchTab('themes')
+            openConceptDrill(conceptKey)
           }}
         />
       )}
@@ -449,11 +487,19 @@ export function MarketThemesPage() {
                   </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)]">
                     {(market?.sector_hot || []).slice(0, 12).map((s: any) => (
-                      <tr key={s.industry} className="hover:bg-[var(--bg-subtle)]">
-                        <td className="py-2 font-medium">{s.industry}</td>
+                      <tr
+                        key={s.industry}
+                        onClick={() => {
+                          switchTab('industry')
+                          openIndustryDrill(s.industry)
+                        }}
+                        className="hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
+                        title="点击查看该行业成分股"
+                      >
+                        <td className="py-2 font-medium text-[var(--accent)] hover:underline">{s.industry}</td>
                         <td className={`py-2 text-right font-semibold ${pctColorClass(s.pct_chg)}`}>{fmtPct(s.pct_chg)}</td>
                         <td className="py-2 text-right">{fmtYi(s.amount_yi, 1)}</td>
-                        <td className="py-2 text-right text-[var(--text-muted)]">{fmtInt(s.stock_count)}</td>
+                        <td className="py-2 pr-1 text-right text-[var(--text-muted)]">{fmtInt(s.stock_count)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -477,11 +523,12 @@ export function MarketThemesPage() {
                   Top10 10日中位 <strong>{fmtPct(rot.top_median_pct)}</strong> vs 全市场中位 {fmtPct(rot.universe_median_pct)}
                 </p>
               </div>
+              <span className="text-xs text-[var(--accent)] font-medium">点击任一概念行即可展开全部成分股 →</span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs tabular-nums">
+              <table className="w-full text-xs sm:text-[13px] tabular-nums">
                 <thead>
-                  <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                  <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
                     <th className="py-2">排名</th>
                     <th className="py-2">概念名称</th>
                     <th className="py-2 text-right">当日</th>
@@ -493,22 +540,182 @@ export function MarketThemesPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
-                  {(rot.top || []).map((r: any) => (
-                    <tr key={r.code || r.name} className="hover:bg-[var(--bg-subtle)]">
-                      <td className="py-2 font-mono text-[var(--text-muted)]">#{r.rank}</td>
-                      <td className="py-2 font-semibold text-[var(--text-primary)]">{r.name}</td>
-                      <td className={`py-2 text-right font-semibold ${pctColorClass(r.pct_chg)}`}>{fmtPct(r.pct_chg)}</td>
-                      <td className={`py-2 text-right font-semibold ${pctColorClass(r.pct_5d)}`}>{fmtPct(r.pct_5d)}</td>
-                      <td className={`py-2 text-right font-bold ${pctColorClass(r.pct_10d)}`}>{fmtPct(r.pct_10d)}</td>
-                      <td className={`py-2 text-right ${pctColorClass(r.pct_20d)}`}>{fmtPct(r.pct_20d)}</td>
-                      <td className={`py-2 text-right ${pctColorClass(r.pct_60d)}`}>{fmtPct(r.pct_60d)}</td>
-                      <td className="py-2 text-right"><span className="px-2 py-0.5 rounded badge-accent font-semibold">{r.streak}天</span></td>
-                    </tr>
-                  ))}
+                  {(rot.top || []).map((r: any) => {
+                    const key = r.code || r.name
+                    const isSelected = conceptDrillKey === key || conceptDrillKey === r.name
+                    return (
+                      <tr
+                        key={key}
+                        onClick={() => openConceptDrill(key)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected ? 'bg-[var(--accent-soft)]' : 'hover:bg-[var(--bg-subtle)]'
+                        }`}
+                      >
+                        <td className="py-2.5 font-mono text-[var(--text-muted)]">#{r.rank}</td>
+                        <td className="py-2.5">
+                          <div className="inline-flex items-center gap-2">
+                            <span className={`font-semibold ${isSelected ? 'text-[var(--accent)]' : 'text-[var(--text-primary)]'}`}>
+                              {r.name}
+                            </span>
+                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-muted)] font-medium">
+                              {isSelected ? '已展开成分' : '点看成分'}
+                            </span>
+                          </div>
+                        </td>
+                        <td className={`py-2.5 text-right font-semibold ${pctColorClass(r.pct_chg)}`}>{fmtPct(r.pct_chg)}</td>
+                        <td className={`py-2.5 text-right font-semibold ${pctColorClass(r.pct_5d)}`}>{fmtPct(r.pct_5d)}</td>
+                        <td className={`py-2.5 text-right font-bold ${pctColorClass(r.pct_10d)}`}>{fmtPct(r.pct_10d)}</td>
+                        <td className={`py-2.5 text-right ${pctColorClass(r.pct_20d)}`}>{fmtPct(r.pct_20d)}</td>
+                        <td className={`py-2.5 text-right ${pctColorClass(r.pct_60d)}`}>{fmtPct(r.pct_60d)}</td>
+                        <td className="py-2.5 text-right"><span className="px-2 py-0.5 rounded badge-accent font-semibold">{r.streak}天</span></td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
           </div>
+
+          {/* Clickable Concept Constituent Drilldown Panel */}
+          {conceptDrillKey && (
+            <div className="card p-4 sm:p-5 space-y-3 border-2 border-[var(--accent)]/40">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-bold text-base">
+                      {conceptDrillData?.concept?.name || conceptDrillKey} · 概念成分股
+                    </h3>
+                    {conceptDrillData?.concept?.code && (
+                      <span className="text-xs font-mono px-2 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-muted)]">
+                        {conceptDrillData.concept.code}
+                      </span>
+                    )}
+                    {conceptDrillData?.count !== undefined && (
+                      <span className="text-xs px-2 py-0.5 rounded-full badge-accent font-semibold">
+                        共 {conceptDrillData.count} 只
+                      </span>
+                    )}
+                    {conceptDrillData?.concept?.pct_10d != null && (
+                      <span className={`text-xs font-bold tabular-nums ${pctColorClass(conceptDrillData.concept.pct_10d)}`}>
+                        板块近10日 {fmtPct(conceptDrillData.concept.pct_10d)}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                    来源：{conceptDrillData?.source || '加载中...'} · 点击个股看 K 线与 AI 扩散，点右侧「近7日消息」回溯公告与快讯。
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {([
+                    ['default', '综合强度'],
+                    ['pct', '今日涨跌'],
+                    ['r10', '近10日'],
+                    ['r20', '近20日'],
+                    ['rps', 'RPS50'],
+                  ] as const).map(([sk, lbl]) => (
+                    <button
+                      key={sk}
+                      onClick={() => setConceptDrillSort(sk)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                        conceptDrillSort === sk
+                          ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                          : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                  <button
+                    onClick={() => { setConceptDrillKey(null); setConceptDrillData(null) }}
+                    className="p-1.5 rounded-lg hover:bg-[var(--bg-muted)] text-[var(--text-muted)]"
+                    title="收起成分股"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {conceptDrillLoading ? (
+                <div className="py-10 text-center text-xs text-[var(--text-muted)]">正在加载该概念全部成分股、10/20日涨幅与 RPS 数据...</div>
+              ) : conceptDrillData?.ok === false ? (
+                <div className="py-8 text-center text-xs text-[var(--text-muted)]">{conceptDrillData.error || '暂未找到该概念成分股'}</div>
+              ) : (
+                <div className="overflow-x-auto max-h-[500px]">
+                  <table className="w-full text-xs sm:text-[13px] tabular-nums">
+                    <thead className="sticky top-0 bg-[var(--bg-surface)] z-10">
+                      <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
+                        <th className="py-2">标的</th>
+                        <th className="py-2">所属行业</th>
+                        <th className="py-2 text-right">现价 / 今日涨跌</th>
+                        <th className="py-2 text-right">近10日</th>
+                        <th className="py-2 text-right">近20日</th>
+                        <th className="py-2 text-right">RPS50</th>
+                        <th className="py-2">站内标签 / 题材</th>
+                        <th className="py-2 text-right">消息回溯</th>
+                        <th className="py-2 text-right">自选</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                      {sortedConceptStocks.map((s: any) => {
+                        const watched = isWatched(s.code)
+                        return (
+                          <tr key={s.code} onClick={() => openStock(s.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
+                            <td className="py-2.5 pr-2 whitespace-nowrap">
+                              <div className="font-semibold text-[var(--text-primary)]">{s.name}</div>
+                              <div className="text-xs font-mono text-[var(--text-muted)]">{s.code}</div>
+                            </td>
+                            <td className="py-2.5 pr-2 whitespace-nowrap text-[var(--text-secondary)]">{s.industry || '—'}</td>
+                            <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                              <span className="font-semibold mr-1.5">{fmtNum(s.price, 2)}</span>
+                              <span className={`font-bold ${pctColorClass(s.pct_chg)}`}>{fmtPct(s.pct_chg)}</span>
+                              {s.live_tag && (
+                                <span className={`ml-1 text-[10px] px-1.5 py-0.5 rounded font-semibold ${toneClass(s.live_tone)}`}>{s.live_tag}</span>
+                              )}
+                            </td>
+                            <td className={`py-2.5 pr-2 text-right font-semibold whitespace-nowrap ${pctColorClass(s.ret_10d)}`}>
+                              {s.ret_10d != null ? fmtPct(s.ret_10d) : '—'}
+                            </td>
+                            <td className={`py-2.5 pr-2 text-right font-semibold whitespace-nowrap ${pctColorClass(s.ret_20d)}`}>
+                              {s.ret_20d != null ? fmtPct(s.ret_20d) : '—'}
+                            </td>
+                            <td className="py-2.5 pr-2 text-right font-bold text-[var(--accent)] whitespace-nowrap">
+                              {s.rps50 != null ? fmtNum(s.rps50, 1) : '—'}
+                            </td>
+                            <td className="py-2.5 pr-2 max-w-[220px]">
+                              <div className="flex flex-wrap gap-1">
+                                {(s.badges || []).slice(0, 2).map((b: any) => (
+                                  <span key={b.label} className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${toneClass(b.tone)}`}>{b.label}</span>
+                                ))}
+                                {(s.themes || []).slice(0, 1).map((t: string) => (
+                                  <span key={t} className="text-[11px] text-[var(--text-muted)] truncate max-w-[140px]">{t}</span>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setNewsModalStock({ code: s.code, name: s.name })
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white text-xs font-semibold transition-colors"
+                              >
+                                <Newspaper className="w-3 h-3" /> 近7日消息
+                              </button>
+                            </td>
+                            <td className="py-2.5 text-right">
+                              <button onClick={(e) => { e.stopPropagation(); toggleWatchlist(s.code) }} className="p-1">
+                                <Star className={`w-4 h-4 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                              </button>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Limit-Up Theme Attribution Accordion (Unified!) */}
           <div className="card p-4 sm:p-5 space-y-3">

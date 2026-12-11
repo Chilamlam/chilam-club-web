@@ -22,9 +22,10 @@ interface CatalystWorkbenchProps {
   industryRows: any[]
   thresholds: { mv_pct_max?: number; amt_pct_min?: number }
   onSelectIndustry?: (code: string) => void
+  onSelectConcept?: (conceptKey: string) => void
 }
 
-export function CatalystWorkbench({ industryRows, thresholds, onSelectIndustry }: CatalystWorkbenchProps) {
+export function CatalystWorkbench({ industryRows, thresholds, onSelectIndustry, onSelectConcept }: CatalystWorkbenchProps) {
   const [params, setParams] = useSearchParams()
   const { openStock, isWatched, toggleWatchlist, setAuthOpen, showToast } = useApp()
 
@@ -434,9 +435,14 @@ export function CatalystWorkbench({ industryRows, thresholds, onSelectIndustry }
                     </button>
                   ))}
                   {(gr.matched_concepts || []).map((c: any) => (
-                    <span key={c.name} className="px-2.5 py-1 rounded-lg badge-up text-xs font-semibold tabular-nums">
-                      近10日轮动 #{c.rank} {c.name} ({fmtPct(c.pct_10d)})
-                    </span>
+                    <button
+                      key={c.name}
+                      onClick={() => onSelectConcept?.(c.code || c.name)}
+                      className="px-2.5 py-1 rounded-lg badge-up text-xs font-semibold tabular-nums hover:opacity-85 cursor-pointer"
+                      title="点击查看该概念全部成分股"
+                    >
+                      近10日轮动 #{c.rank} {c.name} ({fmtPct(c.pct_10d)}) →
+                    </button>
                   ))}
                 </div>
 
