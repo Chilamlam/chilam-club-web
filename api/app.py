@@ -467,6 +467,8 @@ from contextlib import asynccontextmanager
 @asynccontextmanager
 async def _lifespan(_app):
     resilient_feeds.start_news_archive_daemon()
+    # Warm Eastmoney DC concept directory in background so Ctrl+K searches all ~450 concepts instantly
+    threading.Thread(target=industry_drill._get_dc_index_directory, daemon=True, name="dc-dir-warm").start()
     yield
 
 

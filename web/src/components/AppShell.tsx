@@ -322,7 +322,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             <Search className="w-4 h-4 shrink-0" />
             <span className="truncate sm:hidden">搜代码 / 拼音</span>
-            <span className="truncate hidden sm:inline">搜股票 / 拼音首字母 / 代码（如 gzmt / 600519）</span>
+            <span className="truncate hidden sm:inline">搜股票 / 行业板块 / 概念 / 拼音首字母（如 gzmt / ylqx / 600519）</span>
             <kbd className="hidden md:inline-block ml-auto px-2 py-0.5 text-[11px] font-mono rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-faint)]">
               Ctrl K
             </kbd>

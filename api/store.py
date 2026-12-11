@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import threading
+import time
 from typing import Any
 
 import pandas as pd
@@ -18,6 +19,7 @@ _csv_cache: dict[str, tuple[tuple[int, int], pd.DataFrame]] = {}
 _json_cache: dict[str, tuple[tuple[int, int], Any]] = {}
 _text_cache: dict[str, tuple[tuple[int, int], str]] = {}
 _index_cache: dict[str, Any] = {"rev": None, "stocks": [], "hits": {}}
+_sector_search_cache: dict[str, Any] = {"ts": 0.0, "items": []}
 
 
 def sanitize(obj: Any) -> Any:
@@ -317,8 +319,118 @@ def get_indexes() -> tuple[list[dict], dict[str, dict]]:
     return stocks, hits
 
 
+def _get_searchable_sectors() -> list[dict]:
+    """Build pinyin-searchable index of 124 SW L2 industries + ~450 Eastmoney DC concepts (cached 60s)."""
+    from stock_search import name_aliases
+    now = time.monotonic()
+    with _lock:
+        if _sector_search_cache["items"] and now - _sector_search_cache["ts"] < 60.0:
+            return _sector_search_cache["items"]
+
+    items: list[dict] = []
+    seen: set[str] = set()
+
+    # 1. 124 SW L2 industries from industry_signal/signal.json
+    ind_sig = load_json("data/industry_signal/signal.json", {})
+    thresholds = ind_sig.get("thresholds") or {"mv_pct_max": 30.0, "amt_pct_min": 80.0}
+    mv_max = float(thresholds.get("mv_pct_max", 30.0))
+    amt_min = float(thresholds.get("amt_pct_min", 80.0))
+    for r in ind_sig.get("rows") or ind_sig.get("industries") or []:
+        code = str(r.get("code") or "").strip().upper()
+        name = str(r.get("name") or "").strip()
+        if not code or not name or code in seen:
+            continue
+        seen.add(code)
+        l1 = str(r.get("l1_name") or "").strip()
+        mv_p = round_num(r.get("mv_pct"), 1)
+        amt_p = round_num(r.get("amt_pct"), 1)
+        pct = round_num(r.get("pct_chg"), 2)
+        is_hit = bool(mv_p is not None and amt_p is not None and mv_p < mv_max and amt_p > amt_min)
+        badges = []
+        if is_hit:
+            badges.append({"label": "低位高热命中", "tone": "signal"})
+        elif mv_p is not None and amt_p is not None:
+            badges.append({"label": f"市值{mv_p:.0f}% · 热度{amt_p:.0f}%", "tone": "neutral"})
+        # Strip Roman numeral suffix for cleaner pinyin matching (e.g. 其他电子Ⅱ -> qtdz)
+        clean_name = name.replace("Ⅱ", "").replace("Ⅲ", "").strip()
+        initials, spelling = name_aliases(clean_name)
+        items.append({
+            "code": code,
+            "short": code.split(".")[0],
+            "name": name,
+            "industry": f"申万二级 · {l1}" if l1 else "申万二级行业",
+            "kind": "industry",
+            "close": None,
+            "pct_chg": pct,
+            "badges": badges,
+            "initials": initials,
+            "spelling": spelling,
+            "priority": 0 if is_hit else 1,
+        })
+
+    # 2. Eastmoney concepts: 10d rotation Top10 + full DC directory cache (~450 concepts)
+    rot = load_json("data/sector_rotation/analysis.json", {})
+    rot_by_code: dict[str, dict] = {}
+    for i, r in enumerate(rot.get("top") or []):
+        c = str(r.get("code") or "").split(".")[0].upper()
+        if c:
+            rot_by_code[c] = {**r, "rank": int(r.get("rank") or i + 1)}
+
+    def _add_concept(code: str, name: str, meta: dict | None = None):
+        key = code or name
+        if not name or key in seen:
+            return
+        seen.add(key)
+        clean_name = name.replace("概念", "").strip() or name
+        init_full, spell_full = name_aliases(name)
+        init_clean, spell_clean = name_aliases(clean_name)
+        badges = []
+        pct = None
+        prio = 2
+        if meta:
+            pct = round_num(meta.get("pct_chg"), 2)
+            p10 = round_num(meta.get("pct_10d"), 1)
+            badges.append({"label": f"近10日轮动 #{meta['rank']}" + (f" ({p10:+.1f}%)" if p10 is not None else ""), "tone": "hot"})
+            prio = 0
+        items.append({
+            "code": code or name,
+            "short": (code or name).split(".")[0],
+            "name": name,
+            "industry": "东财概念板块",
+            "kind": "concept",
+            "close": None,
+            "pct_chg": pct,
+            "badges": badges,
+            "initials": init_full,
+            "initials_alt": init_clean,
+            "spelling": spell_full + " " + spell_clean,
+            "priority": prio,
+        })
+
+    for c, meta in rot_by_code.items():
+        _add_concept(c, str(meta.get("name") or c), meta)
+
+    base_cache = Path(os.environ.get("QP_CACHE_DIR") or (ROOT / "quantplay" / ".cache"))
+    dc_dir_file = base_cache / "dc_members" / "_dc_index_dir.json"
+    if dc_dir_file.exists():
+        try:
+            dc_data = json.loads(dc_dir_file.read_text(encoding="utf-8"))
+            for row in dc_data.get("items") or []:
+                c = str(row.get("code") or "").split(".")[0].upper()
+                nm = str(row.get("name") or "").strip()
+                if c and nm:
+                    _add_concept(c, nm, rot_by_code.get(c))
+        except Exception:
+            pass
+
+    with _lock:
+        _sector_search_cache["ts"] = now
+        _sector_search_cache["items"] = items
+    return items
+
+
 def search_universe(query: str, limit: int = 20) -> list[dict]:
-    """Fast local search over A-share stocks, ETFs, and hot concepts (code / name / pinyin)."""
+    """Fast local search over A-share stocks, ETFs, SW L2 industries, and Eastmoney concepts."""
     q = str(query or "").strip().casefold()
     stocks, hits = get_indexes()
     if not q:
@@ -337,6 +449,34 @@ def search_universe(query: str, limit: int = 20) -> list[dict]:
         ]
 
     scored: list[tuple[int, dict]] = []
+
+    # 1. Match SW L2 industries & Eastmoney concepts (exact/prefix matches rise to top!)
+    for sec in _get_searchable_sectors():
+        code_l = sec["code"].casefold()
+        short_l = sec["short"].casefold()
+        name_l = sec["name"].casefold()
+        init_l = sec["initials"]
+        init_alt = sec.get("initials_alt") or ""
+        spell_l = sec["spelling"]
+
+        rank = 99
+        if short_l == q or code_l == q or name_l == q or init_l == q or (init_alt and init_alt == q):
+            rank = 0
+        elif short_l.startswith(q) or name_l.startswith(q) or init_l.startswith(q) or (init_alt and init_alt.startswith(q)):
+            rank = 1
+        elif q in name_l or q in code_l or q in init_l:
+            rank = 2
+        elif q in spell_l:
+            rank = 3
+        if rank < 99:
+            kind_tie = 0 if sec["kind"] == "industry" else 1
+            scored.append((rank * 10 + sec.get("priority", 1) + kind_tie, {
+                "code": sec["code"], "name": sec["name"], "industry": sec["industry"],
+                "kind": sec["kind"], "close": None, "pct_chg": sec["pct_chg"],
+                "badges": sec["badges"],
+            }))
+
+    # 2. Match A-share stocks & ETFs
     for s in stocks:
         code_l = s["code"].casefold()
         short_l = s["short"].casefold()
@@ -356,14 +496,11 @@ def search_universe(query: str, limit: int = 20) -> list[dict]:
             rank = 3
         if rank < 99:
             has_hit = 0 if s["code"] in hits else 1
-            scored.append((rank * 10 + has_hit, s))
+            scored.append((rank * 10 + 2 + has_hit, {
+                "code": s["code"], "name": s["name"], "industry": s["industry"],
+                "kind": s["kind"], "close": s["close"], "pct_chg": s["pct_chg"],
+                "badges": hits.get(s["code"], {}).get("badges", [])[:3],
+            }))
 
     scored.sort(key=lambda pair: (pair[0], pair[1]["code"]))
-    return [
-        {
-            "code": s["code"], "name": s["name"], "industry": s["industry"],
-            "kind": s["kind"], "close": s["close"], "pct_chg": s["pct_chg"],
-            "badges": hits.get(s["code"], {}).get("badges", [])[:3],
-        }
-        for _, s in scored[:limit]
-    ]
+    return [item for _, item in scored[:limit]]
