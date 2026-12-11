@@ -26,7 +26,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import auth_web, services, store  # noqa: E402
+from api import ai_mining, auth_web, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -205,6 +205,44 @@ async def api_watchlist_save(request: Request) -> JSONResponse:
     return _json({"ok": bool(ok), "watchlist": codes})
 
 
+def _client_ip(request: Request) -> str:
+    return request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "local")
+
+
+def _optional_profile(request: Request) -> dict[str, Any] | None:
+    u = auth_web.current_user(request)
+    return auth_web.build_user_profile(u) if u else None
+
+
+async def api_ai_quota(request: Request) -> JSONResponse:
+    return _json(ai_mining.get_quota_status(_optional_profile(request), _client_ip(request)))
+
+
+async def api_ai_mine_news(request: Request) -> JSONResponse:
+    body = await request.json()
+    res, code = ai_mining.mine_news_catalyst(
+        news_id=str(body.get("news_id") or ""),
+        title=str(body.get("title") or ""),
+        content=str(body.get("content") or ""),
+        publish_time=str(body.get("time") or ""),
+        model_tier=str(body.get("model_tier") or "flash"),
+        user_profile=_optional_profile(request),
+        client_ip=_client_ip(request),
+    )
+    return _json(res, status_code=code)
+
+
+async def api_ai_mine_stock(request: Request) -> JSONResponse:
+    body = await request.json()
+    res, code = ai_mining.mine_stock_diffusion(
+        symbol=str(body.get("symbol") or ""),
+        model_tier=str(body.get("model_tier") or "flash"),
+        user_profile=_optional_profile(request),
+        client_ip=_client_ip(request),
+    )
+    return _json(res, status_code=code)
+
+
 async def api_feedback_submit(request: Request) -> JSONResponse:
     import hashlib
     from uuid import uuid4
@@ -273,6 +311,9 @@ routes = [
     Route("/api/v2/auth/logout", api_auth_logout, methods=["POST"]),
     Route("/api/v2/watchlist/health", api_watchlist_health, methods=["POST"]),
     Route("/api/v2/watchlist", api_watchlist_save, methods=["PUT"]),
+    Route("/api/v2/ai/quota", api_ai_quota, methods=["GET"]),
+    Route("/api/v2/ai/mine-news", api_ai_mine_news, methods=["POST"]),
+    Route("/api/v2/ai/mine-stock", api_ai_mine_stock, methods=["POST"]),
     Route("/api/v2/feedback", api_feedback_submit, methods=["POST"]),
 ]
 

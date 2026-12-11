@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Newspaper, Globe2, Scale, Coins, Briefcase, Ruler, RefreshCw, ExternalLink } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Newspaper, Globe2, Scale, Coins, Briefcase, Ruler, RefreshCw, ExternalLink, Zap } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass } from '../lib/format'
@@ -219,11 +219,19 @@ export function ToolboxPage() {
             {(news?.items || [])
               .filter((it: any) => !newsQuery.trim() || `${it.title}${it.summary}`.toLowerCase().includes(newsQuery.trim().toLowerCase()))
               .map((it: any) => (
-                <a key={it.id} href={it.url} target="_blank" rel="noreferrer" className="block py-3 hover:bg-[var(--bg-subtle)] px-2 -mx-2 rounded-lg transition-colors">
-                  <div className="text-[11px] font-mono text-[var(--text-faint)]">{it.time}</div>
-                  <div className="text-sm font-medium text-[var(--text-primary)] mt-0.5">{it.title}</div>
-                  {it.summary && <div className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">{it.summary}</div>}
-                </a>
+                <div key={it.id} className="py-3 hover:bg-[var(--bg-subtle)] px-2 -mx-2 rounded-lg transition-colors flex items-start justify-between gap-3">
+                  <a href={it.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1">
+                    <div className="text-[11px] font-mono text-[var(--text-faint)]">{it.time}</div>
+                    <div className="text-sm font-medium text-[var(--text-primary)] hover:text-[var(--accent)] mt-0.5">{it.title}</div>
+                    {it.summary && <div className="text-xs text-[var(--text-muted)] mt-1 line-clamp-2">{it.summary}</div>}
+                  </a>
+                  <Link
+                    to={`/market?tab=mining&news_id=${encodeURIComponent(it.id || '')}&title=${encodeURIComponent(it.title || '')}&time=${encodeURIComponent(it.time || '')}`}
+                    className="shrink-0 mt-1 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg badge-accent text-xs font-semibold hover:bg-[var(--accent)] hover:text-white transition-colors"
+                  >
+                    <Zap className="w-3.5 h-3.5" /> 一键挖掘
+                  </Link>
+                </div>
               ))}
             {!loading && (!news?.items || news.items.length === 0) && (
               <div className="py-10 text-center text-xs text-[var(--text-muted)]">当前离线环境未能直连快讯接口，线上环境会自动定时保底缓存。</div>

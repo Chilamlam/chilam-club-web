@@ -56,6 +56,19 @@ def load_secrets_into_env() -> None:
                 os.environ["WXPUSHER_APP_TOKEN"] = str(wx_cfg["app_token"])
         break
 
+    # Also read server batch-secrets.json for LLM keys (MiniMax / DeepSeek) when present
+    batch_secrets = Path(os.environ.get("CHILAM_BATCH_SECRETS") or "/etc/chilam/batch-secrets.json")
+    if batch_secrets.is_file():
+        try:
+            import json
+            bdata = json.loads(batch_secrets.read_text(encoding="utf-8"))
+            if isinstance(bdata, dict):
+                for key in ("MINIMAX_API_KEY", "MINIMAX_API_BASE", "DEEPSEEK_API_KEY", "REVIEW_AI_PROVIDER"):
+                    if bdata.get(key) and not os.environ.get(key):
+                        os.environ[key] = str(bdata[key])
+        except Exception:
+            pass
+
 
 load_secrets_into_env()
 

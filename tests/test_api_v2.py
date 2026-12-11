@@ -122,6 +122,21 @@ class TestApiV2(unittest.TestCase):
             if mock_fb.called:
                 self.assertEqual(mock_fb.call_args.kwargs["category"], "功能建议")
 
+    def test_ai_quota_and_mining_grounding(self):
+        st, q = call_json("GET", "/api/v2/ai/quota")
+        self.assertEqual(st, 200)
+        self.assertIn("news_limit", q)
+        self.assertIn("stock_limit", q)
+        st2, res = call_json("POST", "/api/v2/ai/mine-news", {
+            "news_id": "unit_test_ssd",
+            "title": "调查公司：满产SSD供货持续紧张 价格连续七个季度上涨",
+        })
+        self.assertEqual(st2, 200)
+        self.assertTrue(res["ok"])
+        self.assertIn("extraction", res)
+        self.assertIn("price_vs_news", res["grounded"])
+        self.assertIn("highlight_industry_codes", res["grounded"])
+
 
 if __name__ == "__main__":
     unittest.main()

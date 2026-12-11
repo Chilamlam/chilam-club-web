@@ -237,11 +237,11 @@ export function WatchlistPage() {
           <div className="card p-6 grid md:grid-cols-3 gap-5 items-center">
             <div className="md:col-span-2 space-y-2">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full badge-signal text-xs font-semibold">
-                <Crown className="w-3.5 h-3.5" /> 收盘复盘主动投递
+                <Crown className="w-3.5 h-3.5" /> AI 催化挖掘配额 + 收盘微信推送
               </div>
-              <h2 className="text-xl font-bold">把每日收盘摘要 + 你的自选体检，准时送到微信</h2>
+              <h2 className="text-xl font-bold">全站客观行情永久免费 · 会员解锁每日 AI 催化挖掘与自选微信推送</h2>
               <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                全站所有客观行情、榜单、题材与选股工具始终免费开放。付费权益聚焦在<strong>每日收盘后的微信主动推送</strong>，并自动结合你保存的自选股生成专属的「你的池子今日」体检段落。
+                基础体验每日免费赠送 AI 快讯挖掘与龙头拆解额度；开通会员后可获得更高每日挖掘次数、强推理模型选择权（如 MiniMax-M4 深度版）以及每个交易日收盘后的微信自选体检推送。
               </p>
             </div>
             <div className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2 text-xs">
@@ -250,7 +250,7 @@ export function WatchlistPage() {
                 <>
                   <div className="text-[var(--text-secondary)]">{user.email}</div>
                   <div className={user.is_vip ? 'text-down font-bold' : 'text-[var(--text-muted)]'}>
-                    {user.is_vip ? `👑 VIP 生效中（剩余 ${user.vip_remaining_days} 天）` : '普通免费账号'}
+                    {user.is_vip ? `👑 VIP 生效中（剩余 ${user.vip_remaining_days} 天）` : '免费注册账号（每日 5 次快讯挖掘 / 2 次龙头深挖）'}
                   </div>
                 </>
               ) : (
@@ -259,6 +259,53 @@ export function WatchlistPage() {
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Tiered AI Quota Comparison */}
+          <div className="card p-5 overflow-x-auto">
+            <div className="font-bold text-sm mb-3">AI 催化挖掘与推送分级权益对照</div>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                  <th className="py-2">权益项目</th>
+                  <th className="py-2">免费账号</th>
+                  <th className="py-2 text-[var(--accent)]">基础会员（现有 VIP）</th>
+                  <th className="py-2 text-signal">进阶专业版（即将开放）</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                <tr>
+                  <td className="py-2 font-medium">全站盘面/梯队/RPS/技术分析</td>
+                  <td className="py-2">完整免费</td>
+                  <td className="py-2">完整免费</td>
+                  <td className="py-2">完整免费</td>
+                </tr>
+                <tr>
+                  <td className="py-2 font-medium">7×24 快讯 & 公告一键催化挖掘</td>
+                  <td className="py-2">5 次 / 日</td>
+                  <td className="py-2 font-semibold text-[var(--accent)]">30 次 / 日</td>
+                  <td className="py-2 font-semibold text-signal">100 次 / 日</td>
+                </tr>
+                <tr>
+                  <td className="py-2 font-medium">个股 AI 龙头定位与扩散拆解</td>
+                  <td className="py-2">2 次 / 日</td>
+                  <td className="py-2 font-semibold text-[var(--accent)]">15 次 / 日</td>
+                  <td className="py-2 font-semibold text-signal">50 次 / 日</td>
+                </tr>
+                <tr>
+                  <td className="py-2 font-medium">可选 AI 模型引擎</td>
+                  <td className="py-2">MiniMax-M3.1-Flash</td>
+                  <td className="py-2">MiniMax-M3.1-Flash</td>
+                  <td className="py-2 font-semibold">Flash + MiniMax-M4 深度推理</td>
+                </tr>
+                <tr>
+                  <td className="py-2 font-medium">每日收盘微信摘要 + 自选体检</td>
+                  <td className="py-2 text-[var(--text-faint)]">—</td>
+                  <td className="py-2 text-down font-semibold">包含</td>
+                  <td className="py-2 text-down font-semibold">包含 + 挖掘历史档案</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
 
           <div className="grid md:grid-cols-3 gap-4 tabular-nums">

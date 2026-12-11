@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Flame, Layers, Radar, GitCompareArrows, ChevronDown, ChevronRight, Star } from 'lucide-react'
+import { Flame, Layers, Radar, GitCompareArrows, ChevronDown, ChevronRight, Star, Zap } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { EChart } from '../components/EChart'
+import { CatalystWorkbench } from '../components/CatalystWorkbench'
 
 export function MarketThemesPage() {
   const [params, setParams] = useSearchParams()
-  const initialTab = (params.get('tab') as any) || 'sentiment'
-  const [tab, setTab] = useState<'sentiment' | 'themes' | 'industry' | 'cross'>(
-    ['sentiment', 'themes', 'industry', 'cross'].includes(initialTab) ? initialTab : 'sentiment'
+  const initialTab = (params.get('tab') as any) || 'mining'
+  const [tab, setTab] = useState<'mining' | 'sentiment' | 'themes' | 'industry' | 'cross'>(
+    ['mining', 'sentiment', 'themes', 'industry', 'cross'].includes(initialTab) ? initialTab : 'mining'
   )
   const { openStock, isWatched, toggleWatchlist } = useApp()
 
@@ -30,7 +31,7 @@ export function MarketThemesPage() {
 
   useEffect(() => {
     const t = params.get('tab')
-    if (t && ['sentiment', 'themes', 'industry', 'cross'].includes(t)) {
+    if (t && ['mining', 'sentiment', 'themes', 'industry', 'cross'].includes(t)) {
       setTab(t as any)
     }
   }, [params])
@@ -181,8 +182,9 @@ export function MarketThemesPage() {
 
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
           {([
+            ['mining', '⚡ 催化挖掘台', Zap],
             ['sentiment', '情绪与量能', Flame],
-            ['themes', '主线题材（合并）', Layers],
+            ['themes', '主线题材', Layers],
             ['industry', '行业低位信号', Radar],
             ['cross', '概念交集', GitCompareArrows],
           ] as const).map(([k, lbl, Icon]) => (
@@ -200,7 +202,14 @@ export function MarketThemesPage() {
         </div>
       </div>
 
-      {loading && <div className="h-64 card animate-pulse" />}
+      {tab === 'mining' && (
+        <CatalystWorkbench
+          industryRows={isig.rows || []}
+          thresholds={isig.thresholds || { mv_pct_max: 30, amt_pct_min: 80 }}
+        />
+      )}
+
+      {loading && tab !== 'mining' && <div className="h-64 card animate-pulse" />}
 
       {/* TAB 1: Sentiment & Volume */}
       {!loading && tab === 'sentiment' && (

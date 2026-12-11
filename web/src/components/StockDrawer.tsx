@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Star, X, ExternalLink, BookmarkPlus, Activity, Sparkles } from 'lucide-react'
+import { Star, X, ExternalLink, BookmarkPlus, Activity, Sparkles, Zap } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { apiGet } from '../lib/api'
+import { apiGet, apiSend } from '../lib/api'
 import { fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { EChart } from './EChart'
 
@@ -18,12 +18,17 @@ export function StockDrawer() {
   const [style, setStyle] = useState<'short' | 'trend' | 'fundamental'>('trend')
   const [targetUp, setTargetUp] = useState('')
   const [stopDown, setStopDown] = useState('')
+  const [aiResult, setAiResult] = useState<any>(null)
+  const [aiLoading, setAiLoading] = useState(false)
+  const [aiError, setAiError] = useState('')
 
   useEffect(() => {
     if (!drawerSymbol) return
     let cancelled = false
     setLoading(true)
     setNoteOpen(false)
+    setAiResult(null)
+    setAiError('')
     apiGet(`/api/v2/stocks/${encodeURIComponent(drawerSymbol)}?period=${period}&tech=1`)
       .then((res) => {
         if (!cancelled) setData(res)
@@ -110,6 +115,19 @@ export function StockDrawer() {
   const pct = q.status === 'ok' ? q.pct_chg : snap.pct_chg
   const watched = isWatched(code)
 
+  const runStockAi = async () => {
+    setAiLoading(true)
+    setAiError('')
+    try {
+      const res = await apiSend('/api/v2/ai/mine-stock', 'POST', { symbol: code, model_tier: 'flash' })
+      setAiResult(res)
+    } catch (ex: any) {
+      setAiError(ex.message || 'AI 龙头拆解失败')
+    } finally {
+      setAiLoading(false)
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-[95] bg-black/40 backdrop-blur-[1px] flex justify-end" onClick={closeStock}>
       <aside
@@ -160,6 +178,14 @@ export function StockDrawer() {
             记一条研究笔记
           </button>
           <button
+            onClick={runStockAi}
+            disabled={aiLoading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            {aiLoading ? 'AI 拆解中…' : 'AI 龙头与扩散'}
+          </button>
+          <button
             onClick={() => {
               closeStock()
               navigate(`/stocks?tab=tech&symbol=${encodeURIComponent(code)}`)
@@ -174,6 +200,49 @@ export function StockDrawer() {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {/* AI Leader & Diffusion Card */}
+          {aiError && (
+            <div className="p-3 rounded-xl bg-[var(--up-soft)] text-xs text-up">{aiError}</div>
+          )}
+          {aiResult?.analysis && (
+            <div className="p-4 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent-soft)]/50 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded-md badge-up font-bold">{aiResult.analysis.role_tag}</span>
+                  <span className="font-bold text-[var(--text-primary)]">AI 龙头定位与扩散拆解</span>
+                </div>
+                <span className="text-[10px] text-[var(--text-faint)]">
+                  {aiResult.llm?.model} · 剩余 {aiResult.quota?.stock_remaining ?? '—'} 次
+                </span>
+              </div>
+              <p className="text-[var(--text-primary)] leading-relaxed">{aiResult.analysis.role_reason}</p>
+              <p className="text-[var(--text-secondary)] leading-relaxed">{aiResult.analysis.price_structure}</p>
+              {aiResult.analysis.diffusion_clues?.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="font-bold text-[var(--accent)]">同逻辑扩散 / 补涨线索：</div>
+                  {aiResult.analysis.diffusion_clues.map((c: any, idx: number) => (
+                    <div key={idx} className="p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                      <span className="font-semibold">{c.angle}：</span>
+                      <span className="text-[var(--text-secondary)]">{c.logic}</span>
+                      {c.peer_names?.length > 0 && (
+                        <span className="ml-1 text-[var(--accent)] font-medium">（{c.peer_names.join('、')}）</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {aiResult.analysis.key_levels && (
+                <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px]">
+                  <div className="p-2 rounded-lg bg-[var(--bg-surface)]"><strong>下方参考：</strong>{aiResult.analysis.key_levels.support}</div>
+                  <div className="p-2 rounded-lg bg-[var(--bg-surface)]"><strong>上方参考：</strong>{aiResult.analysis.key_levels.resistance}</div>
+                </div>
+              )}
+              <div className="text-[11px] text-[var(--text-muted)]">
+                <strong>次日观察：</strong>{aiResult.analysis.next_check}
+              </div>
+              <div className="text-[10px] text-[var(--text-faint)]">{aiResult.disclaimer}</div>
+            </div>
+          )}
           {/* Quick Research Note Form */}
           {noteOpen && (
             <div className="p-4 rounded-xl border border-[var(--accent)]/40 bg-[var(--accent-soft)] space-y-3">

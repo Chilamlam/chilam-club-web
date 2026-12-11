@@ -11,6 +11,7 @@ import {
   Newspaper,
   Sparkles,
   Plus,
+  Zap,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
@@ -611,30 +612,41 @@ export function CockpitPage() {
 
             <div className="space-y-1.5 pt-1">
               {(data?.news || []).slice(0, 4).map((n: any) => (
-                <a
+                <div
                   key={n.id}
-                  href={n.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="block py-1.5 border-b border-[var(--border-subtle)] last:border-0 hover:text-[var(--accent)] transition-colors"
+                  className="py-1.5 border-b border-[var(--border-subtle)] last:border-0 flex items-start justify-between gap-2"
                 >
-                  <div className="text-[10px] text-[var(--text-faint)] tabular-nums">{n.time}</div>
-                  <div className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-snug">{n.title}</div>
-                </a>
+                  <a
+                    href={n.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="min-w-0 flex-1 hover:text-[var(--accent)] transition-colors"
+                  >
+                    <div className="text-[10px] text-[var(--text-faint)] tabular-nums">{n.time}</div>
+                    <div className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-snug">{n.title}</div>
+                  </a>
+                  <Link
+                    to={`/market?tab=mining&news_id=${encodeURIComponent(n.id || '')}&title=${encodeURIComponent(n.title || '')}&time=${encodeURIComponent(n.time || '')}`}
+                    className="shrink-0 mt-1 inline-flex items-center gap-0.5 px-2 py-1 rounded-md badge-accent text-[10px] font-bold hover:opacity-85"
+                    title="一键 AI 催化挖掘与热力验证"
+                  >
+                    <Zap className="w-2.5 h-2.5" /> 挖掘
+                  </Link>
+                </div>
               ))}
               {(!data?.news || data.news.length === 0) && (
-                <Link to="/toolbox?tab=news" className="block text-xs text-[var(--text-muted)] hover:text-[var(--accent)] py-2">
-                  前往资讯雷达加载最新 7×24 快讯 →
+                <Link to="/market?tab=mining" className="block text-xs text-[var(--text-muted)] hover:text-[var(--accent)] py-2">
+                  前往催化挖掘台加载最新 7×24 快讯 →
                 </Link>
               )}
             </div>
           </div>
 
           <Link
-            to="/toolbox?tab=news"
-            className="text-center py-2 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-muted)] text-xs font-semibold text-[var(--text-secondary)]"
+            to="/market?tab=mining"
+            className="text-center py-2 rounded-xl bg-[var(--accent-soft)] hover:bg-[var(--accent)] hover:text-white text-xs font-semibold text-[var(--accent)] transition-colors"
           >
-            打开 7×24 资讯雷达
+            ⚡ 进入催化挖掘工作台
           </Link>
         </div>
       </section>
