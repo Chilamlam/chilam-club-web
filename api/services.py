@@ -31,6 +31,7 @@ from data_freshness import norm_date
 from ladder_themes import attribution_for, source_status_text
 from publication_status import publication_status
 from quantplay.server import intraday_data as live_mod
+import sentiment as sm
 from update_schedule import beijing_now
 
 
@@ -98,7 +99,8 @@ def _publication_overview() -> dict[str, Any]:
 
 def _plain_market_read(up_ratio: float | None, vol_ratio: float | None,
                        phase_name: str, promo_12: float | None,
-                       premium_med: float | None, overlap: int | None) -> dict[str, Any]:
+                       premium_med: float | None, overlap: int | None,
+                       relay_temp: dict[str, Any] | None = None) -> dict[str, Any]:
     """Generate an honest, plain-language summary for retail investors (no return promises)."""
     tags: list[dict[str, str]] = []
     notes: list[str] = []
@@ -127,12 +129,21 @@ def _plain_market_read(up_ratio: float | None, vol_ratio: float | None,
         else:
             tags.append({"text": f"平量 {vol_ratio:.2f}x", "tone": "neutral"})
 
-    if phase_name:
-        tone = "up" if phase_name in ("启动期", "主升期", "高潮期") else "warn" if phase_name in ("分歧期", "退潮期") else "neutral"
-        tags.append({"text": f"连板统计档位：{phase_name}", "tone": tone})
-
-    if promo_12 is not None and premium_med is not None:
-        notes.append(f"短线接力口径：首板 1 进 2 晋级率 {promo_12:.1f}%，昨日连板股今日中位涨跌幅 {premium_med:+.2f}%。")
+    if isinstance(relay_temp, dict) and relay_temp.get("status") == "ok":
+        rt_score = relay_temp.get("score")
+        rt_label = str(relay_temp.get("label") or "")
+        rt_tone = str(relay_temp.get("tone") or "neutral")
+        rt_live = "盘中" if relay_temp.get("is_live") else "收盘"
+        tags.append({"text": f"{rt_live}接力温度：{rt_score}℃ · {rt_label}", "tone": rt_tone})
+        rt_summary = str(relay_temp.get("summary") or "").strip()
+        if rt_summary:
+            notes.append(f"短线接力体感（{rt_score}℃）：{rt_summary}。")
+    else:
+        if phase_name:
+            tone = "up" if phase_name in ("启动期", "主升期", "发酵期") else "warn" if phase_name in ("分歧期", "退潮期") else "neutral"
+            tags.append({"text": f"连板统计档位：{phase_name}", "tone": tone})
+        if premium_med is not None:
+            notes.append(f"昨日连板股今日中位涨跌幅 {premium_med:+.2f}%" + (f"（辅助参考：首板 1 进 2 为 {promo_12:.1f}%）。" if promo_12 is not None else "。"))
 
     if overlap is not None:
         if overlap >= 7:
@@ -146,6 +157,115 @@ def _plain_market_read(up_ratio: float | None, vol_ratio: float | None,
         "tags": tags,
         "disclaimer": "状态解读基于公开盘面统计口径，仅描述当前市场温度与结构特征，不构成买卖建议。",
     }
+
+
+def _resolve_relay_temperature(
+    derived: dict[str, Any],
+    ladder_stocks: list[dict],
+    ladder_date: str,
+    live_snap: dict | None,
+    use_live: bool,
+) -> dict[str, Any] | None:
+    """Resolve 4-dim relay temperature (live intraday first; otherwise EOD derived or snapshot fallback)."""
+    def _from_live_snapshot(is_live_flag: bool) -> dict[str, Any] | None:
+        if not isinstance(live_snap, dict) or not live_snap.get("stocks"):
+            return None
+        live_td = norm_date(live_snap.get("trade_date"))
+        prev_td = norm_date(live_snap.get("previous_date"))
+        today_quotes: dict[str, dict] = {}
+        snap_prev_ladder: list[dict] = []
+        cur_limit_codes: set[str] = set()
+        for row in live_snap.get("stocks") or []:
+            if not isinstance(row, dict):
+                continue
+            code = str(row.get("code") or norm_symbol(row.get("ts_code") or "").split(".")[0]).strip().upper()
+            if not code:
+                continue
+            ls = str(row.get("limit_status") or "").upper()
+            if ls == "U":
+                cur_limit_codes.add(code)
+            today_quotes[code] = {
+                "name": row.get("name") or code,
+                "open": row.get("open"),
+                "high": row.get("high"),
+                "low": row.get("low"),
+                "close": row.get("price"),
+                "pre_close": row.get("pre_close"),
+                "pct_chg": row.get("pct_chg"),
+                "limit_status": ls,
+            }
+            pb = row.get("previous_boards")
+            if pb is not None and int(pb or 0) >= 1:
+                snap_prev_ladder.append({
+                    "code": code,
+                    "name": row.get("name") or code,
+                    "limit_times": int(pb),
+                })
+
+        # Prefer yesterday's ladder_stocks when ladder_date strictly precedes live_td; otherwise use snapshot's previous_boards
+        if ladder_stocks and ladder_date and live_td and ladder_date < live_td:
+            prev_ladder = [
+                {
+                    "code": str(s.get("code") or "").strip().upper().split(".")[0],
+                    "name": s.get("name") or "",
+                    "limit_times": int(s.get("limit_times") or 1),
+                }
+                for s in ladder_stocks
+            ]
+            eff_prev_date = ladder_date
+        else:
+            prev_ladder = snap_prev_ladder
+            eff_prev_date = prev_td
+
+        if not prev_ladder:
+            return None
+
+        # Lookup prev2 broken high-boards from archived ladder_history.csv if present
+        prev2_broken_high: list[dict] = []
+        try:
+            hist = load_csv("data/sentiment/ladder_history.csv")
+            if not hist.empty and eff_prev_date:
+                hist["date"] = hist["date"].astype(str)
+                hist["limit_times"] = pd.to_numeric(hist["limit_times"], errors="coerce").fillna(1).astype(int)
+                earlier = sorted(d for d in hist["date"].unique() if d < eff_prev_date)
+                if earlier:
+                    p2_date = earlier[-1]
+                    prev_codes = {str(s["code"]).strip().upper() for s in prev_ladder}
+                    p2_df = hist[(hist["date"] == p2_date) & (hist["limit_times"] >= 3)].drop_duplicates("code", keep="last")
+                    if p2_df.empty:
+                        p2_df = hist[(hist["date"] == p2_date) & (hist["limit_times"] >= 2)].drop_duplicates("code", keep="last")
+                    for r in p2_df[["code", "name", "limit_times"]].to_dict("records"):
+                        c = str(r["code"]).strip().upper().split(".")[0]
+                        if c and c not in prev_codes:
+                            prev2_broken_high.append({"code": c, "name": str(r.get("name") or c), "limit_times": int(r["limit_times"])})
+        except Exception:
+            pass
+
+        rt = sm.compute_relay_temperature(
+            prev_ladder=prev_ladder,
+            today_quotes=today_quotes,
+            cur_limit_codes=cur_limit_codes,
+            prev2_broken_high=prev2_broken_high,
+            date=_fmt_date(live_td),
+            prev_date=_fmt_date(eff_prev_date),
+            is_live=is_live_flag,
+        )
+        return rt if rt.get("status") == "ok" else None
+
+    if use_live:
+        live_rt = _from_live_snapshot(is_live_flag=True)
+        if live_rt:
+            return live_rt
+
+    eod_rt = derived.get("relay_temperature") if isinstance(derived, dict) else None
+    if isinstance(eod_rt, dict) and eod_rt.get("status") == "ok":
+        return eod_rt
+
+    # Fallback: compute EOD relay_temperature from same-day closing market-live.json if derived.json predates v2
+    snap_rt = _from_live_snapshot(is_live_flag=False)
+    if snap_rt:
+        return snap_rt
+    return None
 
 
 def _live_stock_map(live_snap: dict | None) -> tuple[str, str, dict[str, dict]]:
@@ -501,13 +621,17 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
     # Non-blocking headlines so cockpit always responds in <60ms
     news_data = get_fast_news_cached_or_bg(limit=12)
 
+    relay_temp = _resolve_relay_temperature(derived, ladder_stocks, ladder_date, live_snap, use_live)
+    eff_phase_name = str(relay_temp.get("phase") or phase_name) if relay_temp else phase_name
+
     plain = _plain_market_read(
         up_ratio=up_ratio,
         vol_ratio=vol_ratio,
-        phase_name=phase_name,
+        phase_name=eff_phase_name,
         promo_12=promo_12,
         premium_med=premium_med,
         overlap=rotation.get("overlap_count"),
+        relay_temp=relay_temp,
     )
 
     return sanitize({
@@ -528,7 +652,8 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
             "max_height": int(live_snap["summary"]["high_board"]) if use_live else int(ladder.get("max_height") or 0),
             "promo_12": promo_12,
             "premium_median": premium_med,
-            "phase": phase_name,
+            "phase": eff_phase_name,
+            "relay_temp": relay_temp,
         },
         "plain_read": plain,
         "indices": indices,
@@ -661,10 +786,18 @@ def get_market_overview() -> dict[str, Any]:
         except Exception:
             pass
 
+    ladder = load_json("data/limit_ladder.json", {})
+    session = _session_mode()
+    use_live = bool(live_snap and live_snap.get("summary") and session["mode"] == "intraday")
+    relay_temp = _resolve_relay_temperature(
+        derived, ladder.get("stocks") or [], norm_date(ladder.get("date")), live_snap, use_live
+    )
+
     return sanitize({
         "publication": _publication_overview(),
         "live": live_snap if live_snap else None,
         "derived": derived,
+        "relay_temperature": relay_temp,
         "sentiment_series": sent_series,
         "style_series": style_series,
         "sector_hot": sector_hot,

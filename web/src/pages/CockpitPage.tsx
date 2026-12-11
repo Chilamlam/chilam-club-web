@@ -212,16 +212,75 @@ export function CockpitPage() {
           </div>
         </div>
 
-        <div className="card p-4">
-          <div className="text-xs sm:text-[13px] text-[var(--text-muted)] font-medium">短线接力温度</div>
-          <div className="mt-1.5 flex items-baseline gap-2 whitespace-nowrap">
-            <span className="text-xl sm:text-2xl font-bold">{fmtPct(t.promo_12, 1, false)}</span>
-            <span className="text-xs text-[var(--text-muted)]">1进2</span>
-          </div>
-          <div className="mt-2.5 text-xs text-[var(--text-muted)]">
-            昨连板中位：<strong className={pctColorClass(t.premium_median)}>{fmtPct(t.premium_median)}</strong>
-          </div>
-        </div>
+        {(() => {
+          const rt = t.relay_temp?.status === 'ok' ? t.relay_temp : null
+          const hr = rt?.components?.high_relay
+          const lc = rt?.components?.loss_control
+          const dv = rt?.components?.divergence
+          const scoreTone =
+            rt?.tone === 'hot' || rt?.tone === 'up'
+              ? 'text-up'
+              : rt?.tone === 'down'
+                ? 'text-down'
+                : 'text-signal'
+          const barBg =
+            rt?.tone === 'hot' || rt?.tone === 'up'
+              ? 'bg-[var(--up)]'
+              : rt?.tone === 'down'
+                ? 'bg-[var(--down)]'
+                : 'bg-[var(--signal)]'
+          return (
+            <Link
+              to="/market?tab=sentiment"
+              title={rt?.summary || '查看四维短线接力温度拆解'}
+              className="card p-4 hover:border-[var(--accent)] transition-colors block"
+            >
+              <div className="flex items-center justify-between gap-1 text-xs sm:text-[13px] text-[var(--text-muted)] font-medium">
+                <span>短线接力温度</span>
+                <span className="text-[11px] text-[var(--accent)] font-semibold">拆解 →</span>
+              </div>
+              {rt ? (
+                <>
+                  <div className="mt-1.5 flex items-baseline gap-2 whitespace-nowrap">
+                    <span className={`text-xl sm:text-2xl font-bold ${scoreTone}`}>{rt.score}℃</span>
+                    <span className={`text-xs px-2 py-0.5 rounded font-bold ${toneClass(rt.tone)}`}>{rt.label}</span>
+                  </div>
+                  <div className="mt-2 h-1.5 rounded-full bg-[var(--bg-muted)] overflow-hidden">
+                    <div className={`h-full rounded-full ${barBg}`} style={{ width: `${Math.max(4, Math.min(100, rt.score))}%` }} />
+                  </div>
+                  <div className="mt-1.5 text-xs text-[var(--text-muted)] flex items-center justify-between gap-1 whitespace-nowrap">
+                    <span>
+                      换手 <strong className="text-[var(--text-primary)]">{hr?.turnover_promoted ?? 0}/{hr?.turnover_pool ?? 0}</strong>
+                      {hr?.multi_intraday_med !== null && hr?.multi_intraday_med !== undefined && (
+                        <> · 日内 <strong className={pctColorClass(hr.multi_intraday_med)}>{fmtPct(hr.multi_intraday_med, 1)}</strong></>
+                      )}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-[var(--text-muted)] flex items-center justify-between gap-1 whitespace-nowrap">
+                    <span>
+                      大面 <strong className={(lc?.all_big_loss_rate ?? 0) >= 25 ? 'text-down' : 'text-[var(--text-primary)]'}>{lc?.all_big_loss_rate ?? 0}%</strong>
+                    </span>
+                    <span>
+                      昨涨停红 <strong className="text-[var(--text-primary)]">{dv?.all_red_rate ?? 0}%</strong>
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="mt-1.5 flex items-baseline gap-2 whitespace-nowrap">
+                    <span className={`text-xl sm:text-2xl font-bold ${pctColorClass(t.premium_median)}`}>
+                      {fmtPct(t.premium_median)}
+                    </span>
+                    <span className="text-xs text-[var(--text-muted)]">昨连板中位</span>
+                  </div>
+                  <div className="mt-2.5 text-xs text-[var(--text-muted)]">
+                    统计档位：<strong className="text-[var(--text-primary)]">{t.phase || '—'}</strong>
+                  </div>
+                </>
+              )}
+            </Link>
+          )
+        })()}
 
         <div className="card p-4">
           <div className="text-xs sm:text-[13px] text-[var(--text-muted)] font-medium">主线延续度</div>

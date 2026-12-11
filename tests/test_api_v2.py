@@ -147,6 +147,51 @@ class TestApiV2(unittest.TestCase):
         self.assertTrue(n["ok"])
         self.assertGreaterEqual(len(n["external_links"]), 4)
 
+    def test_relay_temperature_four_dimensions(self):
+        import sentiment as sm
+        # Case 1: Strong turnover high-board rally (with 1 one-word excluded from turnover pool)
+        prev_ladder = [
+            {"code": "000001", "name": "高标一字", "limit_times": 4},
+            {"code": "000002", "name": "换手龙头A", "limit_times": 3},
+            {"code": "000003", "name": "换手龙头B", "limit_times": 2},
+            {"code": "000004", "name": "温柔分歧C", "limit_times": 2},
+            {"code": "000005", "name": "首板甲", "limit_times": 1},
+            {"code": "000006", "name": "首板乙", "limit_times": 1},
+        ]
+        warm_quotes = {
+            "000001": {"open": 11.0, "high": 11.0, "low": 11.0, "close": 11.0, "pct_chg": 10.0, "limit_status": "U"},
+            "000002": {"open": 10.3, "high": 11.0, "low": 10.2, "close": 11.0, "pct_chg": 10.0, "limit_status": "U"},
+            "000003": {"open": 10.2, "high": 11.0, "low": 10.1, "close": 11.0, "pct_chg": 10.0, "limit_status": "U"},
+            "000004": {"open": 10.0, "high": 10.4, "low": 9.9, "close": 10.2, "pct_chg": 2.0, "limit_status": ""},
+            "000005": {"open": 10.1, "high": 10.6, "low": 10.0, "close": 10.5, "pct_chg": 5.0, "limit_status": ""},
+            "000006": {"open": 10.0, "high": 10.3, "low": 9.9, "close": 10.1, "pct_chg": 1.0, "limit_status": ""},
+            "000099": {"open": 10.0, "high": 10.5, "low": 9.9, "close": 10.3, "pct_chg": 3.0, "limit_status": ""},
+        }
+        warm = sm.compute_relay_temperature(
+            prev_ladder, warm_quotes, cur_limit_codes={"000001", "000002", "000003"},
+            prev2_broken_high=[{"code": "000099", "name": "断板高标", "limit_times": 4}],
+        )
+        self.assertEqual(warm["status"], "ok")
+        self.assertGreaterEqual(warm["score"], 75)
+        self.assertEqual(warm["components"]["high_relay"]["one_word_promoted"], 1)
+        self.assertEqual(warm["components"]["high_relay"]["turnover_pool"], 3)
+        self.assertEqual(warm["components"]["high_relay"]["turnover_promoted"], 2)
+
+        # Case 2: High-open slam & nuke day must trigger cap <= 38
+        nuke_quotes = {
+            "000001": {"open": 10.6, "high": 10.8, "low": 9.5, "close": 9.6, "pct_chg": -4.0, "limit_status": ""},
+            "000002": {"open": 9.2, "high": 9.4, "low": 9.0, "close": 9.0, "pct_chg": -10.0, "limit_status": "D"},
+            "000003": {"open": 10.5, "high": 10.9, "low": 9.8, "close": 9.9, "pct_chg": -1.0, "limit_status": "Z"},
+            "000004": {"open": 9.4, "high": 9.6, "low": 9.0, "close": 9.1, "pct_chg": -9.0, "limit_status": ""},
+            "000005": {"open": 10.4, "high": 10.7, "low": 9.7, "close": 9.8, "pct_chg": -2.0, "limit_status": ""},
+            "000006": {"open": 9.5, "high": 9.6, "low": 9.0, "close": 9.2, "pct_chg": -8.0, "limit_status": ""},
+        }
+        nuke = sm.compute_relay_temperature(prev_ladder, nuke_quotes)
+        self.assertEqual(nuke["status"], "ok")
+        self.assertLessEqual(nuke["score"], 38)
+        self.assertTrue(nuke["components"]["loss_control"]["multi_big_loss_rate"] >= 75.0)
+        self.assertLess(nuke["components"]["high_relay"]["multi_intraday_med"], -3.0)
+
 
 if __name__ == "__main__":
     unittest.main()

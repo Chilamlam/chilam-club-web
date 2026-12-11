@@ -82,15 +82,18 @@ def archive_ladder(d: dict) -> str:
     return date_key
 
 
-def fetch_breadth(date_key: str) -> tuple[dict, dict]:
+def fetch_breadth(date_key: str) -> tuple[dict, dict, dict]:
     """
-    取当日全市场涨幅，返回 (breadth_row, {纯代码: 涨幅%})。
+    取当日全市场行情（含 OHLC），返回 (breadth_row, {纯代码: 涨幅%}, {纯代码: OHLC dict})。
     全市场行情是关键数据，取不到直接 fail。
     """
     if pro is None:
         fail("未配置 TUSHARE_TOKEN，无法取全市场涨幅")
     try:
-        df = pro.daily(trade_date=date_key, fields="ts_code,pct_chg")
+        df = pro.daily(
+            trade_date=date_key,
+            fields="ts_code,open,high,low,close,pre_close,pct_chg,amount",
+        )
     except Exception as e:
         fail(f"{date_key} 全市场行情取数异常：{e}")
     if df is None or df.empty:
@@ -110,12 +113,29 @@ def fetch_breadth(date_key: str) -> tuple[dict, dict]:
         "limit_up": limit_up,
         "limit_down": limit_down,
     }
-    pct_map = {_bare(c): float(v) for c, v in zip(df["ts_code"], df["pct_chg"]) if pd.notna(v)}
+    pct_map: dict[str, float] = {}
+    quote_map: dict[str, dict] = {}
+    for rec in df.to_dict("records"):
+        code = _bare(rec.get("ts_code"))
+        if not code:
+            continue
+        v_pct = rec.get("pct_chg")
+        if pd.notna(v_pct):
+            pct_map[code] = float(v_pct)
+        quote_map[code] = {
+            "open": float(rec["open"]) if pd.notna(rec.get("open")) else None,
+            "high": float(rec["high"]) if pd.notna(rec.get("high")) else None,
+            "low": float(rec["low"]) if pd.notna(rec.get("low")) else None,
+            "close": float(rec["close"]) if pd.notna(rec.get("close")) else None,
+            "pre_close": float(rec["pre_close"]) if pd.notna(rec.get("pre_close")) else None,
+            "pct_chg": float(v_pct) if pd.notna(v_pct) else None,
+            "amount": float(rec["amount"]) if pd.notna(rec.get("amount")) else None,
+        }
     n = sm.append_breadth(row)
     print(f"✅ 市场宽度归档（{date_key}）：均值 {row['mean_pct']:+.2f}% "
           f"中位 {row['median_pct']:+.2f}% 涨/跌 {row['up']}/{row['down']} "
           f"涨停 {limit_up} 跌停 {limit_down}，累计 {n} 天")
-    return row, pct_map
+    return row, pct_map, quote_map
 
 
 ZT_URL = ("https://push2ex.eastmoney.com/getTopicZTPool"
@@ -223,33 +243,34 @@ def main() -> None:
 
     d = load_ladder()
     date_key = archive_ladder(d)
-    breadth_row, pct_map = fetch_breadth(date_key)
-
+    breadth_row, pct_map, quote_map = fetch_breadth(date_key)
 
     hist = sm.load_ladder_history()
     dates = sorted(hist["date"].astype(str).unique())
-    prev_date = None
-    for x in reversed(dates):
-        if x < date_key:
-            prev_date = x
-            break
+    earlier = [x for x in dates if x < date_key]
+    prev_date = earlier[-1] if len(earlier) >= 1 else None
+    prev2_date = earlier[-2] if len(earlier) >= 2 else None
 
     if prev_date is None:
         promo = {"status": "failed",
                  "reason": "归档中尚无更早的交易日，晋级率需要至少两天数据才能计算"}
         premium = {"status": "failed", "reason": "缺少前一交易日涨停归档"}
-        print("⚠️ 归档仅有一天，晋级率与连板溢价本次无法计算（不做猜测填空）")
+        relay_temp = {"status": "failed", "reason": "缺少前一交易日涨停归档"}
+        print("⚠️ 归档仅有一天，晋级率、连板溢价与四维接力温度本次无法计算（不做猜测填空）")
     else:
         promo = sm.promotion_rates(hist, date_key, prev_date)
         premium = sm.continuation_premium(hist, prev_date, pct_map)
-        print(f"📅 对比基准日：{prev_date}")
+        relay_temp = sm.relay_temperature_from_history(
+            hist, date_key, prev_date, quote_map, prev2_date=prev2_date
+        )
+        print(f"📅 对比基准日：{prev_date}" + (f"（前两日：{prev2_date}）" if prev2_date else ""))
 
     gap = sm.ladder_gap(hist, date_key)
     breadth = sm.profit_effect(breadth_row["mean_pct"], breadth_row["median_pct"],
                                breadth_row["up"], breadth_row["down"])
     # 阈值按「当日之前的历史」算，绝不引用当日自身结果（避免分位自指）
     thresholds = sm.phase_thresholds(hist, before_date=date_key)
-    phase = sm.cycle_phase(promo, gap, premium, thresholds=thresholds)
+    phase = sm.cycle_phase(promo, gap, premium, thresholds=thresholds, relay_temp=relay_temp)
     plan = sm.verification_plan(promo, gap, premium, breadth,
                                 thresholds=thresholds)
 
@@ -266,6 +287,7 @@ def main() -> None:
         "archive_days": len(dates),
         "promotion": promo,
         "premium": premium,
+        "relay_temperature": relay_temp,
         "ladder_gap": gap,
         "breadth": breadth,
         "phase": phase,
@@ -275,10 +297,12 @@ def main() -> None:
     path = sm.save_derived(payload)
     print(f"📊 情绪派生指标 status={status} → {path}")
 
+    if relay_temp.get("status") == "ok":
+        print(f"   🌡️ 四维接力温度：{relay_temp['score']}℃（{relay_temp['label']}）— {relay_temp['summary']}")
     rates = (promo or {}).get("rates") or {}
     if "1进2" in rates:
         r = rates["1进2"]
-        print(f"   1进2 晋级率 {r['rate'] * 100:.1f}% ({r['promoted']}/{r['base']})")
+        print(f"   1进2 晋级率(辅) {r['rate'] * 100:.1f}% ({r['promoted']}/{r['base']})")
     if phase.get("status") == "ok":
         print(f"   周期定位：{phase['phase']} — {phase['basis']}")
     print(f"   判定基准：{thresholds['note']}")

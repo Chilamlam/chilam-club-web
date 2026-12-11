@@ -244,44 +244,186 @@ export function MarketThemesPage() {
       {loading && tab !== 'mining' && <div className="h-64 card animate-pulse" />}
 
       {/* TAB 1: Sentiment & Volume */}
-      {!loading && tab === 'sentiment' && (
+      {!loading && tab === 'sentiment' && (() => {
+        const rt = market?.relay_temperature?.status === 'ok'
+          ? market.relay_temperature
+          : derived?.relay_temperature?.status === 'ok'
+            ? derived.relay_temperature
+            : null
+        const hr = rt?.components?.high_relay
+        const lc = rt?.components?.loss_control
+        const dv = rt?.components?.divergence
+        const bh = rt?.components?.broken_high
+        const promoRates = derived?.promotion?.rates || {}
+        const promoKeys = Object.keys(promoRates)
+        const rtToneColor =
+          rt?.tone === 'hot' || rt?.tone === 'up'
+            ? 'text-up'
+            : rt?.tone === 'down'
+              ? 'text-down'
+              : 'text-signal'
+        return (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">连板统计档位</div>
-              <div className="text-xl font-bold mt-1 text-[var(--accent)]">{derived?.phase?.phase || '—'}</div>
-              <div className="text-[11px] text-[var(--text-muted)] mt-1 line-clamp-2">{derived?.phase?.basis || ''}</div>
+          {/* 4-Dimension Short-Term Relay Temperature Breakdown */}
+          {rt ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 tabular-nums">
+                <div className="card p-4 border-l-4 border-l-[var(--accent)]">
+                  <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+                    <span>四维短线接力温度</span>
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--bg-muted)] text-[11px] font-semibold">
+                      {rt.is_live ? '盘中实时' : `收盘 ${rt.date || ''}`}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className={`text-2xl font-bold ${rtToneColor}`}>{rt.score}℃</span>
+                    <span className={`text-xs px-2 py-0.5 rounded font-bold ${toneClass(rt.tone)}`}>{rt.label}</span>
+                  </div>
+                  {rt.cap_reason && (
+                    <div className="mt-1.5 text-[11px] text-down font-semibold">⚠ {rt.cap_reason}</div>
+                  )}
+                  <div className="text-xs text-[var(--text-muted)] mt-1.5 leading-relaxed">{rt.summary}</div>
+                </div>
+
+                <div className="card p-4">
+                  <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+                    <span>① 高标换手接力</span>
+                    <span className="font-semibold">权重 {hr?.weight ?? 35}% · {hr?.score ?? '—'}分</span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="text-xl font-bold">
+                      {hr?.turnover_promoted ?? 0} / {hr?.turnover_pool ?? 0}
+                    </span>
+                    <span className="text-xs text-[var(--text-muted)]">
+                      换手晋级{hr?.turnover_promo_rate != null ? ` (${hr.turnover_promo_rate}%)` : ''}
+                    </span>
+                  </div>
+                  <div className="mt-2 text-xs text-[var(--text-muted)] space-y-0.5">
+                    <div>
+                      昨连板日内承接：<strong className={pctColorClass(hr?.multi_intraday_med)}>{fmtPct(hr?.multi_intraday_med)}</strong>
+                      <span className="ml-1.5">（收盘中位 {fmtPct(hr?.multi_pct_med)}）</span>
+                    </div>
+                    <div>
+                      {hr?.high_tier_label || '≥3板'} 晋级 {hr?.high_tier_promoted ?? 0}/{hr?.high_tier_total ?? 0}
+                      {hr?.one_word_promoted ? ` · 含一字板 ${hr.one_word_promoted} 只（已剔除换手分母）` : ' · 无缩量一字干扰'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="card p-4">
+                  <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+                    <span>② 核按钮 / 大面控制</span>
+                    <span className="font-semibold">权重 {lc?.weight ?? 30}% · {lc?.score ?? '—'}分</span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className={`text-xl font-bold ${(lc?.all_big_loss_rate ?? 0) >= 25 ? 'text-down' : 'text-[var(--text-primary)]'}`}>
+                      {lc?.all_big_loss_rate ?? 0}%
+                    </span>
+                    <span className="text-xs text-[var(--text-muted)]">
+                      昨涨停大面率 ({lc?.all_big_loss ?? 0}/{lc?.all_total ?? 0})
+                    </span>
+                  </div>
+                  <div className="mt-2 text-xs text-[var(--text-muted)] space-y-0.5">
+                    <div>
+                      昨连板大面率：<strong className={(lc?.multi_big_loss_rate ?? 0) >= 25 ? 'text-down' : 'text-[var(--text-primary)]'}>{lc?.multi_big_loss_rate ?? 0}%</strong>
+                      <span className="ml-1.5">· 首板大面 {lc?.first_big_loss_rate ?? 0}%</span>
+                    </div>
+                    <div>跌停 {lc?.limit_down ?? 0} 只 · 冲高回落/炸板大面 {lc?.broken ?? 0} 只</div>
+                  </div>
+                </div>
+
+                <div className="card p-4">
+                  <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+                    <span>③ 昨涨停今日分化</span>
+                    <span className="font-semibold">权重 {dv?.weight ?? 25}% · {dv?.score ?? '—'}分</span>
+                  </div>
+                  <div className="mt-1.5 flex items-baseline gap-2">
+                    <span className="text-xl font-bold text-up">{dv?.all_red_rate ?? 0}%</span>
+                    <span className="text-xs text-[var(--text-muted)]">红盘率 · 日内收阳 {dv?.all_intraday_win_rate ?? 0}%</span>
+                  </div>
+                  <div className="mt-2 text-xs text-[var(--text-muted)] space-y-0.5">
+                    <div>
+                      分化度：<strong>{dv?.div_label || '—'}</strong>（P75-P25 = {dv?.iqr_pct ?? 0}%，区间 {fmtPct(dv?.p25, 1)} ~ {fmtPct(dv?.p75, 1)}）
+                    </div>
+                    <div>
+                      ④ 断板高标次日：
+                      {bh?.count ? (
+                        <strong className={pctColorClass(bh.median_pct)}>
+                          {fmtPct(bh.median_pct)}（{bh.count}只，权{bh.weight}%）
+                        </strong>
+                      ) : (
+                        <span>无样本（权重按比例分摊）</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Auxiliary Full Ladder Promotion Funnel + Market Breadth */}
+              <div className="card px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-[var(--text-secondary)]">各高度晋级漏斗（辅助参考）：</span>
+                  {promoKeys.length > 0 ? promoKeys.map((k) => {
+                    const item = promoRates[k]
+                    const is12 = k === '1进2'
+                    return (
+                      <span
+                        key={k}
+                        className={`px-2 py-0.5 rounded-md border ${
+                          is12
+                            ? 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-muted)]'
+                            : 'bg-[var(--accent-soft)] border-[var(--accent)]/25 text-[var(--accent)] font-semibold'
+                        }`}
+                      >
+                        {k}：{item?.rate != null ? `${(item.rate * 100).toFixed(1)}%` : '—'} ({item?.promoted ?? 0}/{item?.base ?? 0})
+                      </span>
+                    )
+                  }) : <span className="text-[var(--text-faint)]">暂无晋级漏斗归档</span>}
+                </div>
+                <div className="text-[var(--text-muted)]">
+                  全市场个股中位：<strong className={pctColorClass(derived?.breadth?.median_pct)}>{fmtPct(derived?.breadth?.median_pct)}</strong>
+                  <span className="ml-2">均值 {fmtPct(derived?.breadth?.mean_pct)}</span>
+                </div>
+              </div>
             </div>
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">1 进 2 晋级率</div>
-              <div className="text-xl font-bold mt-1">
-                {derived?.promotion?.rates?.['1进2']?.rate != null
-                  ? fmtPct(derived.promotion.rates['1进2'].rate * 100, 1, false)
-                  : '—'}
+          ) : (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
+              <div className="card p-4">
+                <div className="text-xs text-[var(--text-muted)]">连板统计档位</div>
+                <div className="text-xl font-bold mt-1 text-[var(--accent)]">{derived?.phase?.phase || '—'}</div>
+                <div className="text-[11px] text-[var(--text-muted)] mt-1 line-clamp-2">{derived?.phase?.basis || ''}</div>
               </div>
-              <div className="text-[11px] text-[var(--text-muted)] mt-1">
-                样本 {derived?.promotion?.rates?.['1进2']?.promoted ?? derived?.promotion?.rates?.['1进2']?.hit ?? '—'} / {derived?.promotion?.rates?.['1进2']?.base ?? '—'} 只
+              <div className="card p-4">
+                <div className="text-xs text-[var(--text-muted)]">昨日连板今日中位涨跌</div>
+                <div className={`text-xl font-bold mt-1 ${pctColorClass(derived?.premium?.median_pct)}`}>
+                  {fmtPct(derived?.premium?.median_pct)}
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                  上涨占比 {(derived?.premium?.win_rate ?? derived?.premium?.up_ratio) != null ? fmtPct((derived.premium.win_rate ?? derived.premium.up_ratio) * 100, 1, false) : '—'}
+                </div>
+              </div>
+              <div className="card p-4">
+                <div className="text-xs text-[var(--text-muted)]">1 进 2 晋级率（辅助）</div>
+                <div className="text-xl font-bold mt-1">
+                  {derived?.promotion?.rates?.['1进2']?.rate != null
+                    ? fmtPct(derived.promotion.rates['1进2'].rate * 100, 1, false)
+                    : '—'}
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                  样本 {derived?.promotion?.rates?.['1进2']?.promoted ?? derived?.promotion?.rates?.['1进2']?.hit ?? '—'} / {derived?.promotion?.rates?.['1进2']?.base ?? '—'} 只
+                </div>
+              </div>
+              <div className="card p-4">
+                <div className="text-xs text-[var(--text-muted)]">全市场个股涨跌中位数</div>
+                <div className={`text-xl font-bold mt-1 ${pctColorClass(derived?.breadth?.median_pct)}`}>
+                  {fmtPct(derived?.breadth?.median_pct)}
+                </div>
+                <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                  均值 {fmtPct(derived?.breadth?.mean_pct)}
+                </div>
               </div>
             </div>
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">昨日连板今日中位涨跌</div>
-              <div className={`text-xl font-bold mt-1 ${pctColorClass(derived?.premium?.median_pct)}`}>
-                {fmtPct(derived?.premium?.median_pct)}
-              </div>
-              <div className="text-[11px] text-[var(--text-muted)] mt-1">
-                上涨占比 {(derived?.premium?.win_rate ?? derived?.premium?.up_ratio) != null ? fmtPct((derived.premium.win_rate ?? derived.premium.up_ratio) * 100, 1, false) : '—'}
-              </div>
-            </div>
-            <div className="card p-4">
-              <div className="text-xs text-[var(--text-muted)]">全市场个股涨跌中位数</div>
-              <div className={`text-xl font-bold mt-1 ${pctColorClass(derived?.breadth?.median_pct)}`}>
-                {fmtPct(derived?.breadth?.median_pct)}
-              </div>
-              <div className="text-[11px] text-[var(--text-muted)] mt-1">
-                均值 {fmtPct(derived?.breadth?.mean_pct)}
-              </div>
-            </div>
-          </div>
+          )}
 
           <div className="card p-4 sm:p-5">
             <h2 className="font-bold text-sm mb-2">近 90 日赚钱效应（上涨家数 / 5日均线）与全市场成交额</h2>
@@ -320,7 +462,8 @@ export function MarketThemesPage() {
             </div>
           </div>
         </div>
-      )}
+        )
+      })()}
 
       {/* TAB 2: Unified Mainline Themes & Limit-Up Attribution */}
       {!loading && tab === 'themes' && (

@@ -371,23 +371,408 @@ def classify_phase(r12: float, thresholds: dict | None,
     return "冰点期"
 
 
-def cycle_phase(promo: dict, gap: dict, premium: dict,
-                thresholds: dict | None = None) -> dict:
-    """
-    按连板样本的晋级比例与中位涨跌幅划分统计档位。
-    不从档位推断资金意愿或交易盈亏；中间缺档作为独立事实列出。
+def _clamp(val: float, lo: float = 0.0, hi: float = 100.0) -> float:
+    return float(max(lo, min(hi, val)))
 
-    阈值来源（2026-10-11 修正）：不再写死绝对数字，由 phase_thresholds() 按
-    自身历史分位给出（近 60 日 p80/p55/p25），样本不足时回退经验阈值。
-    旧版硬编码 45/30/15 与真实分布严重不同刻度（详见 phase_thresholds 文档）。
+
+def _safe_float(v) -> float | None:
+    try:
+        x = float(v)
+        return x if np.isfinite(x) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def compute_relay_temperature(
+    prev_ladder: list[dict],
+    today_quotes: dict[str, dict],
+    cur_limit_codes: set[str] | None = None,
+    prev2_broken_high: list[dict] | None = None,
+    *,
+    date: str = "",
+    prev_date: str = "",
+    is_live: bool = False,
+) -> dict:
     """
+    四维短线接力温度（0~100℃，盘中/盘后同口径，透明可核对）：
+      1. 高标换手接力反馈 (35%): 昨日 >=2板 真实换手晋级率（剔除一字板）+ 昨日连板日内承接中位数 (close-open)/open
+      2. 亏钱效应/核按钮惩罚 (30%): 昨日涨停/连板大面率（收盘 <= -5% / 跌停 / 冲高回落 >= 7%）
+      3. 昨日涨停今日分化度 (25%): 昨日全部涨停今日红盘率、日内收阳率与分化跨度 P75-P25
+      4. 断板高标次日反馈 (10%): 前日 >=3板 昨日断板标的今日涨跌幅中位数（退潮先行警报；无样本则权重按比例重分给前 3 维）
+
+    所有输入均为公开行情事实，不预测收益，不构造买卖收益。
+    """
+    if not prev_ladder or not today_quotes:
+        return {"status": "failed", "reason": "缺少昨日涨停池或今日行情数据"}
+
+    cur_set = set(cur_limit_codes or set())
+    seen_codes: set[str] = set()
+    all_rows: list[dict] = []
+    multi_rows: list[dict] = []
+    high_rows: list[dict] = []
+
+    for item in prev_ladder:
+        code = str(item.get("code") or "").strip().upper().split(".")[0]
+        if not code or code in seen_codes:
+            continue
+        seen_codes.add(code)
+        q = today_quotes.get(code)
+        if not q:
+            continue
+        pct = _safe_float(q.get("pct_chg"))
+        op = _safe_float(q.get("open"))
+        hi = _safe_float(q.get("high"))
+        lo = _safe_float(q.get("low"))
+        cl = _safe_float(q.get("close") if q.get("close") is not None else q.get("price"))
+        ls = str(q.get("limit_status") or "").upper()
+        lt = int(item.get("limit_times") or 1)
+
+        if pct is None and cl is None:
+            continue
+
+        is_20cm = code.startswith(("30", "68"))
+        is_up_limit = bool(
+            (code in cur_set)
+            or (ls == "U")
+            or (pct is not None and pct >= (19.8 if is_20cm else 9.8))
+        )
+        is_down_limit = bool(
+            (ls == "D")
+            or (pct is not None and pct <= (-19.8 if is_20cm else -9.8))
+        )
+        # 一字板判定：全天开高低收近乎重合且涨停（买不到/无真实换手）
+        is_one_word = bool(
+            is_up_limit
+            and op is not None and hi is not None and lo is not None and cl is not None
+            and op > 0 and hi > 0 and abs(hi - lo) <= max(0.011, hi * 0.001)
+        )
+        intraday_ret = ((cl - op) / op * 100.0) if (cl is not None and op is not None and op > 0) else None
+        pullback_pct = ((cl / hi - 1.0) * 100.0) if (cl is not None and hi is not None and hi > 0) else None
+        is_broken = bool(ls == "Z" or (not is_up_limit and pullback_pct is not None and pullback_pct <= -7.0))
+        is_big_loss = bool(
+            is_down_limit
+            or (pct is not None and pct <= -5.0)
+            or (pullback_pct is not None and pullback_pct <= -7.0)
+        )
+
+        rec = {
+            "code": code,
+            "name": str(item.get("name") or q.get("name") or code),
+            "prev_boards": lt,
+            "pct_chg": pct,
+            "intraday_ret": intraday_ret,
+            "pullback_pct": pullback_pct,
+            "is_up_limit": is_up_limit,
+            "is_down_limit": is_down_limit,
+            "is_one_word": is_one_word,
+            "is_turnover_promoted": bool(is_up_limit and not is_one_word),
+            "is_broken": is_broken,
+            "is_big_loss": is_big_loss,
+        }
+        all_rows.append(rec)
+        if lt >= 2:
+            multi_rows.append(rec)
+        if lt >= 3:
+            high_rows.append(rec)
+
+    if not all_rows:
+        return {"status": "failed", "reason": "昨日涨停股今日行情全部缺失"}
+
+    # ---- 维度 1：高标换手接力反馈 (35%) ----
+    multi_total = len(multi_rows)
+    multi_promoted = sum(1 for r in multi_rows if r["is_up_limit"])
+    one_word_promoted = sum(1 for r in multi_rows if r["is_one_word"])
+    turnover_pool = [r for r in multi_rows if not r["is_one_word"]]
+    turnover_pool_n = len(turnover_pool)
+    turnover_promoted = sum(1 for r in turnover_pool if r["is_turnover_promoted"])
+    turnover_promo_rate = (turnover_promoted / turnover_pool_n * 100.0) if turnover_pool_n > 0 else None
+    total_multi_promo_rate = (multi_promoted / multi_total * 100.0) if multi_total > 0 else None
+
+    # 3板及以上高标单列（无3板则标明回退至2板+）
+    high_tier_rows = high_rows if high_rows else multi_rows
+    high_tier_label = "≥3板" if high_rows else "≥2板"
+    high_tier_pool = [r for r in high_tier_rows if not r["is_one_word"]]
+    high_tier_turnover_promoted = sum(1 for r in high_tier_pool if r["is_turnover_promoted"])
+    high_tier_total = len(high_tier_rows)
+    high_tier_promoted = sum(1 for r in high_tier_rows if r["is_up_limit"])
+
+    multi_intraday_vals = [r["intraday_ret"] for r in turnover_pool if r["intraday_ret"] is not None]
+    if not multi_intraday_vals:
+        multi_intraday_vals = [r["intraday_ret"] for r in multi_rows if r["intraday_ret"] is not None]
+    multi_pct_vals = [r["pct_chg"] for r in multi_rows if r["pct_chg"] is not None]
+
+    multi_intraday_med = float(pd.Series(multi_intraday_vals).median()) if multi_intraday_vals else None
+    multi_pct_med = float(pd.Series(multi_pct_vals).median()) if multi_pct_vals else None
+
+    if multi_total == 0:
+        score_high_relay = 22.0
+    else:
+        if turnover_promo_rate is not None:
+            promo_sub = _clamp(turnover_promo_rate / 45.0 * 100.0)
+        elif total_multi_promo_rate is not None:
+            # 全部是一字顶板，折价处理以防虚高失真
+            promo_sub = _clamp(total_multi_promo_rate / 45.0 * 100.0 * 0.7)
+        else:
+            promo_sub = 30.0
+        # 若有日内承接数据则用日内承接（贴合买盘盈亏），否则回退到涨跌幅中位数
+        ret_anchor = multi_intraday_med if multi_intraday_med is not None else (multi_pct_med or 0.0)
+        intraday_sub = _clamp(50.0 + ret_anchor * 10.0)
+        score_high_relay = 0.45 * promo_sub + 0.55 * intraday_sub
+
+    # ---- 维度 2：亏钱效应 / 核按钮惩罚 (30%) ----
+    all_n = len(all_rows)
+    all_big_loss = sum(1 for r in all_rows if r["is_big_loss"])
+    all_big_loss_rate = all_big_loss / all_n * 100.0
+    all_limit_down = sum(1 for r in all_rows if r["is_down_limit"])
+    all_broken = sum(1 for r in all_rows if r["is_broken"])
+
+    multi_big_loss = sum(1 for r in multi_rows if r["is_big_loss"])
+    multi_big_loss_rate = (multi_big_loss / multi_total * 100.0) if multi_total > 0 else all_big_loss_rate
+    first_rows = [r for r in all_rows if r["prev_boards"] == 1]
+    first_big_loss = sum(1 for r in first_rows if r["is_big_loss"])
+    first_big_loss_rate = (first_big_loss / len(first_rows) * 100.0) if first_rows else 0.0
+
+    effective_big_loss_rate = (
+        0.6 * multi_big_loss_rate + 0.4 * all_big_loss_rate
+        if multi_total > 0 else all_big_loss_rate
+    )
+    score_loss_control = _clamp(100.0 - effective_big_loss_rate * 2.5)
+
+    # ---- 维度 3：昨日涨停今日分化度与生态覆盖 (25%) ----
+    all_pct_s = pd.Series([r["pct_chg"] for r in all_rows if r["pct_chg"] is not None], dtype="float64")
+    all_red_rate = float((all_pct_s > 0).mean() * 100.0) if not all_pct_s.empty else 50.0
+    all_med_pct = float(all_pct_s.median()) if not all_pct_s.empty else 0.0
+    p25 = float(all_pct_s.quantile(0.25)) if len(all_pct_s) >= 2 else all_med_pct
+    p75 = float(all_pct_s.quantile(0.75)) if len(all_pct_s) >= 2 else all_med_pct
+    iqr_pct = max(0.0, p75 - p25)
+
+    all_intra_s = pd.Series([r["intraday_ret"] for r in all_rows if r["intraday_ret"] is not None], dtype="float64")
+    all_intraday_win_rate = float((all_intra_s > 0).mean() * 100.0) if not all_intra_s.empty else all_red_rate
+    all_intraday_med = float(all_intra_s.median()) if not all_intra_s.empty else None
+
+    coverage_sub = 0.55 * all_red_rate + 0.45 * all_intraday_win_rate
+    divergence_penalty = min(25.0, max(0.0, (iqr_pct - 7.5) * 3.5))
+    score_divergence = _clamp(coverage_sub - divergence_penalty)
+
+    if iqr_pct >= 10.0:
+        div_label = "剧烈分化"
+    elif iqr_pct >= 7.0:
+        div_label = "中等分化"
+    else:
+        div_label = "相对一致"
+
+    # ---- 维度 4：断板高标次日反馈 (10%) ----
+    broken_high_vals: list[float] = []
+    broken_high_names: list[str] = []
+    for item in (prev2_broken_high or []):
+        code = str(item.get("code") or "").strip().upper().split(".")[0]
+        q = today_quotes.get(code)
+        if not q:
+            continue
+        p = _safe_float(q.get("pct_chg"))
+        if p is not None:
+            broken_high_vals.append(p)
+            broken_high_names.append(str(item.get("name") or code))
+
+    if broken_high_vals:
+        broken_high_med = float(pd.Series(broken_high_vals).median())
+        score_broken_high = _clamp(55.0 + broken_high_med * 8.0)
+        w1, w2, w3, w4 = 0.35, 0.30, 0.25, 0.10
+        raw_score = (
+            w1 * score_high_relay
+            + w2 * score_loss_control
+            + w3 * score_divergence
+            + w4 * score_broken_high
+        )
+    else:
+        broken_high_med = None
+        score_broken_high = None
+        # 无断板高标样本时按比例重分配权重，不虚构分数
+        w1, w2, w3, w4 = 35 / 90, 30 / 90, 25 / 90, 0.0
+        raw_score = w1 * score_high_relay + w2 * score_loss_control + w3 * score_divergence
+
+    # 核按钮风控硬封顶，防止大面积埋人时失真报喜
+    cap_reason = None
+    if (multi_total >= 3 and multi_big_loss_rate >= 40.0) or all_big_loss_rate >= 35.0:
+        if raw_score > 38.0:
+            raw_score = 38.0
+            cap_reason = "核按钮/大面率过高触发降温封顶(≤38℃)"
+    elif multi_total >= 3 and multi_big_loss_rate >= 25.0:
+        if raw_score > 52.0:
+            raw_score = 52.0
+            cap_reason = "昨连板大面率偏高触发警示封顶(≤52℃)"
+
+    score = int(round(_clamp(raw_score)))
+    if score >= 75:
+        label, tone, phase_name = "主升炽热", "hot", "主升期"
+    elif score >= 60:
+        label, tone, phase_name = "换手偏暖", "up", "发酵期"
+    elif score >= 45:
+        label, tone, phase_name = "分化震荡", "warn", "分歧期"
+    elif score >= 30:
+        label, tone, phase_name = "分歧核人", "down", "退潮期"
+    else:
+        label, tone, phase_name = "退潮冰点", "down", "冰点期"
+
+    parts = []
+    if multi_total > 0:
+        intra_str = f"{multi_intraday_med:+.2f}%" if multi_intraday_med is not None else f"{(multi_pct_med or 0):+.2f}%"
+        parts.append(
+            f"高标换手晋级 {turnover_promoted}/{turnover_pool_n}"
+            + (f"（另有 {one_word_promoted} 只一字）" if one_word_promoted else "")
+            + f"，昨连板日内承接中位 {intra_str}"
+        )
+    else:
+        parts.append("昨日无 2 板及以上连板高标")
+    parts.append(
+        f"昨涨停红盘率 {all_red_rate:.0f}%、大面率 {all_big_loss_rate:.0f}%（{div_label} P75-P25={iqr_pct:.1f}%）"
+    )
+    if broken_high_med is not None:
+        parts.append(f"断板高标次日中位 {broken_high_med:+.2f}%（{len(broken_high_vals)} 只）")
+
+    return {
+        "status": "ok",
+        "is_live": bool(is_live),
+        "date": date,
+        "prev_date": prev_date,
+        "score": score,
+        "label": label,
+        "tone": tone,
+        "phase": phase_name,
+        "cap_reason": cap_reason,
+        "summary": "；".join(parts),
+        "components": {
+            "high_relay": {
+                "score": round(score_high_relay, 1),
+                "weight": round(w1 * 100),
+                "multi_total": multi_total,
+                "multi_promoted": multi_promoted,
+                "one_word_promoted": one_word_promoted,
+                "turnover_pool": turnover_pool_n,
+                "turnover_promoted": turnover_promoted,
+                "turnover_promo_rate": round(turnover_promo_rate, 1) if turnover_promo_rate is not None else None,
+                "high_tier_label": high_tier_label,
+                "high_tier_total": high_tier_total,
+                "high_tier_promoted": high_tier_promoted,
+                "high_tier_turnover_promoted": high_tier_turnover_promoted,
+                "high_tier_turnover_pool": len(high_tier_pool),
+                "multi_intraday_med": round(multi_intraday_med, 2) if multi_intraday_med is not None else None,
+                "multi_pct_med": round(multi_pct_med, 2) if multi_pct_med is not None else None,
+            },
+            "loss_control": {
+                "score": round(score_loss_control, 1),
+                "weight": round(w2 * 100),
+                "all_total": all_n,
+                "all_big_loss": all_big_loss,
+                "all_big_loss_rate": round(all_big_loss_rate, 1),
+                "multi_big_loss": multi_big_loss,
+                "multi_big_loss_rate": round(multi_big_loss_rate, 1),
+                "first_big_loss": first_big_loss,
+                "first_big_loss_rate": round(first_big_loss_rate, 1),
+                "limit_down": all_limit_down,
+                "broken": all_broken,
+                "effective_big_loss_rate": round(effective_big_loss_rate, 1),
+            },
+            "divergence": {
+                "score": round(score_divergence, 1),
+                "weight": round(w3 * 100),
+                "all_red_rate": round(all_red_rate, 1),
+                "all_intraday_win_rate": round(all_intraday_win_rate, 1),
+                "all_med_pct": round(all_med_pct, 2),
+                "all_intraday_med": round(all_intraday_med, 2) if all_intraday_med is not None else None,
+                "p25": round(p25, 2),
+                "p75": round(p75, 2),
+                "iqr_pct": round(iqr_pct, 1),
+                "div_label": div_label,
+            },
+            "broken_high": {
+                "score": round(score_broken_high, 1) if score_broken_high is not None else None,
+                "weight": round(w4 * 100),
+                "count": len(broken_high_vals),
+                "median_pct": round(broken_high_med, 2) if broken_high_med is not None else None,
+                "samples": broken_high_names[:5],
+            },
+        },
+        "note": "四维客观盘面温度（高标换手接力35% + 核按钮/大面控制30% + 昨涨停分化覆盖25% + 断板高标次日反馈10%），仅刻画短线生态温度，不构成买卖建议。",
+    }
+
+
+def relay_temperature_from_history(
+    hist: pd.DataFrame,
+    date: str,
+    prev_date: str,
+    quote_map: dict[str, dict],
+    prev2_date: str | None = None,
+) -> dict:
+    """从归档 ladder_history + 当日全市场 OHLC 行情计算收盘版四维接力温度。"""
+    if hist is None or hist.empty or not prev_date or not quote_map:
+        return {"status": "failed", "reason": "缺少归档或当日行情"}
+    prev_df = hist[hist["date"] == prev_date].drop_duplicates("code", keep="last")
+    if prev_df.empty:
+        return {"status": "failed", "reason": f"缺少 {prev_date} 涨停归档"}
+    cur_df = hist[hist["date"] == date].drop_duplicates("code", keep="last")
+    cur_codes = set(cur_df["code"].astype(str).str.strip().str.upper())
+
+    prev_ladder = prev_df[["code", "name", "limit_times"]].to_dict("records")
+    prev_codes = set(prev_df["code"].astype(str).str.strip().str.upper())
+
+    prev2_broken_high: list[dict] = []
+    if prev2_date:
+        p2_df = hist[(hist["date"] == prev2_date) & (hist["limit_times"] >= 3)].drop_duplicates("code", keep="last")
+        if p2_df.empty:
+            p2_df = hist[(hist["date"] == prev2_date) & (hist["limit_times"] >= 2)].drop_duplicates("code", keep="last")
+        for row in p2_df[["code", "name", "limit_times"]].to_dict("records"):
+            c = str(row["code"]).strip().upper()
+            if c not in prev_codes:
+                prev2_broken_high.append(row)
+
+    return compute_relay_temperature(
+        prev_ladder=prev_ladder,
+        today_quotes=quote_map,
+        cur_limit_codes=cur_codes,
+        prev2_broken_high=prev2_broken_high,
+        date=date,
+        prev_date=prev_date,
+        is_live=False,
+    )
+
+
+def cycle_phase(promo: dict, gap: dict, premium: dict,
+                thresholds: dict | None = None,
+                relay_temp: dict | None = None) -> dict:
+    """
+    划分短线接力统计档位。
+    优先采用四维接力温度（高标换手接力 + 大面核按钮控制 + 昨涨停分化 + 断板高标反馈）；
+    仅在缺少 OHLC 行情无法计算四维温度时，才回退到旧版 1进2 分位口径。
+    """
+    has_gap = bool((gap or {}).get("gaps"))
+    if isinstance(relay_temp, dict) and relay_temp.get("status") == "ok":
+        phase = str(relay_temp.get("phase") or "分歧期")
+        desc = f"接力温度 {relay_temp['score']}℃（{relay_temp['label']}）：{relay_temp['summary']}"
+        if has_gap and phase in ("主升期", "发酵期", "分歧期"):
+            desc += f"；中间 {gap['gaps']} 板断层"
+        rates = (promo or {}).get("rates") or {}
+        r12 = float(rates["1进2"]["rate"]) if "1进2" in rates and rates["1进2"].get("base", 0) > 0 else None
+        prem = (premium or {}).get("median_pct") if (premium or {}).get("status") == "ok" else None
+        return {
+            "status": "ok",
+            "method": "relay_temperature_v2",
+            "phase": phase,
+            "score": relay_temp["score"],
+            "label": relay_temp["label"],
+            "basis": desc,
+            "r12": r12,
+            "premium_median": prem,
+            "thresholds": _normalize_thresholds(thresholds),
+            "note": "档位由四维短线接力温度（高标换手/大面率/分化度/断板高标反馈）客观统计得出，不构成买卖建议。",
+        }
+
     r12 = None
     rates = (promo or {}).get("rates") or {}
     if "1进2" in rates and rates["1进2"].get("base", 0) > 0:
         r12 = float(rates["1进2"]["rate"])
 
     prem = (premium or {}).get("median_pct") if (premium or {}).get("status") == "ok" else None
-    has_gap = bool((gap or {}).get("gaps"))
 
     if r12 is None:
         return {"status": "insufficient",
@@ -405,6 +790,7 @@ def cycle_phase(promo: dict, gap: dict, premium: dict,
 
     return {
         "status": "ok",
+        "method": "r12_fallback",
         "phase": phase,
         "basis": desc,
         "r12": r12,
