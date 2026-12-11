@@ -33,6 +33,8 @@ export function StocksPage() {
   const [query, setQuery] = useState('')
   const [industryFilter, setIndustryFilter] = useState('')
   const [activePool, setActivePool] = useState('')
+  const [abnSubTab, setAbnSubTab] = useState<'severe' | 'hot'>('severe')
+  const [recentRuleFilter, setRecentRuleFilter] = useState<'all' | '10d' | '30d' | 'same'>('all')
 
   // Full Tech Analysis state
   const [techSymbol, setTechSymbol] = useState(params.get('symbol') || '600519.SH')
@@ -464,49 +466,409 @@ export function StocksPage() {
         </div>
       )}
 
-      {/* TAB 4: Abnormal Windows */}
-      {!loading && tab === 'abnormal' && (
-        <div className="card p-4 sm:p-5 space-y-3">
-          <div>
-            <h2 className="font-bold text-base">严重异动偏离监控（{data?.abnormal?.date || '—'}）</h2>
-            <p className="text-xs text-[var(--text-muted)] mt-0.5">对照交易所 10 日/30 日累计偏离阈值，提前识别高位连板股的监管停牌风险。</p>
-          </div>
-          {data?.abnormal?.items?.length ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs tabular-nums">
-                <thead>
-                  <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
-                    <th className="py-2">标的</th>
-                    <th className="py-2">行业</th>
-                    {data?.ladder?.live_relay?.is_live && <th className="py-2 text-right">今日盘中</th>}
-                    <th className="py-2 text-right">观察窗口</th>
-                    <th className="py-2 text-right">累计偏离</th>
-                    <th className="py-2 text-right">距触发空间</th>
-                    <th className="py-2 text-right">状态</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-subtle)]">
-                  {data.abnormal.items.map((r: any) => (
-                    <tr key={r.code} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
-                      <td className="py-2.5 font-semibold">{r.name} <span className="font-mono text-[10px] text-[var(--text-muted)]">{r.code}</span></td>
-                      <td className="py-2.5 text-[var(--text-muted)]">{r.industry || '—'}</td>
-                      {data?.ladder?.live_relay?.is_live && (
-                        <td className={`py-2.5 text-right font-bold ${pctColorClass(r.live_pct)}`}>{fmtPct(r.live_pct)}</td>
-                      )}
-                      <td className="py-2.5 text-right">{r.window_days}日</td>
-                      <td className="py-2.5 text-right font-bold text-up">{fmtPct(r.deviation_pct)}</td>
-                      <td className="py-2.5 text-right">{fmtPct(r.distance_pct)}</td>
-                      <td className="py-2.5 text-right"><span className="px-2 py-0.5 rounded badge-signal font-medium">{r.status || '观察'}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+      {/* TAB 4: Full-Market Severe Abnormal Fluctuation Monitor (Kaipanla-grade) */}
+      {!loading && tab === 'abnormal' && (() => {
+        const abn = data?.abnormal || {}
+        const tomorrowList: any[] = abn.tomorrow_watch || []
+        const todayList: any[] = abn.today_watch || []
+        const hotList: any[] = abn.hot_deviations || []
+        const recentAll: any[] = abn.recent_triggers || []
+        const recentFiltered = recentAll.filter((r) => {
+          const rule = String(r.rule || '')
+          if (recentRuleFilter === '10d') return rule.includes('10日100%')
+          if (recentRuleFilter === '30d') return rule.includes('30日200%')
+          if (recentRuleFilter === 'same') return rule.includes('同向异动')
+          return true
+        })
+
+        return (
+          <div className="space-y-4">
+            {/* Header & Sub-tab Switcher */}
+            <div className="card p-4 sm:p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="font-bold text-base sm:text-lg">全市场严重异动偏离监控</h2>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${abn.is_live ? 'badge-up' : 'badge-accent'}`}>
+                      {abn.is_live ? `盘中实时推演 · ${abn.date}` : `收盘口径 · ${abn.date || '—'}`}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[var(--text-muted)] mt-1">
+                    {abn.rules_note || '覆盖沪/深主板、创业板、科创板、北交所全市场 10日100% / 30日200% / 10日同向异动规则，精确到 0.01 元触发价。'}
+                  </p>
+                </div>
+
+                <div className="flex gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
+                  <button
+                    onClick={() => setAbnSubTab('severe')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      abnSubTab === 'severe' ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    严重异动（明日 {tomorrowList.length} / 今日 {todayList.length}）
+                  </button>
+                  <button
+                    onClick={() => setAbnSubTab('hot')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      abnSubTab === 'hot' ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    热门股偏离值（{hotList.length}）
+                  </button>
+                </div>
+              </div>
             </div>
-          ) : (
-            <div className="py-10 text-center text-xs text-[var(--text-muted)]">当前无高偏离预警记录。</div>
-          )}
-        </div>
-      )}
+
+            {abnSubTab === 'severe' ? (
+              <div className="space-y-4">
+                {/* Section 1: Tomorrow can trigger severe abnormal within limit-up */}
+                {!abn.is_live && (
+                  <div className="card p-4 sm:p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-1 h-4 rounded-full bg-[var(--accent)]" />
+                        <h3 className="font-bold text-sm sm:text-base">明日涨幅至涨停，能触发严重异动的个股</h3>
+                        <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-muted)] font-semibold">
+                          {tomorrowList.length} 只
+                        </span>
+                      </div>
+                      <span className="text-xs text-[var(--text-muted)]">假设明日对应基准指数平盘(0%)测算</span>
+                    </div>
+
+                    {tomorrowList.length > 0 ? (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs sm:text-[13px] tabular-nums">
+                          <thead>
+                            <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
+                              <th className="py-2 font-medium">股票名称 / 题材</th>
+                              <th className="py-2 font-medium">板块 / 基准</th>
+                              <th className="py-2 text-right font-medium">最新收盘 / 当日涨幅</th>
+                              <th className="py-2 text-right font-medium">明日触发涨幅 / 触发价</th>
+                              <th className="py-2 text-right font-medium">次日触发空间 / 规则</th>
+                              <th className="py-2 text-right font-medium">当前 10日 / 30日偏离</th>
+                              <th className="py-2 text-right font-medium">自选</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[var(--border-subtle)]">
+                            {tomorrowList.map((r: any) => {
+                              const watched = isWatched(r.code)
+                              return (
+                                <tr key={r.code} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
+                                  <td className="py-2.5 pr-2 whitespace-nowrap">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-[var(--text-primary)]">{r.name}</span>
+                                      {r.theme && (
+                                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--signal-soft)] text-[var(--signal)] font-medium">
+                                          {r.theme}
+                                        </span>
+                                      )}
+                                    </div>
+                                    <div className="text-xs font-mono text-[var(--text-muted)]">{r.code}</div>
+                                  </td>
+                                  <td className="py-2.5 pr-2 whitespace-nowrap text-[var(--text-secondary)]">
+                                    <div>{r.board}</div>
+                                    <div className="text-[11px] text-[var(--text-faint)]">{r.benchmark_name}</div>
+                                  </td>
+                                  <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                    <div className={`font-bold ${pctColorClass(r.pct_chg)}`}>{fmtPct(r.pct_chg)}</div>
+                                    <div className="text-xs text-[var(--text-muted)]">{fmtNum(r.close, 2)}</div>
+                                  </td>
+                                  <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                    <div className="font-bold text-signal">{fmtPct(r.trigger_pct, 2, false)}</div>
+                                    <div className="text-xs font-semibold text-[var(--text-primary)]">{fmtNum(r.trigger_price, 2)}</div>
+                                  </td>
+                                  <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                    <div className={`font-bold ${r.room_pct <= 3 ? 'text-up' : 'text-[var(--text-primary)]'}`}>
+                                      {fmtPct(r.room_pct, 2, false)}
+                                    </div>
+                                    <div className="text-[11px] text-[var(--text-muted)]">{r.rule}</div>
+                                  </td>
+                                  <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                    <div className="font-semibold text-up">{fmtPct(r.dev_10d, 1, false)}</div>
+                                    <div className="text-[11px] text-[var(--text-muted)]">30日 {fmtPct(r.dev_30d, 1, false)}</div>
+                                  </td>
+                                  <td className="py-2.5 text-right">
+                                    <button onClick={(e) => { e.stopPropagation(); toggleWatchlist(r.code) }} className="p-1">
+                                      <Star className={`w-4 h-4 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                                    </button>
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="py-6 text-center text-xs text-[var(--text-muted)]">明日涨停板内暂无可触发严重异动的个股。</div>
+                    )}
+                  </div>
+                )}
+
+                {/* Section 2: Today can trigger severe abnormal within limit-up (Pin-line monitor!) */}
+                <div className="card p-4 sm:p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span className="w-1 h-4 rounded-full bg-[var(--up)]" />
+                      <h3 className="font-bold text-sm sm:text-base">
+                        今日涨幅至涨停，能触发严重异动的个股
+                      </h3>
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-muted)] font-semibold">
+                        {todayList.length} 只
+                      </span>
+                    </div>
+                    <span className="text-xs text-[var(--text-muted)]">
+                      按当日剩余异动空间从小到大排列 · 识别主力「压线卡异动」控盘
+                    </span>
+                  </div>
+
+                  {todayList.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs sm:text-[13px] tabular-nums">
+                        <thead>
+                          <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
+                            <th className="py-2 font-medium">股票名称 / 题材</th>
+                            <th className="py-2 font-medium">板块</th>
+                            <th className="py-2 text-right font-medium">{abn.is_live ? '盘中涨幅 / 现价' : '今日涨幅 / 收盘'}</th>
+                            <th className="py-2 text-right font-medium">触发异动涨幅 / 价位</th>
+                            <th className="py-2 text-right font-medium">当日触发偏离空间</th>
+                            <th className="py-2 text-right font-medium">状态</th>
+                            <th className="py-2 text-right font-medium">自选</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--border-subtle)]">
+                          {todayList.map((r: any) => {
+                            const watched = isWatched(r.code)
+                            const dispPct = abn.is_live && r.live_pct !== undefined && r.live_pct !== null ? r.live_pct : r.pct_chg
+                            const dispPrice = abn.is_live && r.live_price !== undefined && r.live_price !== null ? r.live_price : r.close
+                            const room = abn.is_live && r.live_room_pct !== undefined && r.live_room_pct !== null ? r.live_room_pct : r.room_pct
+                            const triggered = Boolean(r.triggered_today || r.triggered_live || (room !== null && room <= 0))
+                            const pinLine = !triggered && room !== null && room <= 1.5
+                            return (
+                              <tr key={r.code} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
+                                <td className="py-2.5 pr-2 whitespace-nowrap">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-semibold text-[var(--text-primary)]">{r.name}</span>
+                                    {r.theme && (
+                                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--signal-soft)] text-[var(--signal)] font-medium">
+                                        {r.theme}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs font-mono text-[var(--text-muted)]">{r.code}</div>
+                                </td>
+                                <td className="py-2.5 pr-2 whitespace-nowrap text-[var(--text-secondary)]">{r.board}</td>
+                                <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                  <div className={`font-bold ${pctColorClass(dispPct)}`}>{fmtPct(dispPct)}</div>
+                                  <div className="text-xs text-[var(--text-muted)]">{fmtNum(dispPrice, 2)}</div>
+                                </td>
+                                <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                  <div className="font-bold text-signal">{fmtPct(r.trigger_pct, 2, false)}</div>
+                                  <div className="text-xs font-semibold text-[var(--text-primary)]">{fmtNum(r.trigger_price, 2)}</div>
+                                </td>
+                                <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                  <div className={`font-bold ${triggered || pinLine ? 'text-up' : 'text-[var(--text-primary)]'}`}>
+                                    {fmtPct(room, 2, false)}
+                                  </div>
+                                  <div className="text-[11px] text-[var(--text-muted)]">{r.rule}</div>
+                                </td>
+                                <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                  {triggered ? (
+                                    <span className="text-xs px-2 py-0.5 rounded badge-up font-bold">已触发严重异动</span>
+                                  ) : pinLine ? (
+                                    <span className="text-xs px-2 py-0.5 rounded badge-signal font-bold">精准压线卡异动</span>
+                                  ) : (
+                                    <span className="text-xs px-2 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-secondary)]">涨停可触</span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 text-right">
+                                  <button onClick={(e) => { e.stopPropagation(); toggleWatchlist(r.code) }} className="p-1">
+                                    <Star className={`w-4 h-4 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                                  </button>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="py-6 text-center text-xs text-[var(--text-muted)]">今日涨停板内暂无可触发严重异动的个股。</div>
+                  )}
+                </div>
+
+                {/* Section 3: Recent triggered severe abnormal events (last 15 trading days + next-day feedback) */}
+                <div className="card p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-1 h-4 rounded-full bg-[var(--signal)]" />
+                      <h3 className="font-bold text-sm sm:text-base">近期严重异动（近 15 个交易日）</h3>
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-muted)] font-semibold">
+                        {recentFiltered.length} 条
+                      </span>
+                    </div>
+                    <div className="flex gap-1">
+                      {([
+                        ['all', '全部'],
+                        ['10d', '10日100%'],
+                        ['30d', '30日200%'],
+                        ['same', '同向异动'],
+                      ] as const).map(([k, lbl]) => (
+                        <button
+                          key={k}
+                          onClick={() => setRecentRuleFilter(k)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border ${
+                            recentRuleFilter === k
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40 font-semibold'
+                              : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {recentFiltered.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs sm:text-[13px] tabular-nums">
+                        <thead>
+                          <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
+                            <th className="py-2 font-medium">股票名称 / 题材</th>
+                            <th className="py-2 font-medium">异动日期</th>
+                            <th className="py-2 font-medium">触发异动规则</th>
+                            <th className="py-2 text-right font-medium">触发日涨跌</th>
+                            <th className="py-2 text-right font-medium">次日涨跌（监管反馈）</th>
+                            <th className="py-2 text-right font-medium">自选</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[var(--border-subtle)]">
+                          {recentFiltered.map((r: any, idx: number) => {
+                            const watched = isWatched(r.code)
+                            return (
+                              <tr key={`${r.code}_${r.trigger_date}_${idx}`} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
+                                <td className="py-2.5 pr-2 whitespace-nowrap">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-semibold text-[var(--text-primary)]">{r.name}</span>
+                                    {r.theme && (
+                                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--signal-soft)] text-[var(--signal)] font-medium">
+                                        {r.theme}
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-xs font-mono text-[var(--text-muted)]">{r.code} · {r.board}</div>
+                                </td>
+                                <td className="py-2.5 pr-2 whitespace-nowrap text-[var(--text-secondary)]">{r.trigger_date}</td>
+                                <td className="py-2.5 pr-2 whitespace-nowrap">
+                                  <div className="font-semibold text-up">触发严重异动</div>
+                                  <div className="text-[11px] text-[var(--text-muted)]">{r.rule}（10日 {fmtPct(r.dev_10d, 1, false)}）</div>
+                                </td>
+                                <td className={`py-2.5 pr-2 text-right font-semibold ${pctColorClass(r.trigger_day_pct)}`}>
+                                  {fmtPct(r.trigger_day_pct)}
+                                </td>
+                                <td className={`py-2.5 pr-2 text-right font-bold ${pctColorClass(r.next_day_pct)}`}>
+                                  {r.next_day_pct !== null && r.next_day_pct !== undefined ? fmtPct(r.next_day_pct) : '待次日验证'}
+                                </td>
+                                <td className="py-2.5 text-right">
+                                  <button onClick={(e) => { e.stopPropagation(); toggleWatchlist(r.code) }} className="p-1">
+                                    <Star className={`w-4 h-4 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                                  </button>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="py-6 text-center text-xs text-[var(--text-muted)]">近 15 个交易日暂无匹配该规则的严重异动记录。</div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* Sub-tab 2: Hot stocks deviation early-warning radar */
+              <div className="card p-4 sm:p-5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-sm sm:text-base">热门股偏离值提前雷达（10日 ≥ 55% / 30日 ≥ 120% / 10日同向异动 ≥ 2次）</h3>
+                    <p className="text-xs text-[var(--text-muted)] mt-0.5">提前 1~3 个交易日锁定逼近监管红线的强势股，按距离次日触发严重异动由近到远排序。</p>
+                  </div>
+                </div>
+                {hotList.length > 0 ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs sm:text-[13px] tabular-nums">
+                      <thead>
+                        <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
+                          <th className="py-2 font-medium">股票名称 / 题材</th>
+                          <th className="py-2 font-medium">板块</th>
+                          <th className="py-2 text-right font-medium">最新收盘 / 涨跌</th>
+                          <th className="py-2 text-right font-medium">10日最大偏离</th>
+                          <th className="py-2 text-right font-medium">30日最大偏离</th>
+                          <th className="py-2 text-right font-medium">10日同向异动</th>
+                          <th className="py-2 text-right font-medium">明日触发价 / 所需涨幅</th>
+                          <th className="py-2 text-right font-medium">自选</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-subtle)]">
+                        {hotList.map((r: any) => {
+                          const watched = isWatched(r.code)
+                          return (
+                            <tr key={r.code} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
+                              <td className="py-2.5 pr-2 whitespace-nowrap">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-semibold text-[var(--text-primary)]">{r.name}</span>
+                                  {r.theme && (
+                                    <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--signal-soft)] text-[var(--signal)] font-medium">
+                                      {r.theme}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs font-mono text-[var(--text-muted)]">{r.code}</div>
+                              </td>
+                              <td className="py-2.5 pr-2 whitespace-nowrap text-[var(--text-secondary)]">{r.board}</td>
+                              <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                <div className="font-semibold">{fmtNum(r.close, 2)}</div>
+                                <div className={`text-xs font-bold ${pctColorClass(r.pct_chg)}`}>{fmtPct(r.pct_chg)}</div>
+                              </td>
+                              <td className={`py-2.5 pr-2 text-right font-bold ${r.dev_10d >= 80 ? 'text-up' : 'text-[var(--text-primary)]'}`}>
+                                {fmtPct(r.dev_10d, 1, false)}
+                              </td>
+                              <td className={`py-2.5 pr-2 text-right font-semibold ${r.dev_30d >= 160 ? 'text-up' : 'text-[var(--text-secondary)]'}`}>
+                                {fmtPct(r.dev_30d, 1, false)}
+                              </td>
+                              <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                <span className={`px-1.5 py-0.5 rounded font-semibold ${
+                                  r.ord_cnt_10d >= (r.same_dir_limit - 1) ? 'badge-up' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
+                                }`}>
+                                  {r.ord_cnt_10d} / {r.same_dir_limit} 次
+                                </span>
+                              </td>
+                              <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                <div className={`font-bold ${r.within_limit ? 'text-up' : 'text-signal'}`}>
+                                  {r.next_trigger_pct != null ? fmtPct(r.next_trigger_pct, 2, false) : '—'}
+                                </div>
+                                <div className="text-xs text-[var(--text-muted)]">
+                                  {r.next_trigger_price != null ? `${fmtNum(r.next_trigger_price, 2)} (${r.next_rule})` : '—'}
+                                </div>
+                              </td>
+                              <td className="py-2.5 text-right">
+                                <button onClick={(e) => { e.stopPropagation(); toggleWatchlist(r.code) }} className="p-1">
+                                  <Star className={`w-4 h-4 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                                </button>
+                              </td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <div className="py-8 text-center text-xs text-[var(--text-muted)]">当前全市场暂无高偏离热门股。</div>
+                )}
+              </div>
+            )}
+          </div>
+        )
+      })()}
 
       {/* TAB 5: Full Live Quote & Multi-Period Tech Analysis */}
       {tab === 'tech' && (

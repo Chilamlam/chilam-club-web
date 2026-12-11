@@ -928,7 +928,7 @@ def get_stocks_hub() -> dict[str, Any]:
     df_strong = load_csv("data/strong_stocks.csv")
     df_brk = load_csv("data/breakout_stocks.csv")
     df_etf = load_csv("data/strong_etfs.csv")
-    abn = load_json("data/speculation/abnormal_windows.json", {})
+    abn_mon = load_json("data/speculation/abnormal_monitor.json", {})
     evening = load_json("data/evening_plan/latest.json", {})
 
     # 1. Limit-up ladder grouped by height (enriched with today's live intraday quotes when newer!)
@@ -1052,22 +1052,42 @@ def get_stocks_hub() -> dict[str, Any]:
             "items": items,
         })
 
-    # 6. Abnormal windows (异动偏离窗口 with live quotes)
-    abn_rows = []
-    for it in (abn.get("stocks") or abn.get("items") or abn.get("rows") or [])[:60]:
-        if isinstance(it, dict):
-            code = norm_symbol(it.get("ts_code") or it.get("code") or "")
-            lf = _live_quote_fields(code, live_map) if has_live else {}
-            abn_rows.append({
-                "code": code,
-                "name": str(it.get("name") or ""),
-                "industry": str(it.get("industry") or ""),
-                "window_days": it.get("window") or it.get("days") or 10,
-                "deviation_pct": round_num(it.get("deviation_pct") or it.get("dev_10d") or it.get("cum_dev"), 2),
-                "distance_pct": round_num(it.get("distance_to_trigger") or it.get("room_pct"), 2),
-                "status": str(it.get("status") or it.get("risk_level") or ""),
-                **lf,
-            })
+    # 6. Full-market severe abnormal fluctuation monitor (with live intraday room recalculation!)
+    abn_date_raw = norm_date(abn_mon.get("date_raw") or abn_mon.get("date"))
+    live_td = norm_date((live_snap or {}).get("trade_date"))
+    is_abn_live = bool(live_td and abn_date_raw and live_td > abn_date_raw and live_map)
+
+    def _enrich_abn_list(rows: list[dict], live_recalc: bool = False) -> list[dict]:
+        out = []
+        for it in rows or []:
+            if not isinstance(it, dict):
+                continue
+            code = norm_symbol(it.get("code") or "")
+            lf = _live_quote_fields(code, live_map) if (is_abn_live or has_live) else {}
+            item = {k: v for k, v in it.items() if k != "calc_meta"}
+            item.update(lf)
+            if live_recalc and lf.get("live_pct") is not None and item.get("trigger_pct") is not None:
+                item["live_room_pct"] = round(float(item["trigger_pct"]) - float(lf["live_pct"]), 2)
+                item["triggered_live"] = bool(
+                    lf.get("live_price") is not None
+                    and item.get("trigger_price") is not None
+                    and float(lf["live_price"]) >= float(item["trigger_price"]) - 1e-6
+                )
+            out.append(item)
+        if live_recalc:
+            out.sort(key=lambda x: (x.get("live_room_pct") if x.get("live_room_pct") is not None else x.get("room_pct", 999)))
+        return out
+
+    # During live trading before EOD batch runs, yesterday's tomorrow_watch becomes today's live pin-line watch!
+    if is_abn_live:
+        live_today_watch = _enrich_abn_list(abn_mon.get("tomorrow_watch") or [], live_recalc=True)
+        eod_tomorrow_watch = []
+    else:
+        live_today_watch = _enrich_abn_list(abn_mon.get("today_watch") or [], live_recalc=False)
+        eod_tomorrow_watch = _enrich_abn_list(abn_mon.get("tomorrow_watch") or [], live_recalc=False)
+
+    hot_dev_rows = _enrich_abn_list(abn_mon.get("hot_deviations") or [], live_recalc=False)
+    recent_trig_rows = _enrich_abn_list(abn_mon.get("recent_triggers") or [], live_recalc=False)
 
     return sanitize({
         "ladder": {
@@ -1082,8 +1102,21 @@ def get_stocks_hub() -> dict[str, Any]:
         "etfs": etf_rows,
         "strategy_pools": strategy_pools,
         "abnormal": {
-            "date": _fmt_date(abn.get("date")),
-            "items": abn_rows,
+            "date": _fmt_date(live_td) if is_abn_live else _fmt_date(abn_mon.get("date")),
+            "base_eod_date": _fmt_date(abn_mon.get("date")),
+            "is_live": is_abn_live,
+            "rules_note": abn_mon.get("rules_note") or "",
+            "counts": {
+                "tomorrow_watch": len(eod_tomorrow_watch),
+                "today_watch": len(live_today_watch),
+                "hot_deviations": len(hot_dev_rows),
+                "recent_triggers": len(recent_trig_rows),
+            },
+            "tomorrow_watch": eod_tomorrow_watch,
+            "today_watch": live_today_watch,
+            "hot_deviations": hot_dev_rows,
+            "recent_triggers": recent_trig_rows,
+            "items": live_today_watch or eod_tomorrow_watch,
         },
     })
 

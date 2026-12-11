@@ -192,6 +192,37 @@ class TestApiV2(unittest.TestCase):
         self.assertTrue(nuke["components"]["loss_control"]["multi_big_loss_rate"] >= 75.0)
         self.assertLess(nuke["components"]["high_relay"]["multi_intraday_med"], -3.0)
 
+    def test_abnormal_scanner_rules_and_boundary(self):
+        import abnormal_scanner as sc
+        self.assertEqual(sc.board_rules("002268.SZ", "电科网安")["benchmark"], "399107.SZ")
+        self.assertEqual(sc.board_rules("603232.SH", "格尔软件")["benchmark"], "000002.SH")
+        self.assertEqual(sc.board_rules("300984.SZ", "金沃股份")["benchmark"], "399102.SZ")
+        self.assertEqual(sc.board_rules("688262.SH", "国芯科技")["benchmark"], "000688.SH")
+        self.assertEqual(sc.board_rules("920092.BJ", "汉鑫科技")["benchmark"], "899050.BJ")
+        self.assertIsNone(sc.board_rules("000001.SZ", "*ST测试"))
+
+        # Synthetic 12-day rally stopping just under +100% (1.96x vs flat index)
+        closes = [10.0, 10.0, 11.0, 12.1, 13.31, 14.64, 16.10, 17.71, 18.60, 19.60]
+        rows = []
+        for i, c in enumerate(closes):
+            prev_c = closes[i - 1] if i > 0 else c
+            rows.append({
+                "date": f"202612{i + 1:02d}",
+                "close": c,
+                "pre_close": prev_c,
+                "pct_chg": (c / prev_c - 1.0) * 100.0 if i > 0 else 0.0,
+                "adj_close": c,
+                "index": 1000.0,
+            })
+        res = sc._eval_stock_series(rows, sc.board_rules("002268.SZ", "测试股"), recent_cutoff="20261201")
+        self.assertIsNotNone(res)
+        self.assertFalse(res["triggered_today"])
+        self.assertAlmostEqual(res["dev_10d"], 96.0, places=1)
+        self.assertEqual(res["today_boundary"]["trigger_price"], 20.0)
+        self.assertTrue(res["today_boundary"]["within_limit"])
+        self.assertEqual(res["next_boundary"]["trigger_price"], 20.0)
+        self.assertTrue(res["next_boundary"]["within_limit"])
+
 
 if __name__ == "__main__":
     unittest.main()
