@@ -1,0 +1,19 @@
+chilam.club, www.chilam.club {
+    encode zstd gzip
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        X-Frame-Options SAMEORIGIN
+    }
+
+    @assets path /assets/*
+    header @assets Cache-Control "public, max-age=31536000, immutable"
+
+    # Optional: keep legacy Streamlit admin panel accessible if needed during transition
+    # handle_path /legacy/* {
+    #     reverse_proxy 127.0.0.1:8501
+    # }
+
+    # Main v2 Starlette API + React SPA (instant rollback: switch 8000 -> 8501)
+    reverse_proxy 127.0.0.1:8000
+}

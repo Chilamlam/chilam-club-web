@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #f4f6fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f8fafd;
+  --bg-muted: #eef2f8;
+  --bg-nav: #0f1d33;
+  --bg-nav-hover: #182b4a;
+  --text-primary: #141e30;
+  --text-secondary: #3b4a66;
+  --text-muted: #66758f;
+  --text-faint: #94a3b8;
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --accent: #2563eb;
+  --accent-strong: #1d4ed8;
+  --accent-soft: #eff6ff;
+  --up: #d83a52;
+  --up-soft: #fff1f2;
+  --down: #16896a;
+  --down-soft: #ecfdf5;
+  --signal: #d97706;
+  --signal-soft: #fffbeb;
+  --shadow-card: 0 1px 2px rgba(15, 29, 51, 0.04), 0 4px 16px rgba(15, 29, 51, 0.03);
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #0b1220;
+  --bg-surface: #111b2e;
+  --bg-subtle: #162238;
+  --bg-muted: #1b2a45;
+  --bg-nav: #080f1c;
+  --bg-nav-hover: #132038;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-faint: #64748b;
+  --border-subtle: #1e2e4a;
+  --border-strong: #304366;
+  --accent: #3b82f6;
+  --accent-strong: #60a5fa;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --up: #f45b69;
+  --up-soft: rgba(244, 91, 105, 0.14);
+  --down: #2dd4a4;
+  --down-soft: rgba(45, 212, 164, 0.14);
+  --signal: #fbbf24;
+  --signal-soft: rgba(251, 191, 36, 0.14);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  box-shadow: var(--shadow-card);
+}
+
+.card-subtle {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.text-up {
+  color: var(--up);
+}
+.text-down {
+  color: var(--down);
+}
+.text-signal {
+  color: var(--signal);
+}
+
+.badge-up {
+  background-color: var(--up-soft);
+  color: var(--up);
+}
+.badge-down {
+  background-color: var(--down-soft);
+  color: var(--down);
+}
+.badge-signal {
+  background-color: var(--signal-soft);
+  color: var(--signal);
+}
+.badge-accent {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+.badge-neutral {
+  background-color: var(--bg-muted);
+  color: var(--text-secondary);
+}
+
+/* Crisp thin scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}

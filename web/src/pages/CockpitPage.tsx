@@ -1,0 +1,550 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  RefreshCw,
+  Flame,
+  TrendingUp,
+  Star,
+  ArrowRight,
+  Clock,
+  ShieldCheck,
+  Newspaper,
+  Sparkles,
+  Plus,
+} from 'lucide-react'
+import { useApp } from '../context/AppContext'
+import { apiGet } from '../lib/api'
+import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
+
+export function CockpitPage() {
+  const { watchlist, isWatched, toggleWatchlist, openStock, setSearchOpen } = useApp()
+  const [data, setData] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [trendTab, setTrendTab] = useState<'rps' | 'breakout' | 'etf'>('rps')
+  const [showMethod, setShowMethod] = useState(false)
+
+  const load = async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const qs = watchlist.length ? `?watchlist=${encodeURIComponent(watchlist.join(','))}` : ''
+      const res = await apiGet(`/api/v2/cockpit${qs}`)
+      setData(res)
+    } catch (e: any) {
+      setError(e.message || '加载失败')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchlist.join(',')])
+
+  if (loading && !data) {
+    return (
+      <div className="space-y-4 animate-pulse">
+        <div className="h-28 card" />
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-24 card" />)}
+        </div>
+        <div className="grid lg:grid-cols-2 gap-4">
+          <div className="h-80 card" />
+          <div className="h-80 card" />
+        </div>
+      </div>
+    )
+  }
+
+  if (error && !data) {
+    return (
+      <div className="card p-8 text-center space-y-3">
+        <div className="text-sm text-up font-medium">{error}</div>
+        <button onClick={load} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-white text-xs font-semibold">
+          重试加载
+        </button>
+      </div>
+    )
+  }
+
+  const t = data?.thermometer || {}
+  const plain = data?.plain_read || {}
+  const session = data?.session || {}
+  const pub = data?.publication || {}
+  const st = data?.short_term || {}
+  const tr = data?.trend || {}
+  const wlItems: any[] = data?.watchlist_health || []
+  const upPct = Math.min(100, Math.max(0, t.up_ratio ?? 50))
+
+  return (
+    <div className="space-y-5">
+      {/* Top Session & Plain-Language Market Read Hero */}
+      <section className="card p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                session.mode === 'intraday'
+                  ? 'badge-up'
+                  : session.mode === 'premarket'
+                  ? 'badge-signal'
+                  : 'badge-accent'
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-current" />
+              {session.label || '盘后复盘'}
+            </span>
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight">今日投资驾驶舱</h1>
+            <span className="text-xs text-[var(--text-muted)] inline-flex items-center gap-1 tabular-nums">
+              <Clock className="w-3.5 h-3.5" />
+              数据口径 {t.is_live ? `盘中 ${t.quote_time}` : `收盘 ${pub.asof || '最新'}`}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowMethod((v) => !v)}
+              className="px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
+            >
+              {showMethod ? '收起数据日期' : '核对各模块日期'}
+            </button>
+            <button
+              onClick={load}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-semibold"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              刷新
+            </button>
+          </div>
+        </div>
+
+        {/* Plain-Language Readout */}
+        <div className="p-3.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--accent)]">
+              <Sparkles className="w-3.5 h-3.5" /> 10 秒盘面定调
+            </span>
+            {(plain.tags || []).map((tag: any) => (
+              <span key={tag.text} className={`text-[11px] px-2 py-0.5 rounded-md font-semibold ${toneClass(tag.tone)}`}>
+                {tag.text}
+              </span>
+            ))}
+          </div>
+          <p className="text-sm text-[var(--text-primary)] leading-relaxed">{plain.headline}</p>
+          <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] text-[var(--text-muted)]">
+            <span>{session.hint}</span>
+            <span className="inline-flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--down)]" />
+              {plain.disclaimer}
+            </span>
+          </div>
+        </div>
+
+        {showMethod && pub.modules?.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 pt-1 text-xs">
+            {pub.modules.map((m: any) => (
+              <div key={m.label} className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] flex items-center justify-between gap-1 tabular-nums">
+                <span className="text-[var(--text-secondary)] truncate">{m.label}</span>
+                <span className={m.stale ? 'text-signal font-semibold' : 'text-[var(--text-muted)]'}>{m.date || '—'}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 6-Card Market Thermometer Grid (Never Truncates!) */}
+      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 tabular-nums">
+        <div className="card p-3.5">
+          <div className="text-xs text-[var(--text-muted)] font-medium">涨跌广度</div>
+          <div className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap">
+            <span className="text-lg font-bold text-up">{fmtInt(t.up_count)}</span>
+            <span className="text-xs text-[var(--text-faint)]">/</span>
+            <span className="text-lg font-bold text-down">{fmtInt(t.down_count)}</span>
+          </div>
+          <div className="mt-2 h-1.5 rounded-full bg-[var(--down)]/25 overflow-hidden">
+            <div className="h-full bg-[var(--up)] rounded-full" style={{ width: `${upPct}%` }} />
+          </div>
+          <div className="mt-1 text-[11px] text-[var(--text-muted)] flex justify-between">
+            <span>上涨 {fmtPct(t.up_ratio, 1, false)}</span>
+            <span>中位 {fmtPct(t.median_pct)}</span>
+          </div>
+        </div>
+
+        <div className="card p-3.5">
+          <div className="text-xs text-[var(--text-muted)] font-medium">全市场成交</div>
+          <div className="mt-1.5 text-lg font-bold whitespace-nowrap">{fmtYi(t.amount_yi, 0)}</div>
+          <div className="mt-2 text-[11px] text-[var(--text-muted)]">
+            较 20 日均量：
+            <strong className={t.vol_ratio_20d && t.vol_ratio_20d >= 1 ? 'text-up' : 'text-[var(--text-primary)]'}>
+              {t.vol_ratio_20d ? `${fmtNum(t.vol_ratio_20d, 2)}x` : '—'}
+            </strong>
+          </div>
+        </div>
+
+        <div className="card p-3.5">
+          <div className="text-xs text-[var(--text-muted)] font-medium">涨停 / 空间高度</div>
+          <div className="mt-1.5 flex items-baseline gap-2 whitespace-nowrap">
+            <span className="text-lg font-bold text-up">{fmtInt(t.limit_up)} 家</span>
+            <span className="text-xs px-1.5 py-0.5 rounded badge-up font-bold">{t.max_height || 0} 连板</span>
+          </div>
+          <div className="mt-2 text-[11px] text-[var(--text-muted)]">
+            {t.broken !== null && t.broken !== undefined ? `炸板 ${fmtInt(t.broken)} 家` : `统计日 ${st.date || '—'}`}
+          </div>
+        </div>
+
+        <div className="card p-3.5">
+          <div className="text-xs text-[var(--text-muted)] font-medium">短线接力温度</div>
+          <div className="mt-1.5 flex items-baseline gap-2 whitespace-nowrap">
+            <span className="text-lg font-bold">{fmtPct(t.promo_12, 1, false)}</span>
+            <span className="text-[11px] text-[var(--text-muted)]">1进2</span>
+          </div>
+          <div className="mt-2 text-[11px] text-[var(--text-muted)]">
+            昨连板中位：<strong className={pctColorClass(t.premium_median)}>{fmtPct(t.premium_median)}</strong>
+          </div>
+        </div>
+
+        <div className="card p-3.5">
+          <div className="text-xs text-[var(--text-muted)] font-medium">主线延续度</div>
+          <div className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap">
+            <span className="text-lg font-bold text-[var(--accent)]">
+              {tr.overlap_count ?? '—'} / {tr.overlap_denominator ?? 10}
+            </span>
+          </div>
+          <div className="mt-2 text-[11px] text-[var(--text-muted)] truncate">{tr.rotation_verdict || 'Top10 概念重合'}</div>
+        </div>
+
+        <div className="card p-3.5">
+          <div className="text-xs text-[var(--text-muted)] font-medium">行业低位高热</div>
+          <div className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap">
+            <span className="text-lg font-bold text-signal">{fmtInt(tr.industry_hits_count)} 个</span>
+            <span className="text-[11px] text-[var(--text-muted)]">命中</span>
+          </div>
+          <div className="mt-2 text-[11px] text-[var(--text-muted)] truncate">
+            {(tr.industry_picks || []).slice(0, 2).map((p: any) => p.name).join(' · ') || '申万二级扫描'}
+          </div>
+        </div>
+      </section>
+
+      {/* Dual-Track Main Desk: Short-Term Momentum (Left) + Trend & Rotation (Right) */}
+      <section className="grid lg:grid-cols-2 gap-4">
+        {/* Left: Short-Term Desk */}
+        <div className="card p-4 sm:p-5 flex flex-col gap-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Flame className="w-4 h-4 text-up" />
+              <h2 className="font-bold text-base">短线焦点 · 连板梯队与主线题材</h2>
+            </div>
+            <Link to="/stocks?tab=ladder" className="text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-0.5">
+              全部梯队 <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          {/* Hot Limit-Up Themes */}
+          {st.hot_limit_themes?.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {st.hot_limit_themes.map((item: any) => (
+                <Link
+                  key={item.theme}
+                  to="/market?tab=themes"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)] border border-[var(--border-subtle)] text-xs transition-colors"
+                >
+                  <span className="font-medium text-[var(--text-primary)]">{item.theme}</span>
+                  <span className="text-[11px] font-bold text-up tabular-nums">{item.count}</span>
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {/* Top Ladder Stocks */}
+          <div className="overflow-x-auto -mx-2 px-2">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                  <th className="py-2 font-medium">标的</th>
+                  <th className="py-2 font-medium">高度</th>
+                  <th className="py-2 font-medium">首封</th>
+                  <th className="py-2 font-medium">归因 / 行业</th>
+                  <th className="py-2 text-right font-medium">自选</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {(st.top_leaders || []).map((row: any) => {
+                  const watched = isWatched(row.code)
+                  return (
+                    <tr
+                      key={row.code}
+                      onClick={() => openStock(row.code)}
+                      className="hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
+                    >
+                      <td className="py-2.5 pr-2 whitespace-nowrap">
+                        <div className="font-semibold text-[var(--text-primary)]">{row.name}</div>
+                        <div className="text-[10px] font-mono text-[var(--text-muted)]">{row.code}</div>
+                      </td>
+                      <td className="py-2.5 pr-2 whitespace-nowrap">
+                        <span className="px-2 py-0.5 rounded-md badge-up font-bold tabular-nums">{row.limit_times}连板</span>
+                      </td>
+                      <td className="py-2.5 pr-2 font-mono text-[var(--text-secondary)] whitespace-nowrap">{row.first_time || '—'}</td>
+                      <td className="py-2.5 pr-2 max-w-[180px] truncate text-[var(--text-secondary)]" title={row.reason || row.theme}>
+                        {row.theme || row.industry || '—'}
+                      </td>
+                      <td className="py-2.5 text-right">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleWatchlist(row.code)
+                          }}
+                          className="p-1 rounded-md hover:bg-[var(--bg-muted)]"
+                          title={watched ? '移出自选' : '加自选'}
+                        >
+                          <Star className={`w-3.5 h-3.5 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Right: Trend & Industry Rotation Desk */}
+        <div className="card p-4 sm:p-5 flex flex-col gap-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-[var(--accent)]" />
+              <h2 className="font-bold text-base">趋势焦点 · 行业信号与强势池</h2>
+            </div>
+            <Link to="/stocks?tab=screener" className="text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-0.5">
+              选股实验室 <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          {/* Industry Low-MV / High-Heat Signal Strip */}
+          {tr.industry_picks?.length > 0 && (
+            <div className="p-3 rounded-xl bg-[var(--signal-soft)] border border-amber-500/20 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-signal">申万二级「低位高热」今日精选（共命中 {tr.industry_hits_count} 个）</span>
+                <Link to="/market?tab=industry" className="text-[11px] font-semibold text-signal hover:underline">
+                  看象限图 →
+                </Link>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {tr.industry_picks.map((p: any) => (
+                  <div key={p.code} className="px-2.5 py-1 rounded-lg bg-[var(--bg-surface)] border border-amber-500/25 text-xs flex items-center gap-2 tabular-nums">
+                    <span className="font-semibold">{p.name}</span>
+                    <span className="text-[11px] text-[var(--text-muted)]">市值分位 {fmtNum(p.mv_pct, 0)}%</span>
+                    <span className="text-[11px] font-semibold text-signal">热度 {fmtNum(p.amt_pct, 0)}%</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Switchable Trend List: RPS / Breakout / ETF */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex gap-1 p-0.5 rounded-lg bg-[var(--bg-muted)]">
+              {([['rps', 'RPS 强势股'], ['breakout', '阶段新高'], ['etf', '强势 ETF']] as const).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  onClick={() => setTrendTab(k)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                    trendTab === k ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-muted)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] text-[var(--text-muted)]">点击标的弹 K 线抽屉</span>
+          </div>
+
+          <div className="overflow-x-auto -mx-2 px-2">
+            <table className="w-full text-xs tabular-nums">
+              <thead>
+                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                  <th className="py-2 font-medium">标的</th>
+                  <th className="py-2 font-medium">{trendTab === 'etf' ? '类型' : '行业 / 突破'}</th>
+                  <th className="py-2 text-right font-medium">收盘价</th>
+                  <th className="py-2 text-right font-medium">{trendTab === 'breakout' ? '涨跌幅' : 'RPS50'}</th>
+                  <th className="py-2 text-right font-medium">自选</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {(trendTab === 'rps' ? tr.rps_top : trendTab === 'breakout' ? tr.breakout_top : tr.etf_top || []).map((row: any) => {
+                  const watched = isWatched(row.code)
+                  return (
+                    <tr
+                      key={row.code}
+                      onClick={() => openStock(row.code)}
+                      className="hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
+                    >
+                      <td className="py-2.5 pr-2 whitespace-nowrap">
+                        <div className="font-semibold text-[var(--text-primary)]">{row.name}</div>
+                        <div className="text-[10px] font-mono text-[var(--text-muted)]">{row.code}</div>
+                      </td>
+                      <td className="py-2.5 pr-2 text-[var(--text-secondary)] max-w-[140px] truncate">
+                        {trendTab === 'breakout' ? row.level || row.industry : trendTab === 'etf' ? '场内 ETF' : row.industry}
+                      </td>
+                      <td className="py-2.5 text-right font-semibold">{fmtNum(row.price ?? row.close, trendTab === 'etf' ? 3 : 2)}</td>
+                      <td className={`py-2.5 text-right font-bold ${trendTab === 'breakout' ? pctColorClass(row.pct_chg) : 'text-[var(--accent)]'}`}>
+                        {trendTab === 'breakout' ? fmtPct(row.pct_chg) : fmtNum(row.rps50, 1)}
+                      </td>
+                      <td className="py-2.5 text-right">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleWatchlist(row.code)
+                          }}
+                          className="p-1 rounded-md hover:bg-[var(--bg-muted)]"
+                        >
+                          <Star className={`w-3.5 h-3.5 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* Bottom Sticky Loop: Watchlist Health Check + Digest & Fast News */}
+      <section className="grid lg:grid-cols-3 gap-4">
+        {/* Watchlist Health Card */}
+        <div className="lg:col-span-2 card p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+              <h2 className="font-bold text-base">我的自选今日体检</h2>
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-muted)]">
+                {wlItems.length} 只（免登录可先本地试用）
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setSearchOpen(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold hover:opacity-90"
+              >
+                <Plus className="w-3.5 h-3.5" /> 添加自选
+              </button>
+              <Link to="/watchlist" className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--accent)]">
+                管理 →
+              </Link>
+            </div>
+          </div>
+
+          {wlItems.length === 0 ? (
+            <div className="p-5 rounded-xl bg-[var(--bg-subtle)] border border-dashed border-[var(--border-strong)] text-center space-y-2.5">
+              <p className="text-sm font-medium text-[var(--text-primary)]">把你正在盯盘的股票加入自选，每天自动核对它是否命中主线与战法池</p>
+              <p className="text-xs text-[var(--text-muted)]">点击上方任意榜单的星标，或直接试用一键添加热门样例：</p>
+              <div className="flex justify-center flex-wrap gap-2 pt-1">
+                {['600519.SH', '300750.SZ', '000158.SZ'].map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => toggleWatchlist(c)}
+                    className="px-3 py-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-strong)] text-xs font-medium hover:border-[var(--accent)]"
+                  >
+                    + 关注 {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              {wlItems.slice(0, 6).map((item) => (
+                <div
+                  key={item.code}
+                  onClick={() => openStock(item.code)}
+                  className="p-3 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)]/50 border border-[var(--border-subtle)] cursor-pointer transition-colors flex flex-col gap-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-semibold text-sm">{item.name}</span>
+                      <span className="ml-1.5 text-[11px] font-mono text-[var(--text-muted)]">{item.code}</span>
+                    </div>
+                    <div className="text-right tabular-nums shrink-0">
+                      <span className="text-sm font-bold">{fmtNum(item.close)}</span>
+                      {item.pct_chg !== null && (
+                        <span className={`ml-1.5 text-xs font-semibold ${pctColorClass(item.pct_chg)}`}>{fmtPct(item.pct_chg)}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {item.badges?.length ? (
+                      item.badges.slice(0, 3).map((b: any) => (
+                        <span key={b.label} className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${toneClass(b.tone)}`}>
+                          {b.label}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[11px] text-[var(--text-faint)]">暂未触发站内异动/榜单信号</span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Digest & News Column */}
+        <div className="card p-4 sm:p-5 flex flex-col justify-between gap-3">
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5 font-bold text-sm">
+                <Newspaper className="w-4 h-4 text-[var(--accent)]" />
+                最新收盘摘要 & 快讯
+              </div>
+              <Link to="/review" className="text-xs font-semibold text-[var(--accent)] hover:underline">
+                全文 →
+              </Link>
+            </div>
+            {data?.digest_brief?.excerpt && (
+              <Link
+                to="/review"
+                className="block p-3 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-muted)] border border-[var(--border-subtle)] transition-colors"
+              >
+                <div className="text-xs font-semibold text-[var(--text-primary)]">
+                  {data.digest_brief.date} · {data.digest_brief.title}
+                </div>
+                <p className="mt-1 text-xs text-[var(--text-muted)] line-clamp-3 leading-relaxed">
+                  {data.digest_brief.excerpt}
+                </p>
+              </Link>
+            )}
+
+            <div className="space-y-1.5 pt-1">
+              {(data?.news || []).slice(0, 4).map((n: any) => (
+                <a
+                  key={n.id}
+                  href={n.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block py-1.5 border-b border-[var(--border-subtle)] last:border-0 hover:text-[var(--accent)] transition-colors"
+                >
+                  <div className="text-[10px] text-[var(--text-faint)] tabular-nums">{n.time}</div>
+                  <div className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-snug">{n.title}</div>
+                </a>
+              ))}
+              {(!data?.news || data.news.length === 0) && (
+                <Link to="/toolbox?tab=news" className="block text-xs text-[var(--text-muted)] hover:text-[var(--accent)] py-2">
+                  前往资讯雷达加载最新 7×24 快讯 →
+                </Link>
+              )}
+            </div>
+          </div>
+
+          <Link
+            to="/toolbox?tab=news"
+            className="text-center py-2 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-muted)] text-xs font-semibold text-[var(--text-secondary)]"
+          >
+            打开 7×24 资讯雷达
+          </Link>
+        </div>
+      </section>
+    </div>
+  )
+}

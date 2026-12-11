@@ -1,0 +1,544 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Flame, Layers, Radar, GitCompareArrows, ChevronDown, ChevronRight, Star } from 'lucide-react'
+import { useApp } from '../context/AppContext'
+import { apiGet } from '../lib/api'
+import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass } from '../lib/format'
+import { EChart } from '../components/EChart'
+
+export function MarketThemesPage() {
+  const [params, setParams] = useSearchParams()
+  const initialTab = (params.get('tab') as any) || 'sentiment'
+  const [tab, setTab] = useState<'sentiment' | 'themes' | 'industry' | 'cross'>(
+    ['sentiment', 'themes', 'industry', 'cross'].includes(initialTab) ? initialTab : 'sentiment'
+  )
+  const { openStock, isWatched, toggleWatchlist } = useApp()
+
+  const [market, setMarket] = useState<any>(null)
+  const [themes, setThemes] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
+  const [expandedTheme, setExpandedTheme] = useState<string | null>(null)
+  const [indSearch, setIndSearch] = useState('')
+  const [onlyHit, setOnlyHit] = useState(false)
+
+  // Concept intersection state (via /api/qp/concept_cross/*)
+  const [crossOptions, setCrossOptions] = useState<any[]>([])
+  const [crossQuery, setCrossQuery] = useState('')
+  const [selectedConcepts, setSelectedConcepts] = useState<string[]>([])
+  const [crossMembers, setCrossMembers] = useState<any[]>([])
+  const [crossMsg, setCrossMsg] = useState('')
+
+  useEffect(() => {
+    const t = params.get('tab')
+    if (t && ['sentiment', 'themes', 'industry', 'cross'].includes(t)) {
+      setTab(t as any)
+    }
+  }, [params])
+
+  useEffect(() => {
+    setLoading(true)
+    Promise.all([apiGet('/api/v2/market'), apiGet('/api/v2/themes')])
+      .then(([m, th]) => {
+        setMarket(m)
+        setThemes(th)
+        const firstGroup = th?.limit_themes?.groups?.[0]?.theme
+        if (firstGroup) setExpandedTheme(firstGroup)
+      })
+      .finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => {
+    if (tab !== 'cross' || crossOptions.length > 0) return
+    apiGet('/api/qp/concept_cross/options')
+      .then((res) => {
+        const list = res?.data?.concepts || res?.data?.data_list || res?.data || []
+        if (Array.isArray(list)) setCrossOptions(list)
+        else setCrossMsg('概念交集目录依赖 Tushare 研究缓存，当前离线环境暂展示本地主线概念。')
+      })
+      .catch(() => setCrossMsg('概念交集接口暂未就绪，上线生产后自动读取研究缓存。'))
+  }, [tab, crossOptions.length])
+
+  useEffect(() => {
+    if (tab !== 'cross' || selectedConcepts.length === 0) {
+      setCrossMembers([])
+      return
+    }
+    apiGet(`/api/qp/concept_cross/members?concepts=${encodeURIComponent(selectedConcepts.join(','))}`)
+      .then((res) => {
+        const rows = res?.data?.members || res?.data?.data_list || []
+        setCrossMembers(Array.isArray(rows) ? rows : [])
+      })
+      .catch(() => setCrossMembers([]))
+  }, [tab, selectedConcepts])
+
+  const switchTab = (next: typeof tab) => {
+    setTab(next)
+    setParams({ tab: next }, { replace: true })
+  }
+
+  const breadthOption = useMemo(() => {
+    const s: any[] = market?.sentiment_series || []
+    if (!s.length) return null
+    return {
+      animation: false,
+      grid: { left: 46, right: 48, top: 52, bottom: 28 },
+      tooltip: { trigger: 'axis' },
+      legend: { top: 0, itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 10, color: '#66758f' } },
+      xAxis: { type: 'category', data: s.map((r) => r.date), axisLabel: { fontSize: 10, color: '#66758f' } },
+      yAxis: [
+        { type: 'value', name: '家数', nameGap: 10, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.16)' } }, axisLabel: { fontSize: 10, color: '#66758f' } },
+        { type: 'value', name: '亿', nameGap: 10, splitLine: { show: false }, axisLabel: { fontSize: 10, color: '#66758f' } },
+      ],
+      series: [
+        { name: '全市场成交(亿)', type: 'bar', yAxisIndex: 1, data: s.map((r) => r.amount_yi), itemStyle: { color: 'rgba(37, 99, 235, 0.16)', borderRadius: [3, 3, 0, 0] } },
+        { name: '上涨家数', type: 'line', data: s.map((r) => r.up), showSymbol: false, lineStyle: { width: 1.5, color: '#d83a52' } },
+        { name: '上涨5日均值', type: 'line', data: s.map((r) => r.up_ma5), showSymbol: false, lineStyle: { width: 2.5, color: '#d97706' } },
+      ],
+    }
+  }, [market])
+
+  const styleOption = useMemo(() => {
+    const s: any[] = market?.style_series || []
+    if (!s.length) return null
+    return {
+      animation: false,
+      grid: { left: 48, right: 16, top: 32, bottom: 26 },
+      tooltip: { trigger: 'axis' },
+      legend: { top: 0, textStyle: { fontSize: 11, color: '#66758f' } },
+      xAxis: { type: 'category', data: s.map((r) => r.date), axisLabel: { fontSize: 10, color: '#66758f' } },
+      yAxis: { type: 'value', splitLine: { lineStyle: { color: 'rgba(148,163,184,0.16)' } }, axisLabel: { fontSize: 10, color: '#66758f' } },
+      series: [
+        { name: '中证1000 vs 中证500 剪刀差', type: 'line', data: s.map((r) => r.spread), showSymbol: false, areaStyle: { color: 'rgba(37,99,235,0.12)' }, lineStyle: { width: 2, color: '#2563eb' } },
+      ],
+    }
+  }, [market])
+
+  const industryScatterOption = useMemo(() => {
+    const sig = themes?.industry_signal
+    const rows: any[] = sig?.rows || []
+    if (!rows.length) return null
+    const mvMax = sig?.thresholds?.mv_pct_max ?? 30
+    const amtMin = sig?.thresholds?.amt_pct_min ?? 80
+    const hits = rows.filter((r) => r.is_hit && r.mv_pct !== null && r.amt_pct !== null)
+    const normal = rows.filter((r) => !r.is_hit && r.mv_pct !== null && r.amt_pct !== null)
+    return {
+      animation: false,
+      grid: { left: 66, right: 24, top: 38, bottom: 46 },
+      tooltip: {
+        formatter: (p: any) => {
+          const d = p.data?.meta
+          if (!d) return ''
+          return `<b>${d.name}</b> (${d.l1_name})<br/>市值占比分位：${fmtNum(d.mv_pct, 1)}%<br/>成交热度分位：${fmtNum(d.amt_pct, 1)}%<br/>当日涨跌：${fmtPct(d.pct_chg)}<br/>成交额：${fmtYi(d.amount_yi)}`
+        },
+      },
+      legend: { top: 0, textStyle: { fontSize: 11, color: '#66758f' } },
+      xAxis: { name: '市值占比 250 日分位 (%)', nameLocation: 'middle', nameGap: 28, min: 0, max: 100, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.15)' } } },
+      yAxis: { name: '成交热度 20 日分位 (%)', nameLocation: 'middle', nameGap: 44, min: 0, max: 100, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.15)' } } },
+      series: [
+        {
+          name: '其余申万二级行业',
+          type: 'scatter',
+          symbolSize: 8,
+          itemStyle: { color: 'rgba(148, 163, 184, 0.55)' },
+          data: normal.map((r) => ({ value: [r.mv_pct, r.amt_pct], meta: r })),
+        },
+        {
+          name: '低位高热命中',
+          type: 'scatter',
+          symbolSize: 13,
+          itemStyle: { color: '#d97706', borderColor: '#92400e', borderWidth: 1.5 },
+          emphasis: { label: { show: true, position: 'top', formatter: (p: any) => p.data.meta.name, fontSize: 11, color: '#b45309', fontWeight: 700 } },
+          data: hits.map((r) => ({ value: [r.mv_pct, r.amt_pct], meta: r })),
+          markArea: {
+            silent: true,
+            itemStyle: { color: 'rgba(217, 119, 6, 0.08)', borderColor: '#d97706', borderType: 'dashed', borderWidth: 1 },
+            data: [[{ xAxis: 0, yAxis: amtMin }, { xAxis: mvMax, yAxis: 100 }]],
+          },
+        },
+      ],
+    }
+  }, [themes])
+
+  const filteredIndustries = useMemo(() => {
+    const rows: any[] = themes?.industry_signal?.rows || []
+    return rows
+      .filter((r) => (!onlyHit || r.is_hit) && (!indSearch.trim() || `${r.name}${r.l1_name}`.includes(indSearch.trim())))
+      .sort((a, b) => Number(b.is_hit) - Number(a.is_hit) || (b.amt_pct ?? -1) - (a.amt_pct ?? -1))
+  }, [themes, onlyHit, indSearch])
+
+  const derived = market?.derived || {}
+  const rot = themes?.rotation || {}
+  const lt = themes?.limit_themes || {}
+  const isig = themes?.industry_signal || {}
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">盘面与主线</h1>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">整合市场情绪、主线轮动与涨停归因、申万行业低位高热信号与概念交集，去除旧版重复页面。</p>
+        </div>
+
+        <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
+          {([
+            ['sentiment', '情绪与量能', Flame],
+            ['themes', '主线题材（合并）', Layers],
+            ['industry', '行业低位信号', Radar],
+            ['cross', '概念交集', GitCompareArrows],
+          ] as const).map(([k, lbl, Icon]) => (
+            <button
+              key={k}
+              onClick={() => switchTab(k)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                tab === k ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading && <div className="h-64 card animate-pulse" />}
+
+      {/* TAB 1: Sentiment & Volume */}
+      {!loading && tab === 'sentiment' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
+            <div className="card p-4">
+              <div className="text-xs text-[var(--text-muted)]">连板统计档位</div>
+              <div className="text-xl font-bold mt-1 text-[var(--accent)]">{derived?.phase?.phase || '—'}</div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-1 line-clamp-2">{derived?.phase?.basis || ''}</div>
+            </div>
+            <div className="card p-4">
+              <div className="text-xs text-[var(--text-muted)]">1 进 2 晋级率</div>
+              <div className="text-xl font-bold mt-1">
+                {derived?.promotion?.rates?.['1进2']?.rate != null
+                  ? fmtPct(derived.promotion.rates['1进2'].rate * 100, 1, false)
+                  : '—'}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                样本 {derived?.promotion?.rates?.['1进2']?.promoted ?? derived?.promotion?.rates?.['1进2']?.hit ?? '—'} / {derived?.promotion?.rates?.['1进2']?.base ?? '—'} 只
+              </div>
+            </div>
+            <div className="card p-4">
+              <div className="text-xs text-[var(--text-muted)]">昨日连板今日中位涨跌</div>
+              <div className={`text-xl font-bold mt-1 ${pctColorClass(derived?.premium?.median_pct)}`}>
+                {fmtPct(derived?.premium?.median_pct)}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                上涨占比 {(derived?.premium?.win_rate ?? derived?.premium?.up_ratio) != null ? fmtPct((derived.premium.win_rate ?? derived.premium.up_ratio) * 100, 1, false) : '—'}
+              </div>
+            </div>
+            <div className="card p-4">
+              <div className="text-xs text-[var(--text-muted)]">全市场个股涨跌中位数</div>
+              <div className={`text-xl font-bold mt-1 ${pctColorClass(derived?.breadth?.median_pct)}`}>
+                {fmtPct(derived?.breadth?.median_pct)}
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-1">
+                均值 {fmtPct(derived?.breadth?.mean_pct)}
+              </div>
+            </div>
+          </div>
+
+          <div className="card p-4 sm:p-5">
+            <h2 className="font-bold text-sm mb-2">近 90 日赚钱效应（上涨家数 / 5日均线）与全市场成交额</h2>
+            {breadthOption ? <EChart option={breadthOption} height={320} /> : <div className="text-xs text-[var(--text-muted)] py-12 text-center">暂无历史情绪曲线</div>}
+          </div>
+
+          <div className="grid lg:grid-cols-2 gap-4">
+            <div className="card p-4 sm:p-5">
+              <h2 className="font-bold text-sm mb-2">大小盘风格强弱（中证1000 vs 中证500 相对走势）</h2>
+              {styleOption ? <EChart option={styleOption} height={260} /> : <div className="text-xs text-[var(--text-muted)] py-12 text-center">暂无指数对比数据</div>}
+            </div>
+            <div className="card p-4 sm:p-5">
+              <h2 className="font-bold text-sm mb-3">当日领涨行业成交排行</h2>
+              <div className="overflow-x-auto max-h-[260px]">
+                <table className="w-full text-xs tabular-nums">
+                  <thead>
+                    <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                      <th className="py-1.5">行业</th>
+                      <th className="py-1.5 text-right">涨跌幅</th>
+                      <th className="py-1.5 text-right">成交额</th>
+                      <th className="py-1.5 text-right">家数</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    {(market?.sector_hot || []).slice(0, 12).map((s: any) => (
+                      <tr key={s.industry} className="hover:bg-[var(--bg-subtle)]">
+                        <td className="py-2 font-medium">{s.industry}</td>
+                        <td className={`py-2 text-right font-semibold ${pctColorClass(s.pct_chg)}`}>{fmtPct(s.pct_chg)}</td>
+                        <td className="py-2 text-right">{fmtYi(s.amount_yi, 1)}</td>
+                        <td className="py-2 text-right text-[var(--text-muted)]">{fmtInt(s.stock_count)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: Unified Mainline Themes & Limit-Up Attribution */}
+      {!loading && tab === 'themes' && (
+        <div className="space-y-4 min-w-0">
+          <div className="card p-4 sm:p-5 space-y-3 min-w-0 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-bold text-base">近 10 日强势概念轮动榜（{rot.date || '—'}）</h2>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                  {rot.verdict?.label} · Top10 与 {rot.prev_label || '上日'} 重合 <strong>{rot.overlap_count ?? '—'}/{rot.overlap_denominator ?? 10}</strong> ·
+                  Top10 10日中位 <strong>{fmtPct(rot.top_median_pct)}</strong> vs 全市场中位 {fmtPct(rot.universe_median_pct)}
+                </p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs tabular-nums">
+                <thead>
+                  <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                    <th className="py-2">排名</th>
+                    <th className="py-2">概念名称</th>
+                    <th className="py-2 text-right">当日</th>
+                    <th className="py-2 text-right">5日</th>
+                    <th className="py-2 text-right">10日</th>
+                    <th className="py-2 text-right">20日</th>
+                    <th className="py-2 text-right">60日</th>
+                    <th className="py-2 text-right">连榜天数</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)]">
+                  {(rot.top || []).map((r: any) => (
+                    <tr key={r.code || r.name} className="hover:bg-[var(--bg-subtle)]">
+                      <td className="py-2 font-mono text-[var(--text-muted)]">#{r.rank}</td>
+                      <td className="py-2 font-semibold text-[var(--text-primary)]">{r.name}</td>
+                      <td className={`py-2 text-right font-semibold ${pctColorClass(r.pct_chg)}`}>{fmtPct(r.pct_chg)}</td>
+                      <td className={`py-2 text-right font-semibold ${pctColorClass(r.pct_5d)}`}>{fmtPct(r.pct_5d)}</td>
+                      <td className={`py-2 text-right font-bold ${pctColorClass(r.pct_10d)}`}>{fmtPct(r.pct_10d)}</td>
+                      <td className={`py-2 text-right ${pctColorClass(r.pct_20d)}`}>{fmtPct(r.pct_20d)}</td>
+                      <td className={`py-2 text-right ${pctColorClass(r.pct_60d)}`}>{fmtPct(r.pct_60d)}</td>
+                      <td className="py-2 text-right"><span className="px-2 py-0.5 rounded badge-accent font-semibold">{r.streak}天</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Limit-Up Theme Attribution Accordion (Unified!) */}
+          <div className="card p-4 sm:p-5 space-y-3">
+            <div>
+              <h2 className="font-bold text-base">涨停题材归因与成分钻取（{lt.date || '—'} · 共 {fmtInt(lt.total_stocks)} 只涨停）</h2>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">来源：{lt.source_status} · 点击任一题材行展开全部涨停个股，点击个股直接看 K 线抽屉。</p>
+            </div>
+            <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-xl overflow-hidden">
+              {(lt.groups || []).map((g: any) => {
+                const open = expandedTheme === g.theme
+                return (
+                  <div key={g.theme} className="bg-[var(--bg-surface)]">
+                    <button
+                      onClick={() => setExpandedTheme(open ? null : g.theme)}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--bg-subtle)] text-left"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        {open ? <ChevronDown className="w-4 h-4 text-[var(--accent)]" /> : <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />}
+                        <span className="font-semibold text-sm">{g.theme}</span>
+                        <span className="px-2 py-0.5 rounded-full badge-up text-xs font-bold tabular-nums">{g.count} 只</span>
+                        <span className="text-xs text-[var(--text-muted)]">最高 {g.max_height} 连板</span>
+                      </div>
+                      <span className="text-xs text-[var(--text-secondary)] truncate">
+                        领涨：{g.leader?.name} ({g.leader?.limit_times}板)
+                      </span>
+                    </button>
+                    {open && (
+                      <div className="px-4 pb-3 pt-1 bg-[var(--bg-subtle)] grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                        {g.members.map((m: any) => {
+                          const watched = isWatched(m.code)
+                          return (
+                            <div
+                              key={m.code}
+                              onClick={() => openStock(m.code)}
+                              className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent)] cursor-pointer flex items-start justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-semibold text-xs">{m.name}</span>
+                                  <span className="text-[10px] font-mono text-[var(--text-muted)]">{m.code}</span>
+                                  <span className="text-[10px] px-1.5 py-0.2 rounded badge-up font-bold">{m.limit_times}板</span>
+                                </div>
+                                <div className="text-[11px] text-[var(--text-muted)] mt-1 line-clamp-2">{m.reason || m.industry}</div>
+                              </div>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); toggleWatchlist(m.code) }}
+                                className="p-1 shrink-0"
+                              >
+                                <Star className={`w-3.5 h-3.5 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                              </button>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: Industry Low-MV High-Heat Signal */}
+      {!loading && tab === 'industry' && (
+        <div className="space-y-4 min-w-0">
+          <div className="card p-4 sm:p-5 space-y-3 min-w-0 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-bold text-base">申万二级行业「低市值占比 + 高成交热度」象限图（{isig.date || '—'}）</h2>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                  条件：市值占比 {isig.mv_window || 250} 日分位 &lt; {isig.thresholds?.mv_pct_max ?? 30}% 且成交热度 {isig.amt_window || 20} 日分位 &gt; {isig.thresholds?.amt_pct_min ?? 80}%（橙色高亮为命中，非涨跌色）。
+                  今日共命中 <strong className="text-signal">{fmtInt(isig.hits_count)}</strong> / {fmtInt(isig.industry_count)} 个行业。
+                </p>
+              </div>
+            </div>
+            {(isig.rows || []).some((r: any) => r.is_hit) && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {(isig.rows || [])
+                  .filter((r: any) => r.is_hit)
+                  .sort((a: any, b: any) => (b.amt_pct ?? 0) - (a.amt_pct ?? 0))
+                  .map((r: any) => (
+                    <span key={r.code} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg badge-signal text-xs font-semibold tabular-nums">
+                      <span>{r.name}</span>
+                      <span className="opacity-75 text-[11px]">市值 {fmtNum(r.mv_pct, 0)}% / 热度 {fmtNum(r.amt_pct, 0)}%</span>
+                    </span>
+                  ))}
+              </div>
+            )}
+            {industryScatterOption ? <EChart option={industryScatterOption} height={380} /> : <div className="py-12 text-center text-xs text-[var(--text-muted)]">暂无行业信号数据</div>}
+          </div>
+
+          <div className="card p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="font-bold text-sm">全部参与行业明细（{filteredIndustries.length}）</h3>
+              <div className="flex items-center gap-3">
+                <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+                  <input type="checkbox" checked={onlyHit} onChange={(e) => setOnlyHit(e.target.checked)} className="accent-[var(--signal)]" />
+                  仅看命中行业
+                </label>
+                <input
+                  value={indSearch}
+                  onChange={(e) => setIndSearch(e.target.value)}
+                  placeholder="筛选行业名称..."
+                  className="px-3 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs outline-none"
+                />
+              </div>
+            </div>
+            <div className="overflow-x-auto max-h-[420px]">
+              <table className="w-full text-xs tabular-nums">
+                <thead className="sticky top-0 bg-[var(--bg-surface)]">
+                  <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                    <th className="py-2">申万二级行业</th>
+                    <th className="py-2">一级行业</th>
+                    <th className="py-2 text-right">市值占比分位</th>
+                    <th className="py-2 text-right">成交热度分位</th>
+                    <th className="py-2 text-right">当日涨跌</th>
+                    <th className="py-2 text-right">成交额</th>
+                    <th className="py-2 text-right">状态</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)]">
+                  {filteredIndustries.map((r: any) => (
+                    <tr key={r.code} className="hover:bg-[var(--bg-subtle)]">
+                      <td className="py-2 font-semibold">{r.name}</td>
+                      <td className="py-2 text-[var(--text-muted)]">{r.l1_name}</td>
+                      <td className="py-2 text-right">{fmtPct(r.mv_pct, 1, false)}</td>
+                      <td className="py-2 text-right font-semibold">{fmtPct(r.amt_pct, 1, false)}</td>
+                      <td className={`py-2 text-right font-semibold ${pctColorClass(r.pct_chg)}`}>{fmtPct(r.pct_chg)}</td>
+                      <td className="py-2 text-right">{fmtYi(r.amount_yi, 2)}</td>
+                      <td className="py-2 text-right">
+                        {r.is_hit ? (
+                          <span className="px-2 py-0.5 rounded badge-signal font-semibold">低位高热命中</span>
+                        ) : (
+                          <span className="text-[var(--text-faint)]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: Concept Intersection */}
+      {!loading && tab === 'cross' && (
+        <div className="card p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 className="font-bold text-base">多概念交集挖掘（最多选 3 个概念）</h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">从热门概念里选择多个标签求交集，快速锁定同时具备多重催化的核心标的。</p>
+          </div>
+          {crossMsg && <div className="p-3 rounded-xl bg-[var(--bg-subtle)] text-xs text-[var(--text-secondary)]">{crossMsg}</div>}
+          <input
+            value={crossQuery}
+            onChange={(e) => setCrossQuery(e.target.value)}
+            placeholder="搜索概念名（如 算力、机器人、半导体）..."
+            className="w-full max-w-sm px-3 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs outline-none"
+          />
+          <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+            {(crossOptions.length > 0 ? crossOptions : rot.top || [])
+              .filter((c: any) => !crossQuery.trim() || String(c.name || c.concept_name || c).includes(crossQuery.trim()))
+              .slice(0, 60)
+              .map((c: any) => {
+                const name = String(c.name || c.concept_name || c)
+                const active = selectedConcepts.includes(name)
+                return (
+                  <button
+                    key={name}
+                    onClick={() =>
+                      setSelectedConcepts((prev) =>
+                        prev.includes(name) ? prev.filter((x) => x !== name) : prev.length < 3 ? [...prev, name] : prev
+                      )
+                    }
+                    className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                      active
+                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+                    }`}
+                  >
+                    {name}
+                  </button>
+                )
+              })}
+          </div>
+          {selectedConcepts.length > 0 && (
+            <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
+              <div className="text-xs font-semibold">
+                已选：{selectedConcepts.join(' ∩ ')}（交集 {crossMembers.length} 只）
+              </div>
+              {crossMembers.length > 0 ? (
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {crossMembers.slice(0, 30).map((m: any) => (
+                    <div
+                      key={m.ts_code || m.code}
+                      onClick={() => openStock(m.ts_code || m.code)}
+                      className="p-2.5 rounded-xl bg-[var(--bg-subtle)] hover:border-[var(--accent)] border border-[var(--border-subtle)] cursor-pointer flex justify-between items-center text-xs"
+                    >
+                      <div>
+                        <div className="font-semibold">{m.name}</div>
+                        <div className="text-[10px] font-mono text-[var(--text-muted)]">{m.ts_code || m.code}</div>
+                      </div>
+                      <span className={`font-semibold tabular-nums ${pctColorClass(m.pct_chg)}`}>{fmtPct(m.pct_chg)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-xs text-[var(--text-muted)]">暂无交集成分或需生产端 Tushare 概念目录缓存。</div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

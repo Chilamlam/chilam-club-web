@@ -1,0 +1,180 @@
+"""Cookie/Bearer JWT authentication & Supabase account bridge for Starlette.
+
+Reuses existing auth.py & database.py without Streamlit. Also loads
+.streamlit/secrets.toml or /etc/chilam/secrets.toml into env vars when
+running standalone under Uvicorn.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import re
+import tomllib
+from typing import Any
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+
+from api.store import ROOT
+
+COOKIE_NAME = "chilam_session"
+
+
+def load_secrets_into_env() -> None:
+    """Read Streamlit secrets.toml into standard env vars (only fills unset keys)."""
+    candidates = [
+        Path(os.environ.get("CHILAM_SECRETS_FILE", "")) if os.environ.get("CHILAM_SECRETS_FILE") else None,
+        Path("/etc/chilam/secrets.toml"),
+        ROOT / ".streamlit" / "secrets.toml",
+    ]
+    for path in candidates:
+        if not path or not path.is_file():
+            continue
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        sb = data.get("supabase") or {}
+        if isinstance(sb, dict):
+            if sb.get("url") and not os.environ.get("SUPABASE_URL"):
+                os.environ["SUPABASE_URL"] = str(sb["url"])
+            key = sb.get("service_key") or sb.get("key")
+            if key and not os.environ.get("SUPABASE_KEY"):
+                os.environ["SUPABASE_KEY"] = str(key)
+        auth_cfg = data.get("auth") or {}
+        if isinstance(auth_cfg, dict) and auth_cfg.get("jwt_secret") and not os.environ.get("JWT_SECRET"):
+            os.environ["JWT_SECRET"] = str(auth_cfg["jwt_secret"])
+        db_cfg = data.get("db") or {}
+        ts_token = data.get("QP_TUSHARE_TOKEN") or data.get("TUSHARE_TOKEN") or (
+            db_cfg.get("TUSHARE_TOKEN") if isinstance(db_cfg, dict) else None
+        )
+        if ts_token and not os.environ.get("TUSHARE_TOKEN"):
+            os.environ["TUSHARE_TOKEN"] = str(ts_token)
+        wx_cfg = data.get("wxpusher") or {}
+        if isinstance(wx_cfg, dict):
+            if wx_cfg.get("app_token") and not os.environ.get("WXPUSHER_APP_TOKEN"):
+                os.environ["WXPUSHER_APP_TOKEN"] = str(wx_cfg["app_token"])
+        break
+
+
+load_secrets_into_env()
+
+import auth  # noqa: E402
+import database  # noqa: E402
+
+
+def is_supabase_configured() -> bool:
+    url, key = database._get_config()
+    return bool(url and key)
+
+
+def extract_token(request: Request) -> str:
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip()
+    return request.cookies.get(COOKIE_NAME, "").strip()
+
+
+def current_user(request: Request) -> dict[str, Any] | None:
+    token = extract_token(request)
+    if not token:
+        return None
+    payload = auth.decode_jwt_token(token)
+    if not payload or not payload.get("user_id"):
+        return None
+    return {
+        "user_id": int(payload["user_id"]),
+        "email": str(payload.get("email") or ""),
+        "is_admin": bool(payload.get("is_admin", False)),
+    }
+
+
+def set_auth_cookie(response: JSONResponse, token: str, request: Request) -> JSONResponse:
+    is_https = (
+        request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    )
+    response.set_cookie(
+        key=COOKIE_NAME,
+        value=token,
+        httponly=True,
+        secure=is_https,
+        samesite="lax",
+        max_age=auth.JWT_EXPIRATION_HOURS * 3600,
+        path="/",
+    )
+    return response
+
+
+def clear_auth_cookie(response: JSONResponse) -> JSONResponse:
+    response.delete_cookie(key=COOKIE_NAME, path="/")
+    return response
+
+
+def build_user_profile(user_ctx: dict[str, Any]) -> dict[str, Any]:
+    uid = user_ctx["user_id"]
+    vip_detail = {}
+    watchlist: list[str] = []
+    wx_uid = ""
+    if is_supabase_configured():
+        try:
+            vip_detail = database.get_vip_status_detail(uid) or {}
+        except Exception:
+            vip_detail = {}
+        try:
+            watchlist = database.get_user_watchlist(uid) or []
+        except Exception:
+            watchlist = []
+        try:
+            wx_uid = database.get_user_wxpusher_uid(uid) or ""
+        except Exception:
+            wx_uid = ""
+    return {
+        "logged_in": True,
+        "user_id": uid,
+        "email": user_ctx["email"],
+        "is_admin": user_ctx["is_admin"],
+        "is_vip": bool(vip_detail.get("is_vip") or user_ctx["is_admin"]),
+        "vip_remaining_days": int(vip_detail.get("remaining_days") or 0),
+        "vip_expires_at": vip_detail.get("expires_at"),
+        "wx_bound": bool(wx_uid),
+        "watchlist": watchlist,
+        "supabase_ready": is_supabase_configured(),
+    }
+
+
+def validate_email(email: str) -> bool:
+    return bool(re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email.strip()))
+
+
+def handle_login(email: str, password: str) -> tuple[dict | None, str | None]:
+    if not is_supabase_configured():
+        return None, "本地预览环境未配置 Supabase 账号服务；线上部署将自动连接现有账户库。"
+    email = email.strip().lower()
+    if not email or not password:
+        return None, "请输入邮箱和密码。"
+    user = database.get_user_by_email(email)
+    if not user or not database.verify_password(user, password):
+        return None, "邮箱或密码不正确。"
+    uid = int(user["id"])
+    is_admin = bool(user.get("is_admin"))
+    token = auth.create_jwt_token(uid, email, is_admin)
+    return {"token": token, "user": {"user_id": uid, "email": email, "is_admin": is_admin}}, None
+
+
+def handle_register(email: str, password: str) -> tuple[dict | None, str | None]:
+    if not is_supabase_configured():
+        return None, "本地预览环境未配置 Supabase 账号服务；线上部署将自动连接现有账户库。"
+    email = email.strip().lower()
+    if not validate_email(email):
+        return None, "请输入有效的邮箱地址。"
+    if len(password or "") < 6:
+        return None, "密码长度至少需要 6 位。"
+    if database.get_user_by_email(email):
+        return None, "该邮箱已注册，请直接登录。"
+    created = database.create_user(email, password)
+    if not created:
+        return None, "注册失败，请稍后重试。"
+    uid = int(created["id"])
+    token = auth.create_jwt_token(uid, email, False)
+    return {"token": token, "user": {"user_id": uid, "email": email, "is_admin": False}}, None

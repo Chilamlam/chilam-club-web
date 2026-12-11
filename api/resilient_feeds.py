@@ -1,0 +1,651 @@
+"""Resilient external feed fetchers with last-good-snapshot disk fallback.
+
+Solves all live feed issues observed on Seoul production:
+1. Fast news (资讯雷达): never caches errors; falls back to last-good disk snapshot.
+2. Global assets (全球资产): Tencent + Sina + Eastmoney push2 fallback so Gold/WTI/Copper/A50/CNH work from overseas IPs.
+3. ERP & 10Y China Treasury yield: CSI + Eastmoney bounded fetch + 12h disk snapshot fallback.
+4. Live stock quote + multi-period K-line + Chan/DiNapoli technical analysis without Streamlit dependency.
+"""
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from html import unescape
+import json
+import os
+from pathlib import Path
+import re
+import threading
+import time
+import urllib.parse
+import urllib.request
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from api.store import ROOT, round_num
+
+CST = timezone(timedelta(hours=8))
+_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+_UA_SINA = {**_UA, "Referer": "https://finance.sina.com.cn"}
+_UA_EM = {**_UA, "Referer": "https://quote.eastmoney.com/"}
+
+_FEED_DIR = Path(os.environ.get("QP_CACHE_DIR") or (ROOT / "quantplay" / ".cache")) / "web_feeds"
+_mem_lock = threading.Lock()
+_mem_cache: dict[str, tuple[float, Any]] = {}
+
+
+def _now_iso() -> str:
+    return datetime.now(CST).isoformat(timespec="seconds")
+
+
+def _http_get(url: str, headers: dict | None = None, encoding: str = "utf-8", timeout: float = 6.0) -> str:
+    req = urllib.request.Request(url, headers=headers or _UA)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read().decode(encoding, errors="ignore")
+
+
+def _read_disk_snapshot(name: str) -> dict | None:
+    p = _FEED_DIR / f"{name}.json"
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _write_disk_snapshot(name: str, payload: dict) -> None:
+    try:
+        _FEED_DIR.mkdir(parents=True, exist_ok=True)
+        p = _FEED_DIR / f"{name}.json"
+        tmp = p.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(p)
+    except OSError:
+        pass
+
+
+# ==================== 1. Fast News (7x24 资讯雷达) ====================
+
+def get_fast_news(force: bool = False, limit: int = 40) -> dict:
+    ttl = 90.0
+    now = time.monotonic()
+    if not force:
+        with _mem_lock:
+            hit = _mem_cache.get("fast_news")
+            if hit and now - hit[0] < ttl:
+                return hit[1]
+
+    url = (
+        "https://np-listapi.eastmoney.com/comm/web/getFastNewsList"
+        f"?client=web&biz=web_724&fastColumn=102&sortEnd=&pageSize={min(max(limit, 10), 60)}&req_trace=1"
+    )
+    try:
+        payload = json.loads(_http_get(url, _UA_EM, timeout=6.0))
+        rows = payload.get("data", {}).get("fastNewsList", [])
+        unique: dict[str, dict] = {}
+        for row in rows:
+            code = str(row.get("code", ""))
+            title = unescape(re.sub(r"<[^>]*>", "", str(row.get("title", "")))).strip()
+            summary = unescape(re.sub(r"<[^>]*>", "", str(row.get("digest", "") or ""))).strip()
+            if code.isdigit() and title:
+                unique[code] = {
+                    "id": code,
+                    "title": title,
+                    "summary": summary[:160] if summary and summary != title else "",
+                    "time": str(row.get("showTime", "")),
+                    "url": f"https://finance.eastmoney.com/a/{code}.html",
+                }
+        items = sorted(unique.values(), key=lambda r: r["time"], reverse=True)
+        if items:
+            result = {
+                "status": "ok",
+                "stale": False,
+                "source": "东方财富 7×24 快讯",
+                "fetched_at": _now_iso(),
+                "items": items,
+            }
+            with _mem_lock:
+                _mem_cache["fast_news"] = (now, result)
+            _write_disk_snapshot("fast_news", result)
+            return result
+    except Exception:
+        pass
+
+    # Fallback to last-good disk snapshot (never return empty cache!)
+    snap = _read_disk_snapshot("fast_news")
+    if snap and snap.get("items"):
+        return {**snap, "stale": True, "note": "实时快讯接口短暂超时，当前展示最近有效快照"}
+    return {
+        "status": "unavailable",
+        "stale": True,
+        "source": "东方财富 7×24 快讯",
+        "fetched_at": "",
+        "items": [],
+        "note": "快讯源暂不可达，请点击刷新重试。",
+    }
+
+
+def get_fast_news_cached_or_bg(limit: int = 12) -> dict:
+    """Return memory/disk cached fast news immediately (<1ms) and refresh in background if stale."""
+    now = time.monotonic()
+    with _mem_lock:
+        hit = _mem_cache.get("fast_news")
+        if hit and now - hit[0] < 90.0:
+            return hit[1]
+        bg_key = "_fast_news_bg_ts"
+        last_bg = _mem_cache.get(bg_key, (0.0, None))[0]
+        should_spawn = (now - last_bg) > 30.0
+        if should_spawn:
+            _mem_cache[bg_key] = (now, True)
+    if should_spawn:
+        threading.Thread(target=get_fast_news, kwargs={"force": True, "limit": 40}, daemon=True).start()
+    snap = _read_disk_snapshot("fast_news")
+    if snap and snap.get("items"):
+        return snap
+    return {"status": "loading", "stale": False, "items": []}
+
+
+# ==================== 2. Global Core Assets (全球资产，多源兜底) ====================
+
+GLOBAL_META = [
+    ("ndx", "纳斯达克 100", "美股指数", "num", "usNDX", None, "100.NDX"),
+    ("inx", "标普 500", "美股指数", "num", "usINX", None, "100.SPX"),
+    ("dji", "道琼斯工业", "美股指数", "num", "usDJI", None, "100.DJIA"),
+    ("hsi", "恒生指数", "港股指数", "num", "hkHSI", None, "100.HSI"),
+    ("a50", "富时中国 A50", "股指期货", "num", None, "hf_CHA50CFD", "104.CN00Y"),
+    ("cnh", "美元/离岸人民币", "汇率", "fx", None, "fx_susdcnh", "133.USDCNH"),
+    ("xau", "现货黄金", "贵金属", "usd_oz", None, "hf_XAU", "101.GC00Y"),
+    ("cl", "WTI 原油", "能源", "usd_bbl", None, "hf_CL", "102.CL00Y"),
+    ("cu", "伦铜 / COMEX铜", "有色金属", "usd_ton", None, "hf_CAD", "109.LMECA"),
+]
+
+
+def _fetch_tx_global() -> dict[str, dict]:
+    codes = {m[0]: m[4] for m in GLOBAL_META if m[4]}
+    out: dict[str, dict] = {}
+    try:
+        txt = _http_get("https://qt.gtimg.cn/q=" + ",".join(codes.values()), _UA, encoding="gbk", timeout=5.0)
+        rev = {v: k for k, v in codes.items()}
+        for line in txt.splitlines():
+            m = re.match(r'v_(\w+)="([^"]*)"', line.strip())
+            if not m or not m.group(2):
+                continue
+            key = rev.get(m.group(1))
+            p = m.group(2).split("~")
+            if key and len(p) >= 33:
+                price = round_num(p[3], 4)
+                if price is not None:
+                    out[key] = {
+                        "price": price,
+                        "pct": round_num(p[32], 2),
+                        "chg": round_num(p[31], 2),
+                        "ts": p[30],
+                        "channel": "腾讯行情",
+                    }
+    except Exception:
+        pass
+    return out
+
+
+def _fetch_sina_global() -> dict[str, dict]:
+    codes = {m[0]: m[5] for m in GLOBAL_META if m[5]}
+    out: dict[str, dict] = {}
+    try:
+        txt = _http_get("https://hq.sinajs.cn/list=" + ",".join(codes.values()), _UA_SINA, encoding="gbk", timeout=5.0)
+        rev = {v: k for k, v in codes.items()}
+        for line in txt.splitlines():
+            m = re.match(r'var hq_str_(\w+)="([^"]*)"', line.strip())
+            if not m or not m.group(2):
+                continue
+            key = rev.get(m.group(1))
+            if not key:
+                continue
+            p = m.group(2).split(",")
+            if m.group(1).startswith("fx_") and len(p) >= 18:
+                price = round_num(p[8], 4)
+                if price is not None:
+                    out[key] = {"price": price, "pct": round_num(p[10], 2),
+                                "chg": round_num(p[11], 4), "ts": f"{p[17]} {p[0]}", "channel": "新浪外汇"}
+            elif len(p) >= 14:
+                cur, prev = round_num(p[0], 4), round_num(p[7], 4)
+                if cur is not None:
+                    pct = round_num(((cur - prev) / prev * 100) if prev else None, 2)
+                    out[key] = {"price": cur, "pct": pct,
+                                "chg": round_num(cur - prev, 2) if prev is not None else None,
+                                "ts": f"{p[12]} {p[6]}", "channel": "新浪期货"}
+    except Exception:
+        pass
+    return out
+
+
+def _fetch_em_global(missing_keys: set[str]) -> dict[str, dict]:
+    """Eastmoney push2 fallback for any asset missed by Tencent/Sina (works reliably from Seoul)."""
+    secids = {m[0]: m[6] for m in GLOBAL_META if m[0] in missing_keys and m[6]}
+    if not secids:
+        return {}
+    out: dict[str, dict] = {}
+    try:
+        url = (
+            "https://push2.eastmoney.com/api/qt/ulist.np/get"
+            f"?fltt=2&fields=f2,f3,f4,f12,f13,f14,f124&secids={','.join(secids.values())}"
+        )
+        data = json.loads(_http_get(url, _UA_EM, timeout=6.0))
+        rev = {v: k for k, v in secids.items()}
+        for item in (data.get("data") or {}).get("diff") or []:
+            secid = f"{item.get('f13')}.{item.get('f12')}"
+            key = rev.get(secid)
+            price = round_num(item.get("f2"), 4)
+            if key and price is not None:
+                ts_raw = item.get("f124")
+                ts_str = datetime.fromtimestamp(ts_raw, CST).strftime("%Y-%m-%d %H:%M") if isinstance(ts_raw, (int, float)) and ts_raw > 1e9 else ""
+                out[key] = {
+                    "price": price,
+                    "pct": round_num(item.get("f3"), 2),
+                    "chg": round_num(item.get("f4"), 4),
+                    "ts": ts_str,
+                    "channel": "东方财富",
+                }
+    except Exception:
+        pass
+    return out
+
+
+def get_global_assets(force: bool = False) -> dict:
+    ttl = 120.0
+    now = time.monotonic()
+    if not force:
+        with _mem_lock:
+            hit = _mem_cache.get("global_assets")
+            if hit and now - hit[0] < ttl:
+                return hit[1]
+
+    quotes: dict[str, dict] = {}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_tx = pool.submit(_fetch_tx_global)
+        f_sina = pool.submit(_fetch_sina_global)
+        quotes.update(f_tx.result())
+        quotes.update(f_sina.result())
+
+    missing = {m[0] for m in GLOBAL_META} - set(quotes)
+    if missing:
+        quotes.update(_fetch_em_global(missing))
+
+    # Merge with last-good disk snapshot per missing asset so partial outages never erase valid history
+    prev = _read_disk_snapshot("global_assets") or {}
+    prev_map = {item["key"]: item for item in prev.get("items") or [] if item.get("price") is not None}
+
+    items = []
+    live_count = 0
+    for key, name, group, unit, *_ in GLOBAL_META:
+        q = quotes.get(key)
+        if q:
+            live_count += 1
+            items.append({
+                "key": key, "name": name, "group": group, "unit": unit,
+                "price": q["price"], "pct": q["pct"], "chg": q["chg"],
+                "ts": q["ts"], "channel": q["channel"], "stale": False,
+            })
+        elif key in prev_map:
+            items.append({**prev_map[key], "stale": True})
+        else:
+            items.append({
+                "key": key, "name": name, "group": group, "unit": unit,
+                "price": None, "pct": None, "chg": None, "ts": "", "channel": "", "stale": True,
+            })
+
+    # Copper/Gold ratio if both present
+    cu = next((i["price"] for i in items if i["key"] == "cu" and i["price"]), None)
+    xau = next((i["price"] for i in items if i["key"] == "xau" and i["price"]), None)
+    cu_gold = round_num(cu / xau, 3) if (cu and xau and xau > 0) else None
+
+    result = {
+        "status": "ok" if live_count > 0 else "stale",
+        "live_count": live_count,
+        "total": len(GLOBAL_META),
+        "fetched_at": _now_iso(),
+        "copper_gold_ratio": cu_gold,
+        "items": items,
+    }
+    if live_count > 0:
+        with _mem_lock:
+            _mem_cache["global_assets"] = (now, result)
+        _write_disk_snapshot("global_assets", result)
+    return result
+
+
+# ==================== 3. ERP & 10Y China Treasury Yield ====================
+
+def _fetch_csi_pe(index_code: str = "000300", start_date: str = "20160101") -> list[dict]:
+    end_date = datetime.now(CST).strftime("%Y%m%d")
+    url = (
+        "https://www.csindex.com.cn/csindex-home/perf/index-perf"
+        f"?indexCode={index_code}&startDate={start_date}&endDate={end_date}"
+    )
+    try:
+        d = json.loads(_http_get(url, {**_UA, "Referer": "https://www.csindex.com.cn/"}, timeout=10.0))
+        out = []
+        for it in d.get("data") or []:
+            pe = round_num(it.get("peg"), 2)
+            dt_raw = str(it.get("tradeDate", ""))
+            if pe and pe > 0 and len(dt_raw) == 8:
+                out.append({
+                    "date": f"{dt_raw[:4]}-{dt_raw[4:6]}-{dt_raw[6:]}",
+                    "close": round_num(it.get("close"), 2),
+                    "pe": pe,
+                })
+        return out
+    except Exception:
+        return []
+
+
+def _fetch_cn10y(min_year: int = 2016) -> dict[str, float]:
+    out: dict[str, float] = {}
+    try:
+        for page in range(1, 7):
+            url = (
+                "https://datacenter.eastmoney.com/api/data/get?type=RPTA_WEB_TREASURYYIELD"
+                "&sty=ALL&st=SOLAR_DATE&sr=-1&token=894050c76af8597a853f5b408b759f5d"
+                f"&ps=500&p={page}"
+            )
+            d = json.loads(_http_get(url, _UA_EM, timeout=8.0))
+            rows = (d.get("result") or {}).get("data") or []
+            if not rows:
+                break
+            for r in rows:
+                y10 = round_num(r.get("EMM00166466"), 4)
+                dt_raw = str(r.get("SOLAR_DATE", ""))[:10]
+                if y10 is not None and len(dt_raw) == 10 and dt_raw[:4] >= str(min_year):
+                    out[dt_raw] = y10
+            if str(rows[-1].get("SOLAR_DATE", ""))[:4] < str(min_year):
+                break
+    except Exception:
+        pass
+    return out
+
+
+def get_erp_history(index_code: str = "000300", force: bool = False) -> dict:
+    if index_code not in ("000300", "000905", "000852", "000016"):
+        index_code = "000300"
+    cache_key = f"erp_{index_code}"
+    ttl = 21600.0
+    now = time.monotonic()
+
+    if not force:
+        with _mem_lock:
+            hit = _mem_cache.get(cache_key)
+            if hit and now - hit[0] < ttl:
+                return hit[1]
+        snap = _read_disk_snapshot(cache_key)
+        if snap and snap.get("series"):
+            # Serve disk snapshot immediately if fetched within last 12h
+            try:
+                ts = datetime.fromisoformat(snap["fetched_at"])
+                if (datetime.now(CST) - ts).total_seconds() < 43200:
+                    with _mem_lock:
+                        _mem_cache[cache_key] = (now, snap)
+                    return snap
+            except Exception:
+                pass
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_pe = pool.submit(_fetch_csi_pe, index_code, "20160101")
+        f_bond = pool.submit(_fetch_cn10y, 2016)
+        pe_hist = f_pe.result()
+        bond_map = f_bond.result()
+
+    if pe_hist and bond_map:
+        bond_dates = sorted(bond_map)
+        series = []
+        bi = 0
+        last_bond = None
+        for it in pe_hist:
+            d = it["date"]
+            while bi < len(bond_dates) and bond_dates[bi] <= d:
+                last_bond = bond_map[bond_dates[bi]]
+                bi += 1
+            if last_bond is None:
+                continue
+            ey = 100.0 / it["pe"]
+            series.append({
+                "date": d,
+                "close": it["close"],
+                "pe": it["pe"],
+                "ey": round(ey, 2),
+                "bond": round(last_bond, 3),
+                "erp": round(ey - last_bond, 2),
+            })
+        if len(series) >= 60:
+            erps = np.array([s["erp"] for s in series], dtype=float)
+            cur = series[-1]
+            mean_v = float(np.mean(erps))
+            std_v = float(np.std(erps))
+            pct_rank = float((erps < cur["erp"]).mean() * 100.0)
+            result = {
+                "status": "ok",
+                "stale": False,
+                "index_code": index_code,
+                "fetched_at": _now_iso(),
+                "latest": cur,
+                "stats": {
+                    "mean": round(mean_v, 2),
+                    "std": round(std_v, 2),
+                    "plus_1sd": round(mean_v + std_v, 2),
+                    "minus_1sd": round(mean_v - std_v, 2),
+                    "percentile": round(pct_rank, 1),
+                    "samples": len(series),
+                },
+                # Downsample slightly for fast chart payload while keeping last 250 days full-res
+                "series": series[::3] + series[-250:] if len(series) > 600 else series,
+            }
+            # Deduplicate tail overlap while preserving chronological order
+            seen_d: set[str] = set()
+            dedup = []
+            for s in result["series"]:
+                if s["date"] not in seen_d:
+                    seen_d.add(s["date"])
+                    dedup.append(s)
+            result["series"] = dedup
+            with _mem_lock:
+                _mem_cache[cache_key] = (now, result)
+            _write_disk_snapshot(cache_key, result)
+            return result
+
+    snap = _read_disk_snapshot(cache_key)
+    if snap and snap.get("series"):
+        return {**snap, "stale": True, "note": "外部估值接口暂时受限，展示最近有效归档快照"}
+    return {
+        "status": "unavailable",
+        "stale": True,
+        "index_code": index_code,
+        "fetched_at": "",
+        "latest": None,
+        "stats": None,
+        "series": [],
+        "note": "中证指数 PE-TTM 或 10 年期国债收益率接口暂不可用，请稍后重试。",
+    }
+
+
+# ==================== 4. Live Quote + Multi-Period K-line + Tech Analysis ====================
+
+def to_tx_symbol(raw: str) -> tuple[str, str]:
+    """Convert 600519.SH / 000001.SZ / 920092.BJ / AAPL / 00700.HK into (tx_code, market_type)."""
+    s = str(raw or "").strip().upper()
+    m = re.fullmatch(r"(\d{6})\.(SH|SZ|BJ)", s)
+    if m:
+        num, ex = m.group(1), m.group(2)
+        mk = "BJ_SHARE" if ex == "BJ" else "A_SHARE"
+        return f"{ex.lower()}{num}", mk
+    m2 = re.fullmatch(r"(SH|SZ|BJ)(\d{6})", s)
+    if m2:
+        ex, num = m2.group(1), m2.group(2)
+        mk = "BJ_SHARE" if ex == "BJ" else "A_SHARE"
+        return f"{ex.lower()}{num}", mk
+    if re.fullmatch(r"\d{6}", s):
+        ex = "bj" if s.startswith(("43", "83", "87", "88", "92")) else "sh" if s.startswith(("5", "6", "9")) else "sz"
+        return f"{ex}{s}", ("BJ_SHARE" if ex == "bj" else "A_SHARE")
+    m_hk = re.fullmatch(r"(?:HK)?(\d{5})(?:\.HK)?", s)
+    if m_hk:
+        return f"hk{m_hk.group(1)}", "HK_SHARE"
+    if re.fullmatch(r"[A-Z]{1,6}(?:\.[A-Z]{1,2})?", s):
+        return f"us{s}", "US_SHARE"
+    return s.lower(), "A_SHARE"
+
+
+def fetch_live_quote(raw_symbol: str) -> dict:
+    tx, market = to_tx_symbol(raw_symbol)
+    try:
+        txt = _http_get(f"https://qt.gtimg.cn/q={tx}", _UA, encoding="gbk", timeout=5.0)
+        m = re.search(r'="([^"]+)"', txt)
+        if not m:
+            return {"status": "unavailable", "symbol": raw_symbol}
+        p = m.group(1).split("~")
+        if len(p) < 38:
+            return {"status": "unavailable", "symbol": raw_symbol}
+        price = round_num(p[3], 3)
+        prev_close = round_num(p[4], 3)
+        open_p = round_num(p[5], 3)
+        high_p = round_num(p[33], 3) if len(p) > 33 else None
+        low_p = round_num(p[34], 3) if len(p) > 34 else None
+        pct = round_num(p[32], 2)
+        chg = round_num(p[31], 3)
+        vol = round_num(p[6], 0)
+        amt_wan = round_num(p[37], 2) if len(p) > 37 else None
+        turnover = round_num(p[38], 2) if len(p) > 38 else None
+        pe_ttm = round_num(p[39], 2) if len(p) > 39 else None
+        circ_mv = round_num(p[44], 2) if len(p) > 44 else None
+        total_mv = round_num(p[45], 2) if len(p) > 45 else None
+        pb = round_num(p[46], 2) if len(p) > 46 else None
+        return {
+            "status": "ok",
+            "symbol": raw_symbol,
+            "tx_code": tx,
+            "market": market,
+            "name": p[1],
+            "price": price,
+            "prev_close": prev_close,
+            "open": open_p,
+            "high": high_p,
+            "low": low_p,
+            "pct_chg": pct,
+            "chg": chg,
+            "volume": vol,
+            "amount_yi": round_num(amt_wan / 10000.0, 2) if amt_wan is not None else None,
+            "turnover": turnover,
+            "pe_ttm": pe_ttm,
+            "pb": pb,
+            "circ_mv_yi": circ_mv,
+            "total_mv_yi": total_mv,
+            "quote_time": p[30],
+        }
+    except Exception:
+        return {"status": "unavailable", "symbol": raw_symbol}
+
+
+def fetch_kline_and_tech(raw_symbol: str, period: str = "day", count: int = 240, with_tech: bool = True) -> dict:
+    """Fetch forward-adjusted K-line bars and run pure-Python Chan + DiNapoli tech analysis."""
+    tx, market = to_tx_symbol(raw_symbol)
+    period = period if period in ("day", "week", "month", "m5", "m15", "m30", "m60") else "day"
+    bars: list[dict] = []
+
+    try:
+        if period in ("m5", "m15", "m30", "m60") and market == "A_SHARE":
+            url = f"https://ifzq.gtimg.cn/appstock/app/kline/mkline?param={tx},{period},,{min(count, 320)}"
+            d = json.loads(_http_get(url, _UA, timeout=6.0))
+            raw_bars = (d.get("data") or {}).get(tx, {}).get(period) or []
+            for row in raw_bars:
+                if len(row) >= 6:
+                    dt_s = str(row[0])
+                    if len(dt_s) == 12:
+                        dt_s = f"{dt_s[:4]}-{dt_s[4:6]}-{dt_s[6:8]} {dt_s[8:10]}:{dt_s[10:12]}"
+                    bars.append({
+                        "date": dt_s, "open": round_num(row[1], 3), "close": round_num(row[2], 3),
+                        "high": round_num(row[3], 3), "low": round_num(row[4], 3), "vol": round_num(row[5], 2),
+                    })
+        else:
+            p_api = period if period in ("day", "week", "month") else "day"
+            if market == "BJ_SHARE":
+                url = f"https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq"
+            elif market == "HK_SHARE":
+                url = f"https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq"
+            elif market == "US_SHARE":
+                url = f"https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq"
+            else:
+                url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq"
+            d = json.loads(_http_get(url, _UA, timeout=6.0))
+            node = (d.get("data") or {}).get(tx) or {}
+            raw_bars = node.get(f"qfq{p_api}") or node.get(p_api) or []
+            for row in raw_bars:
+                if len(row) >= 6:
+                    bars.append({
+                        "date": str(row[0]), "open": round_num(row[1], 3), "close": round_num(row[2], 3),
+                        "high": round_num(row[3], 3), "low": round_num(row[4], 3), "vol": round_num(row[5], 2),
+                    })
+    except Exception:
+        pass
+
+    tech_summary: dict[str, Any] | None = None
+    if with_tech and len(bars) >= 35:
+        try:
+            import tech_analysis as ta
+            df = pd.DataFrame(bars).rename(columns={"date": "datetime"})
+            for col in ("open", "close", "high", "low", "vol"):
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+            res = ta.analyze(df)
+            dates = [b["date"] for b in bars]
+            raw_strokes = res.get("strokes") or []
+            strokes = []
+            for a, b in zip(raw_strokes, raw_strokes[1:]):
+                i0, i1 = a.get("i"), b.get("i")
+                if isinstance(i0, int) and isinstance(i1, int) and 0 <= i0 < len(dates) and 0 <= i1 < len(dates):
+                    strokes.append({
+                        "start_date": dates[i0], "start_price": round_num(a.get("price"), 3),
+                        "end_date": dates[i1], "end_price": round_num(b.get("price"), 3),
+                        "dir": "up" if (b.get("price") or 0) >= (a.get("price") or 0) else "down",
+                    })
+            pivots = []
+            for pv in res.get("pivots") or []:
+                i0, i1 = pv.get("start_i"), pv.get("end_i")
+                if isinstance(i0, int) and isinstance(i1, int) and 0 <= i0 < len(dates) and 0 <= i1 < len(dates):
+                    pivots.append({
+                        "start_date": dates[i0], "end_date": dates[i1],
+                        "zd": round_num(pv.get("zd"), 3), "zg": round_num(pv.get("zg"), 3),
+                    })
+            levels = []
+            for lv in res.get("levels") or []:
+                if isinstance(lv, dict) and lv.get("price") is not None:
+                    levels.append({
+                        "label": str(lv.get("label") or ""),
+                        "price": round_num(lv.get("price"), 3),
+                        "side": str(lv.get("side") or ""),
+                        "gap_pct": round_num(lv.get("gap_pct"), 2),
+                    })
+            state = res.get("state") or {}
+            tech_summary = {
+                "chan_status": str(state.get("chan") or ""),
+                "strokes": strokes[-24:],
+                "pivots": pivots[-6:],
+                "dinapoli_summary": str(state.get("dinapoli") or ""),
+                "target_summary": str(state.get("target") or ""),
+                "levels": levels[:10],
+                "confluences": [
+                    {"low": round_num(c.get("lo"), 3), "high": round_num(c.get("hi"), 3),
+                     "price": round_num(c.get("price"), 3),
+                     "label": " + ".join(c.get("members") or []) or "汇聚区"}
+                    for c in (res.get("confluence") or [])[:4]
+                ],
+                "disclaimer": "自动结构识别仅描述历史价格位置与几何区间，不构成买卖建议。",
+            }
+        except Exception:
+            tech_summary = None
+
+    return {
+        "status": "ok" if bars else "unavailable",
+        "symbol": raw_symbol,
+        "tx_code": tx,
+        "market": market,
+        "period": period,
+        "bars": bars,
+        "tech": tech_summary,
+    }

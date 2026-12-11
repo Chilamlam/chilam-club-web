@@ -5,3 +5,5 @@ data/chilam.db
 .env
 .probe_tmp/
 quantplay/.cache/
+web/node_modules/
+web/dist/

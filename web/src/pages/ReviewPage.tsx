@@ -1,0 +1,359 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { BookOpen, CalendarCheck2, FileEdit, Award, Crown, CheckCircle2 } from 'lucide-react'
+import { useApp } from '../context/AppContext'
+import { apiGet } from '../lib/api'
+import { fmtInt, fmtNum, fmtPct, pctColorClass } from '../lib/format'
+
+const DRAFT_KEY = 'chilam_v2_review_draft'
+
+function renderInlineBold(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*|_[^_]+_)/g)
+  return parts.map((p, i) => {
+    if (p.startsWith('**') && p.endsWith('**')) {
+      return <strong key={i} className="font-semibold text-[var(--text-primary)]">{p.slice(2, -2)}</strong>
+    }
+    if (p.startsWith('_') && p.endsWith('_') && p.length > 2) {
+      return <em key={i} className="italic text-[var(--text-muted)] text-xs">{p.slice(1, -1)}</em>
+    }
+    return <span key={i}>{p}</span>
+  })
+}
+
+function DigestMarkdown({ content }: { content: string }) {
+  if (!content) return <div className="text-xs text-[var(--text-muted)]">暂无当日收盘摘要正文。</div>
+  const lines = content.split(/\r?\n/)
+  return (
+    <div className="space-y-2 text-sm leading-relaxed text-[var(--text-secondary)]">
+      {lines.map((raw, idx) => {
+        const line = raw.trim()
+        if (!line) return <div key={idx} className="h-1" />
+        if (line === '---' || line === '***') return <hr key={idx} className="border-[var(--border-subtle)] my-3" />
+        if (line.startsWith('#### ')) return <h5 key={idx} className="text-xs font-bold text-[var(--accent)] pt-1.5">{renderInlineBold(line.slice(5))}</h5>
+        if (line.startsWith('### ')) return <h4 key={idx} className="text-sm font-bold text-[var(--text-primary)] pt-2">{renderInlineBold(line.slice(4))}</h4>
+        if (line.startsWith('## ')) return <h3 key={idx} className="text-base font-bold text-[var(--text-primary)] pt-3 pb-1 border-b border-[var(--border-subtle)]">{renderInlineBold(line.slice(3))}</h3>
+        if (line.startsWith('# ')) return <h2 key={idx} className="text-lg font-bold text-[var(--text-primary)] pt-1">{renderInlineBold(line.slice(2))}</h2>
+        if (line.startsWith('> ')) return <blockquote key={idx} className="pl-3 border-l-2 border-[var(--accent)] text-xs text-[var(--text-muted)] py-0.5">{renderInlineBold(line.slice(2))}</blockquote>
+        if (line.startsWith('- ') || line.startsWith('* ')) {
+          return (
+            <div key={idx} className="flex gap-2 pl-1">
+              <span className="text-[var(--accent)] font-bold">•</span>
+              <span className="flex-1">{renderInlineBold(line.slice(2))}</span>
+            </div>
+          )
+        }
+        return <p key={idx}>{renderInlineBold(line)}</p>
+      })}
+    </div>
+  )
+}
+
+export function ReviewPage() {
+  const { openStock, showToast } = useApp()
+  const [tab, setTab] = useState<'digest' | 'plan' | 'quiz' | 'scorecard'>('digest')
+  const [data, setData] = useState<any>(null)
+  const [digestDate, setDigestDate] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [answers, setAnswers] = useState<Record<string, any>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}')
+    } catch {
+      return {}
+    }
+  })
+  const [submitted, setSubmitted] = useState(false)
+
+  useEffect(() => {
+    setLoading(true)
+    const qs = digestDate ? `?date=${encodeURIComponent(digestDate)}` : ''
+    apiGet(`/api/v2/review${qs}`)
+      .then(setData)
+      .finally(() => setLoading(false))
+  }, [digestDate])
+
+  const setAnswer = (qid: string, val: any) => {
+    const next = { ...answers, [qid]: val }
+    setAnswers(next)
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(next))
+    } catch {}
+  }
+
+  const digest = data?.digest || {}
+  const plan = data?.evening_plan || {}
+  const sc = data?.scorecard || {}
+  const laws: any[] = plan?.cycle_and_laws?.active_laws || []
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight">盘后复盘台</h1>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">每天 10 分钟标准化复盘：读收盘摘要 → 核对法则与次日池 → 填答卷留记录 → 回看策略透明战绩。</p>
+        </div>
+
+        <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
+          {([
+            ['digest', '收盘摘要', BookOpen],
+            ['plan', '次日计划与法则', CalendarCheck2],
+            ['quiz', '复盘答卷', FileEdit],
+            ['scorecard', '策略战绩回看', Award],
+          ] as const).map(([k, lbl, Icon]) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                tab === k ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" />
+              {lbl}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading && !data && <div className="h-72 card animate-pulse" />}
+
+      {/* TAB 1: Daily Closing Digest */}
+      {data && tab === 'digest' && (
+        <div className="grid lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2 card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
+              <div>
+                <h2 className="text-base font-bold">{digest.title || '每日收盘摘要'}</h2>
+                <div className="text-xs text-[var(--text-muted)] mt-0.5">数据日期：{digest.date || '—'} · 摘要内容永久免费阅读</div>
+              </div>
+              {digest.history_dates?.length > 0 && (
+                <select
+                  value={digestDate}
+                  onChange={(e) => setDigestDate(e.target.value)}
+                  className="px-3 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs font-mono"
+                >
+                  <option value="">最新一期</option>
+                  {digest.history_dates.map((d: string) => (
+                    <option key={d} value={d}>{d.slice(0, 4)}-{d.slice(4, 6)}-{d.slice(6)}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {digest.missing?.length > 0 && (
+              <div className="p-3 rounded-xl bg-[var(--signal-soft)] text-xs text-signal">
+                本次缺失段（绝不编造）：{digest.missing.join('、')}
+              </div>
+            )}
+
+            <DigestMarkdown content={digest.markdown || ''} />
+          </div>
+
+          <div className="space-y-4">
+            <div className="card p-5 space-y-3 border-[var(--accent)]/30">
+              <div className="flex items-center gap-2 font-bold text-sm">
+                <Crown className="w-4 h-4 text-amber-500" />
+                每天收盘自动推送到微信
+              </div>
+              <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                站内摘要免费开放；开通 VIP 后每个交易日收盘自动推到微信，并附带基于你自选池计算的「你的池子今日体检」专属段落。
+              </p>
+              <Link
+                to="/watchlist?tab=membership"
+                className="block text-center py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white text-xs font-semibold"
+              >
+                了解订阅与微信绑定 →
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: Evening Plan & 181 Laws */}
+      {data && tab === 'plan' && (
+        <div className="space-y-4">
+          <div className="card p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-base">晚间法则触发与周期提示（{plan.date || '—'}）</h2>
+              <span className="text-xs text-[var(--text-muted)]">候选合计 {fmtInt(plan.total_candidates)} 只</span>
+            </div>
+            {laws.length > 0 ? (
+              <div className="grid md:grid-cols-2 gap-3">
+                {laws.map((law: any, idx: number) => (
+                  <div
+                    key={law.id || idx}
+                    className={`p-3.5 rounded-xl border text-xs space-y-1 ${
+                      law.level === 'warning'
+                        ? 'bg-[var(--up-soft)] border-[var(--up)]/30'
+                        : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)]'
+                    }`}
+                  >
+                    <div className="font-bold text-[var(--text-primary)]">{law.title || law.id}</div>
+                    <div className="text-[var(--text-secondary)] leading-relaxed">{law.summary || law.description}</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs text-[var(--text-muted)]">当日无特殊警示法则触发。</div>
+            )}
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-4">
+            {Object.entries(plan.pools || {}).map(([key, pool]: [string, any]) => (
+              <div key={key} className="card p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-sm">{pool.title || key}</h3>
+                  <span className="px-2 py-0.5 rounded-full badge-accent text-xs font-semibold tabular-nums">
+                    {pool.count ?? pool.items?.length ?? 0} 只
+                  </span>
+                </div>
+                {pool.methodology_note && <p className="text-xs text-[var(--text-muted)]">{pool.methodology_note}</p>}
+                {pool.items?.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {pool.items.slice(0, 12).map((it: any) => (
+                      <button
+                        key={it.code || it.ts_code}
+                        onClick={() => openStock(it.code || it.ts_code)}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--accent-soft)] border border-[var(--border-subtle)] text-xs font-medium"
+                      >
+                        {it.name} <span className="text-[10px] font-mono text-[var(--text-muted)]">{(it.code || it.ts_code || '').slice(0, 6)}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs text-[var(--text-faint)]">当日无满足条件标的</div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: Daily Review Quiz */}
+      {data && tab === 'quiz' && (
+        <div className="card p-5 space-y-5 max-w-3xl">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
+            <div>
+              <h2 className="font-bold text-base">每日结构化复盘答卷</h2>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">先独立判断再对照盘面验证，回答自动保存在本地草稿，帮助你建立稳定盘感。</p>
+            </div>
+            {submitted && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full badge-down text-xs font-semibold">
+                <CheckCircle2 className="w-3.5 h-3.5" /> 今日已归档
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-4">
+            {(data.quiz_template || []).map((q: any, idx: number) => (
+              <div key={q.id} className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[var(--text-primary)]">
+                    {idx + 1}. {q.prompt}
+                  </div>
+                  {q.section && <span className="text-[10px] px-2 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-muted)] shrink-0">{q.section}</span>}
+                </div>
+                {q.options?.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {q.options.map((opt: string) => {
+                      const active = answers[q.id] === opt
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => setAnswer(q.id, opt)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                            active
+                              ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+                          }`}
+                        >
+                          {opt}
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <textarea
+                    rows={2}
+                    value={answers[q.id] || ''}
+                    onChange={(e) => setAnswer(q.id, e.target.value)}
+                    placeholder="写下你的判断与观察依据..."
+                    className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-2 text-xs outline-none"
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between pt-2">
+            <button
+              onClick={() => { setAnswers({}); localStorage.removeItem(DRAFT_KEY); setSubmitted(false) }}
+              className="text-xs text-[var(--text-muted)] hover:text-up"
+            >
+              清空重填
+            </button>
+            <button
+              onClick={() => {
+                setSubmitted(true)
+                showToast('复盘答卷已保存，明日收盘可回看验证判断')
+              }}
+              className="px-5 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white text-xs font-semibold"
+            >
+              保存今日复盘结论
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: Transparent Strategy Scorecard */}
+      {data && tab === 'scorecard' && (
+        <div className="card p-5 space-y-4">
+          <div>
+            <h2 className="font-bold text-base">归档策略透明战绩回看（基准：{sc.benchmark || '沪深300'}）</h2>
+            <p className="text-xs text-[var(--text-muted)] mt-0.5">
+              严格按历史归档快照统计上榜日收盘起 T+1 / T+5 / T+10 的中位表现与相对基准超额，未扣手续费与滑点，不挑拣样本、不美化收益。
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs tabular-nums">
+              <thead>
+                <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                  <th className="py-2">策略榜单</th>
+                  <th className="py-2 text-right">观察周期</th>
+                  <th className="py-2 text-right">有效样本</th>
+                  <th className="py-2 text-right">超额中位数</th>
+                  <th className="py-2 text-right">超额均值</th>
+                  <th className="py-2 text-right">跑赢基准占比</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {Object.entries(sc.strategies || {}).flatMap(([name, sObj]: [string, any]) =>
+                  Object.entries(sObj?.horizons || sObj || {})
+                    .filter(([, h]: [string, any]) => h && typeof h === 'object' && ('alpha_median' in h || 'median' in h || 'n' in h))
+                    .map(([hz, h]: [string, any]) => {
+                      const medRaw = h.alpha_median ?? h.median ?? h.median_return
+                      const meanRaw = h.alpha_mean ?? h.excess_median ?? h.excess
+                      const beatRaw = h.direction_accuracy ?? h.beat_rate ?? h.win_rate
+                      const toPct = (v: any) => (typeof v === 'number' && Math.abs(v) <= 2 ? v * 100 : v)
+                      const med = toPct(medRaw)
+                      const mean = toPct(meanRaw)
+                      const beat = beatRaw != null ? (beatRaw <= 1 ? beatRaw * 100 : beatRaw) : null
+                      return (
+                        <tr key={`${name}_${hz}`} className="hover:bg-[var(--bg-subtle)]">
+                          <td className="py-2.5 font-semibold">{sObj.label || name}</td>
+                          <td className="py-2.5 text-right font-mono">{/^\d+$/.test(hz) ? `T+${hz}` : hz}</td>
+                          <td className="py-2.5 text-right">{fmtInt(h.n ?? h.samples)}</td>
+                          <td className={`py-2.5 text-right font-semibold ${pctColorClass(med)}`}>{fmtPct(med)}</td>
+                          <td className={`py-2.5 text-right font-semibold ${pctColorClass(mean)}`}>{fmtPct(mean)}</td>
+                          <td className="py-2.5 text-right">{beat != null ? fmtPct(beat, 1, false) : '—'}</td>
+                        </tr>
+                      )
+                    })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
