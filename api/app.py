@@ -8,10 +8,14 @@ Serves:
 """
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 from pathlib import Path
 import sys
-from typing import Any
+import threading
+import time
+from typing import Any, Callable
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -52,6 +56,66 @@ def _get_qp_provider():
     return _qp_provider
 
 
+class _SingleflightTTLCache:
+    """Thread-safe in-RAM TTL cache with per-key singleflight locking (prevents thundering herds)."""
+
+    def __init__(self, max_entries: int = 256):
+        self._max = max_entries
+        self._meta_lock = threading.Lock()
+        self._store: dict[str, tuple[float, Any]] = {}
+        self._key_locks: dict[str, threading.Lock] = {}
+
+    def _lock_for(self, key: str) -> threading.Lock:
+        with self._meta_lock:
+            lk = self._key_locks.get(key)
+            if lk is None:
+                if len(self._key_locks) > self._max * 2:
+                    # Prune unlocked entries
+                    self._key_locks = {k: v for k, v in self._key_locks.items() if v.locked()}
+                lk = threading.Lock()
+                self._key_locks[key] = lk
+            return lk
+
+    def get_or_compute(self, key: str, ttl_sec: float, fn: Callable[[], Any]) -> Any:
+        now = time.monotonic()
+        hit = self._store.get(key)
+        if hit and now < hit[0]:
+            return hit[1]
+        lk = self._lock_for(key)
+        with lk:
+            now = time.monotonic()
+            hit = self._store.get(key)
+            if hit and now < hit[0]:
+                return hit[1]
+            val = fn()
+            with self._meta_lock:
+                if len(self._store) >= self._max:
+                    # Drop expired entries first, then oldest quarter
+                    expired = [k for k, (exp, _) in self._store.items() if exp <= now]
+                    for k in expired:
+                        self._store.pop(k, None)
+                    if len(self._store) >= self._max:
+                        oldest = sorted(self._store.items(), key=lambda kv: kv[1][0])[: max(1, self._max // 4)]
+                        for k, _ in oldest:
+                            self._store.pop(k, None)
+                self._store[key] = (time.monotonic() + ttl_sec, val)
+            return val
+
+
+_RESP_CACHE = _SingleflightTTLCache(max_entries=320)
+
+
+def _cached_json_response(cache_key: str, ttl_sec: float, fn: Callable[[], Any], cache_max_age: int = 0) -> Response:
+    """Cache pre-serialized JSON bytes in RAM so 300 concurrent users pay 0 CPU & 0 JSON encode cost."""
+    raw_bytes: bytes = _RESP_CACHE.get_or_compute(
+        cache_key,
+        ttl_sec,
+        lambda: json.dumps(store.sanitize(fn()), ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
+    )
+    headers = {"Cache-Control": f"public, max-age={cache_max_age}"} if cache_max_age > 0 else {"Cache-Control": "no-store"}
+    return Response(content=raw_bytes, media_type="application/json", headers=headers)
+
+
 def _json(data: Any, status_code: int = 200, cache_max_age: int = 0) -> JSONResponse:
     headers = {}
     if cache_max_age > 0:
@@ -63,11 +127,11 @@ def _json(data: Any, status_code: int = 200, cache_max_age: int = 0) -> JSONResp
 
 # ==================== Health & Core Domain Endpoints ====================
 
-async def healthz(request: Request) -> JSONResponse:
+def healthz(request: Request) -> JSONResponse:
     return _json({"ok": True, "service": "chilam-club-v2", "web_built": (WEB_DIST / "index.html").is_file()})
 
 
-async def api_cockpit(request: Request) -> JSONResponse:
+def api_cockpit(request: Request) -> Response:
     raw_wl = request.query_params.get("watchlist", "")
     codes = [c.strip() for c in raw_wl.split(",") if c.strip()]
     user = auth_web.current_user(request)
@@ -76,10 +140,19 @@ async def api_cockpit(request: Request) -> JSONResponse:
             codes = database.get_user_watchlist(user["user_id"]) or []
         except Exception:
             pass
-    return _json(services.get_cockpit(codes), cache_max_age=15 if not codes else 0)
+    if not codes:
+        return _cached_json_response("cockpit:base_bytes", 10.0, lambda: services.get_cockpit([]), cache_max_age=10)
+    # Reuse 10s cached base cockpit dict and only evaluate the user's short watchlist (<1ms)
+    base = _RESP_CACHE.get_or_compute("cockpit:base_dict", 10.0, lambda: services.get_cockpit([]))
+    live_snap = services.live_mod.read_file("market-live.json")
+    live_td, _, live_map = services._live_stock_map(live_snap)
+    has_live = bool(base.get("thermometer", {}).get("is_live") or (live_td and live_map))
+    payload = dict(base)
+    payload["watchlist_health"] = services._evaluate_watchlist(codes, live_map if has_live else None)
+    return _json(payload, cache_max_age=0)
 
 
-async def api_search(request: Request) -> JSONResponse:
+def api_search(request: Request) -> JSONResponse:
     q = request.query_params.get("q", "")
     limit = min(max(int(request.query_params.get("limit", "16") or 16), 1), 40)
     items = store.search_universe(q, limit=limit)
@@ -95,61 +168,93 @@ async def api_search(request: Request) -> JSONResponse:
     return _json({"query": q, "items": items})
 
 
-async def api_market(request: Request) -> JSONResponse:
-    return _json(services.get_market_overview(), cache_max_age=30)
+def api_market(request: Request) -> Response:
+    return _cached_json_response("market:overview", 10.0, services.get_market_overview, cache_max_age=15)
 
 
-async def api_themes(request: Request) -> JSONResponse:
-    return _json(services.get_themes_hub(), cache_max_age=30)
+def api_themes(request: Request) -> Response:
+    return _cached_json_response("themes:hub", 10.0, services.get_themes_hub, cache_max_age=15)
 
 
-async def api_industry_stocks(request: Request) -> JSONResponse:
+def api_industry_stocks(request: Request) -> Response:
     l2_code = request.path_params["l2_code"]
-    return _json(industry_drill.get_industry_constituents(l2_code), cache_max_age=30)
+    return _cached_json_response(
+        f"ind_stocks:{l2_code}",
+        15.0,
+        lambda: industry_drill.get_industry_constituents(l2_code),
+        cache_max_age=20,
+    )
 
 
-async def api_concept_stocks(request: Request) -> JSONResponse:
+def api_concept_stocks(request: Request) -> Response:
     concept_key = request.path_params["concept_key"]
-    return _json(industry_drill.get_concept_constituents(concept_key), cache_max_age=30)
+    return _cached_json_response(
+        f"con_stocks:{concept_key}",
+        15.0,
+        lambda: industry_drill.get_concept_constituents(concept_key),
+        cache_max_age=20,
+    )
 
 
-async def api_stock_news_7d(request: Request) -> JSONResponse:
+def api_stock_news_7d(request: Request) -> Response:
     symbol = request.path_params["symbol"]
-    return _json(industry_drill.get_stock_7d_news_hub(symbol), cache_max_age=60)
+    return _cached_json_response(
+        f"stock_news7d:{symbol.upper()}",
+        30.0,
+        lambda: industry_drill.get_stock_7d_news_hub(symbol),
+        cache_max_age=30,
+    )
 
 
-async def api_stocks(request: Request) -> JSONResponse:
-    return _json(services.get_stocks_hub(), cache_max_age=30)
+def api_stocks(request: Request) -> Response:
+    return _cached_json_response("stocks:hub", 10.0, services.get_stocks_hub, cache_max_age=15)
 
 
-async def api_stock_detail(request: Request) -> JSONResponse:
+def api_stock_detail(request: Request) -> Response:
     symbol = request.path_params["symbol"]
     period = request.query_params.get("period", "day")
     with_tech = request.query_params.get("tech", "1") != "0"
-    return _json(services.get_stock_detail(symbol, period=period, with_tech=with_tech), cache_max_age=15)
+    key = f"stock_detail:{symbol.upper()}:{period}:{int(with_tech)}"
+    return _cached_json_response(
+        key,
+        15.0,
+        lambda: services.get_stock_detail(symbol, period=period, with_tech=with_tech),
+        cache_max_age=15,
+    )
 
 
-async def api_review(request: Request) -> JSONResponse:
+def api_review(request: Request) -> Response:
     digest_date = request.query_params.get("date")
-    return _json(services.get_review_hub(digest_date=digest_date), cache_max_age=30)
+    return _cached_json_response(
+        f"review:{digest_date or 'latest'}",
+        15.0,
+        lambda: services.get_review_hub(digest_date=digest_date),
+        cache_max_age=20,
+    )
 
 
-async def api_toolbox(request: Request) -> JSONResponse:
+def api_toolbox(request: Request) -> Response:
     section = request.path_params["section"]
     params = dict(request.query_params)
-    return _json(services.get_toolbox_data(section, params))
+    if params:
+        return _json(services.get_toolbox_data(section, params))
+    ttl = 15.0 if section in ("news", "macro") else 30.0
+    return _cached_json_response(f"toolbox:{section}", ttl, lambda: services.get_toolbox_data(section, {}))
 
 
-async def api_qp_proxy(request: Request) -> JSONResponse:
+def api_qp_proxy(request: Request) -> Response:
     """Allowlisted direct bridge to QuantPlay RealProvider endpoints (e.g. /api/qp/lhb/day)."""
     sub = "/" + request.path_params["subpath"].lstrip("/")
     qp_path = sub if sub.startswith("/api/") else f"/api{sub}"
     qs = request.url.query
     full_url = f"{qp_path}?{qs}" if qs else qp_path
     try:
-        res = qp_dispatch(_get_qp_provider(), {"id": "v2", "requests": [full_url]})
-        payload = (res.get("results") or [{}])[0]
-        return _json(payload, cache_max_age=30)
+        return _cached_json_response(
+            f"qp:{full_url}",
+            20.0,
+            lambda: (qp_dispatch(_get_qp_provider(), {"id": "v2", "requests": [full_url]}).get("results") or [{}])[0],
+            cache_max_age=20,
+        )
     except ValueError as exc:
         return _json({"success": False, "error": str(exc)}, status_code=400)
     except Exception as exc:
@@ -158,7 +263,7 @@ async def api_qp_proxy(request: Request) -> JSONResponse:
 
 # ==================== Auth, Watchlist, Membership & Feedback ====================
 
-async def api_auth_me(request: Request) -> JSONResponse:
+def api_auth_me(request: Request) -> JSONResponse:
     user = auth_web.current_user(request)
     if not user:
         return _json({
@@ -229,12 +334,11 @@ def _optional_profile(request: Request) -> dict[str, Any] | None:
     return auth_web.build_user_profile(u) if u else None
 
 
-async def api_ai_quota(request: Request) -> JSONResponse:
+def api_ai_quota(request: Request) -> JSONResponse:
     return _json(ai_mining.get_quota_status(_optional_profile(request), _client_ip(request)))
 
 
 async def api_ai_mine_news(request: Request) -> JSONResponse:
-    import asyncio
     body = await request.json()
     res, code = await asyncio.to_thread(
         ai_mining.mine_news_catalyst,
@@ -250,7 +354,6 @@ async def api_ai_mine_news(request: Request) -> JSONResponse:
 
 
 async def api_ai_mine_stock(request: Request) -> JSONResponse:
-    import asyncio
     body = await request.json()
     res, code = await asyncio.to_thread(
         ai_mining.mine_stock_diffusion,
@@ -262,7 +365,7 @@ async def api_ai_mine_stock(request: Request) -> JSONResponse:
     return _json(res, status_code=code)
 
 
-async def api_ai_stock_cache(request: Request) -> JSONResponse:
+def api_ai_stock_cache(request: Request) -> JSONResponse:
     symbol = request.path_params["symbol"]
     model_tier = request.query_params.get("model_tier", "flash")
     res = ai_mining.get_cached_stock_diffusion(

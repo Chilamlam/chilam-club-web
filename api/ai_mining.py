@@ -37,6 +37,20 @@ _BASE_CACHE = Path(os.environ.get("QP_CACHE_DIR") or (store.ROOT / "quantplay" /
 _AI_CACHE_DIR = _BASE_CACHE / "ai_mining_cache"
 _QUOTA_DIR = _BASE_CACHE / "ai_quota"
 _quota_lock = threading.RLock()
+_inflight_meta_lock = threading.Lock()
+_inflight_locks: dict[str, threading.Lock] = {}
+
+
+def _inflight_lock_for(cache_key: str) -> threading.Lock:
+    """Per-key singleflight lock so 20 simultaneous clicks on the same news/stock make only 1 LLM call."""
+    with _inflight_meta_lock:
+        lk = _inflight_locks.get(cache_key)
+        if lk is None:
+            if len(_inflight_locks) > 256:
+                _inflight_locks.clear()
+            lk = threading.Lock()
+            _inflight_locks[cache_key] = lk
+        return lk
 
 TIERS = {
     "guest": {"label": "游客体验", "news_limit": 3, "stock_limit": 2, "models": ["flash"]},
@@ -589,37 +603,38 @@ def mine_news_catalyst(
             "quota": quota,
         }, 429
 
-    cached = _read_ai_cache(cache_key, max_age_sec=86400)
     cache_hit = False
     used_real_llm = False
-    if cached and cached.get("extraction"):
-        extraction = cached["extraction"]
-        llm_meta = {**(cached.get("llm_meta") or {}), "cache_hit": True}
-        cache_hit = True
-        used_real_llm = True
-    else:
-        ind_sig = store.load_json("data/industry_signal/signal.json", {})
-        rotation = store.load_json("data/sector_rotation/analysis.json", {})
-        sw_names = [str(r.get("name")) for r in (ind_sig.get("rows") or ind_sig.get("industries") or []) if r.get("name")]
-        hot_concepts = [str(r.get("name")) for r in (rotation.get("top") or []) if r.get("name")]
-        cockpit_themes = [t["theme"] for t in (services.get_cockpit().get("short_term", {}).get("hot_limit_themes") or [])]
-
-        sys_p, usr_p = build_news_mining_prompt(
-            title=title,
-            content=content,
-            publish_time=publish_time,
-            sw_industries=sw_names,
-            hot_concepts=hot_concepts,
-            hot_themes=cockpit_themes,
-        )
-        try:
-            extraction, llm_meta = _call_llm(sys_p, usr_p, model_tier=model_tier)
-            llm_meta["cache_hit"] = False
+    with _inflight_lock_for(cache_key):
+        cached = _read_ai_cache(cache_key, max_age_sec=86400)
+        if cached and cached.get("extraction"):
+            extraction = cached["extraction"]
+            llm_meta = {**(cached.get("llm_meta") or {}), "cache_hit": True}
+            cache_hit = True
             used_real_llm = True
-            _write_ai_cache(cache_key, {"extraction": extraction, "llm_meta": llm_meta})
-        except Exception:
-            extraction, llm_meta = _local_news_fallback(title, content, sw_names, hot_concepts)
-            llm_meta["cache_hit"] = False
+        else:
+            ind_sig = store.load_json("data/industry_signal/signal.json", {})
+            rotation = store.load_json("data/sector_rotation/analysis.json", {})
+            sw_names = [str(r.get("name")) for r in (ind_sig.get("rows") or ind_sig.get("industries") or []) if r.get("name")]
+            hot_concepts = [str(r.get("name")) for r in (rotation.get("top") or []) if r.get("name")]
+            cockpit_themes = [t["theme"] for t in (services.get_cockpit().get("short_term", {}).get("hot_limit_themes") or [])]
+
+            sys_p, usr_p = build_news_mining_prompt(
+                title=title,
+                content=content,
+                publish_time=publish_time,
+                sw_industries=sw_names,
+                hot_concepts=hot_concepts,
+                hot_themes=cockpit_themes,
+            )
+            try:
+                extraction, llm_meta = _call_llm(sys_p, usr_p, model_tier=model_tier)
+                llm_meta["cache_hit"] = False
+                used_real_llm = True
+                _write_ai_cache(cache_key, {"extraction": extraction, "llm_meta": llm_meta})
+            except Exception:
+                extraction, llm_meta = _local_news_fallback(title, content, sw_names, hot_concepts)
+                llm_meta["cache_hit"] = False
 
     quota_charged = False
     if used_real_llm and not already_unlocked:
@@ -738,67 +753,68 @@ def mine_stock_diffusion(
     industry = (local_info["industry"] if local_info else "")
     peer_list = _build_stock_peers(code, industry, stocks, hits, live_map)
 
-    # Cache-first: return instantly (<30ms) without re-fetching kline or burning duplicate quota!
-    cached = _read_ai_cache(cache_key, max_age_sec=21600)
+    # Cache-first with per-key singleflight lock: 20 simultaneous clicks on same stock = 1 LLM call!
     used_real_llm = False
-    if cached and cached.get("analysis"):
-        analysis = cached["analysis"]
-        llm_meta = {**(cached.get("llm_meta") or {}), "cache_hit": True}
-        used_real_llm = True
-    else:
-        live_q = {"status": "ok", **lr_self} if lr_self else fetch_live_quote(code)
-        kline = fetch_kline_and_tech(code, period="day", count=140, with_tech=True)
-        tech = kline.get("tech") or {}
-        if live_q.get("name"):
-            stock_name = str(live_q["name"])
-
-        stock_context = {
-            "code": code,
-            "name": stock_name,
-            "industry": industry,
-            "live_quote": {
-                "price": live_q.get("price") if live_q.get("status") == "ok" else (local_info["close"] if local_info else None),
-                "pct_chg": live_q.get("pct_chg") if live_q.get("status") == "ok" else None,
-                "amount_yi": live_q.get("amount_yi"),
-                "turnover": live_q.get("turnover") or live_q.get("turnover_rate"),
-                "pe_ttm": live_q.get("pe_ttm"),
-                "circ_mv_yi": live_q.get("circ_mv_yi"),
-            },
-            "site_hits": {
-                "badges": [b["label"] for b in (hit.get("badges") or [])],
-                "limit_times": hit.get("limit_times"),
-                "rps50": hit.get("rps50"),
-                "themes": hit.get("themes") or [],
-                "reasons": hit.get("reasons") or [],
-            },
-            "tech_structure": {
-                "chan": tech.get("chan_status") or "",
-                "dinapoli": tech.get("dinapoli_summary") or "",
-                "levels": (tech.get("levels") or [])[:6],
-            },
-        }
-        sys_p, usr_p = build_stock_diffusion_prompt(stock_context=stock_context, peers=peer_list)
-        try:
-            analysis, llm_meta = _call_llm(sys_p, usr_p, model_tier=model_tier)
-            llm_meta["cache_hit"] = False
+    with _inflight_lock_for(cache_key):
+        cached = _read_ai_cache(cache_key, max_age_sec=21600)
+        if cached and cached.get("analysis"):
+            analysis = cached["analysis"]
+            llm_meta = {**(cached.get("llm_meta") or {}), "cache_hit": True}
             used_real_llm = True
-            _write_ai_cache(cache_key, {
+        else:
+            live_q = {"status": "ok", **lr_self} if lr_self else fetch_live_quote(code)
+            kline = fetch_kline_and_tech(code, period="day", count=140, with_tech=True)
+            tech = kline.get("tech") or {}
+            if live_q.get("name"):
+                stock_name = str(live_q["name"])
+
+            stock_context = {
+                "code": code,
                 "name": stock_name,
                 "industry": industry,
-                "analysis": analysis,
-                "llm_meta": llm_meta,
-            })
-        except Exception:
-            analysis = {
-                "role_tag": "核心高标/辨识度" if (hit.get("limit_times") or 0) >= 3 else "趋势中军" if hit.get("rps50") else "低位潜伏观察",
-                "role_reason": f"{stock_name}（{industry or 'A股'}）基于当前站内真实快照生成的离线结构摘要（模型暂不可用，未消耗本次额度）。",
-                "price_structure": tech.get("chan_status") or "请结合 K 线中枢与关键均线核对强弱。",
-                "diffusion_clues": [{"angle": "同行业活跃对照", "logic": f"对照 {industry or '同板块'} 其余活跃标的观察梯队联动", "peer_names": [p["name"] for p in peer_list[:3]]}],
-                "key_levels": {"support": "参考近20日均线与中枢下沿", "resistance": "参考前高与帝纳波利目标位", "invalidation": "放量跌破关键支撑或同题材高标集体退潮"},
-                "risks": ["请结合盘中量能与板块整体承接判断，警惕高位分歧。"],
-                "next_check": "观察下一交易日竞价强弱及同行业跟风标的反馈。",
+                "live_quote": {
+                    "price": live_q.get("price") if live_q.get("status") == "ok" else (local_info["close"] if local_info else None),
+                    "pct_chg": live_q.get("pct_chg") if live_q.get("status") == "ok" else None,
+                    "amount_yi": live_q.get("amount_yi"),
+                    "turnover": live_q.get("turnover") or live_q.get("turnover_rate"),
+                    "pe_ttm": live_q.get("pe_ttm"),
+                    "circ_mv_yi": live_q.get("circ_mv_yi"),
+                },
+                "site_hits": {
+                    "badges": [b["label"] for b in (hit.get("badges") or [])],
+                    "limit_times": hit.get("limit_times"),
+                    "rps50": hit.get("rps50"),
+                    "themes": hit.get("themes") or [],
+                    "reasons": hit.get("reasons") or [],
+                },
+                "tech_structure": {
+                    "chan": tech.get("chan_status") or "",
+                    "dinapoli": tech.get("dinapoli_summary") or "",
+                    "levels": (tech.get("levels") or [])[:6],
+                },
             }
-            llm_meta = {"provider": "local", "model": "local-fallback", "seconds": 0.01, "cache_hit": False}
+            sys_p, usr_p = build_stock_diffusion_prompt(stock_context=stock_context, peers=peer_list)
+            try:
+                analysis, llm_meta = _call_llm(sys_p, usr_p, model_tier=model_tier)
+                llm_meta["cache_hit"] = False
+                used_real_llm = True
+                _write_ai_cache(cache_key, {
+                    "name": stock_name,
+                    "industry": industry,
+                    "analysis": analysis,
+                    "llm_meta": llm_meta,
+                })
+            except Exception:
+                analysis = {
+                    "role_tag": "核心高标/辨识度" if (hit.get("limit_times") or 0) >= 3 else "趋势中军" if hit.get("rps50") else "低位潜伏观察",
+                    "role_reason": f"{stock_name}（{industry or 'A股'}）基于当前站内真实快照生成的离线结构摘要（模型暂不可用，未消耗本次额度）。",
+                    "price_structure": tech.get("chan_status") or "请结合 K 线中枢与关键均线核对强弱。",
+                    "diffusion_clues": [{"angle": "同行业活跃对照", "logic": f"对照 {industry or '同板块'} 其余活跃标的观察梯队联动", "peer_names": [p["name"] for p in peer_list[:3]]}],
+                    "key_levels": {"support": "参考近20日均线与中枢下沿", "resistance": "参考前高与帝纳波利目标位", "invalidation": "放量跌破关键支撑或同题材高标集体退潮"},
+                    "risks": ["请结合盘中量能与板块整体承接判断，警惕高位分歧。"],
+                    "next_check": "观察下一交易日竞价强弱及同行业跟风标的反馈。",
+                }
+                llm_meta = {"provider": "local", "model": "local-fallback", "seconds": 0.01, "cache_hit": False}
 
     quota_charged = False
     if used_real_llm and not already_unlocked:
