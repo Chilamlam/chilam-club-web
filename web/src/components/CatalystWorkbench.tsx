@@ -179,7 +179,9 @@ export function CatalystWorkbench({ industryRows, thresholds, onSelectIndustry, 
         <div className="flex items-center gap-2.5 flex-wrap tabular-nums">
           {quota && (
             <span className="px-2.5 py-1 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-secondary)]">
-              {quota.tier_label} · 今日快讯挖掘剩余 <strong className="text-[var(--accent)]">{quota.news_remaining}</strong>/{quota.news_limit} 次
+              {quota.tier_label} · 快讯挖掘剩余 <strong className="text-[var(--accent)]">{quota.news_remaining}</strong>/{quota.news_limit}
+              <span className="mx-1.5 text-[var(--border-strong)]">|</span>
+              个股拆解剩余 <strong className="text-[var(--accent)]">{quota.stock_remaining}</strong>/{quota.stock_limit}
             </span>
           )}
           <Link
