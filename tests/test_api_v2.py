@@ -74,6 +74,13 @@ class TestApiV2(unittest.TestCase):
             self.assertIn(key, data)
         self.assertEqual(len(data["watchlist_health"]), 2)
         self.assertTrue(data["plain_read"]["headline"])
+        self.assertIn("live_relay", data["short_term"])
+        if data["short_term"]["live_relay"]:
+            lr = data["short_term"]["live_relay"]
+            self.assertTrue(lr["is_live"])
+            self.assertIn("mood_label", lr)
+            self.assertIn("promoted", lr)
+            self.assertIn("big_loss", lr)
 
     def test_search_pinyin_and_code(self):
         st, data = call_json("GET", "/api/v2/search?q=gzmt")

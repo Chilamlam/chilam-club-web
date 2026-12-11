@@ -153,6 +153,22 @@ export function CockpitPage() {
             ))}
           </div>
         )}
+
+        {/* Live Core Indices Ticker Strip */}
+        {data?.indices?.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 pt-0.5 tabular-nums">
+            {data.indices.map((idx: any) => (
+              <div
+                key={idx.code || idx.name}
+                className="shrink-0 px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center gap-2 text-xs"
+              >
+                <span className="font-medium text-[var(--text-secondary)]">{idx.name}</span>
+                <span className="font-semibold text-[var(--text-primary)]">{fmtNum(idx.price, 2)}</span>
+                <span className={`font-bold ${pctColorClass(idx.pct_chg)}`}>{fmtPct(idx.pct_chg)}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* 6-Card Market Thermometer Grid (Never Truncates!) */}
@@ -232,15 +248,59 @@ export function CockpitPage() {
       <section className="grid lg:grid-cols-2 gap-4">
         {/* Left: Short-Term Desk */}
         <div className="card p-4 sm:p-5 flex flex-col gap-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <Flame className="w-4 h-4 text-up" />
               <h2 className="font-bold text-base">短线焦点 · 连板梯队与主线题材</h2>
+              <span className="text-[11px] text-[var(--text-muted)]">
+                {st.live_relay?.is_live ? `昨日 ${st.date} 梯队 · 今日盘中实时追踪` : `数据日 ${st.date || '—'}`}
+              </span>
             </div>
-            <Link to="/stocks?tab=ladder" className="text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-0.5">
+            <Link to="/stocks?tab=ladder" className="text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-0.5 shrink-0">
               全部梯队 <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
+
+          {/* Live Intraday Relay Pulse Strip (shows whether yesterday's leaders are promoting or nuking!) */}
+          {st.live_relay?.is_live && (
+            <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2 tabular-nums">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={`px-2 py-0.5 rounded-md text-xs font-bold ${toneClass(st.live_relay.mood_tone)}`}>
+                    今日接力体感：{st.live_relay.mood_label}
+                  </span>
+                  <span className="text-xs text-[var(--text-secondary)]">
+                    昨连板中位：
+                    <strong className={`text-sm ${pctColorClass(st.live_relay.median_pct)}`}>
+                      {fmtPct(st.live_relay.median_pct)}
+                    </strong>
+                  </span>
+                </div>
+                <span className="text-[10px] text-[var(--text-faint)] font-mono">
+                  实时 {st.live_relay.quote_time?.slice(11, 16) || ''}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-[var(--text-secondary)]">
+                <span>
+                  晋级：<strong className="text-up">{fmtInt(st.live_relay.promoted)}</strong> / {fmtInt(st.live_relay.multi_total)} 只
+                </span>
+                <span>
+                  红/绿：<strong className="text-up">{fmtInt(st.live_relay.red)}</strong> / <strong className="text-down">{fmtInt(st.live_relay.green)}</strong>
+                </span>
+                <span>
+                  炸板：<strong className="text-signal">{fmtInt(st.live_relay.broken)}</strong>
+                </span>
+                <span>
+                  大面(≤-5%)：<strong className="text-down">{fmtInt(st.live_relay.big_loss)}</strong>
+                </span>
+                {st.live_relay.first_rate != null && (
+                  <span>
+                    首板1进2实时：<strong>{fmtPct(st.live_relay.first_rate, 1, false)}</strong> ({st.live_relay.first_promoted}/{st.live_relay.first_total})
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Hot Limit-Up Themes */}
           {st.hot_limit_themes?.length > 0 && (
@@ -260,12 +320,16 @@ export function CockpitPage() {
 
           {/* Top Ladder Stocks */}
           <div className="overflow-x-auto -mx-2 px-2">
-            <table className="w-full text-xs">
+            <table className="w-full text-xs tabular-nums">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
                   <th className="py-2 font-medium">标的</th>
-                  <th className="py-2 font-medium">高度</th>
-                  <th className="py-2 font-medium">首封</th>
+                  <th className="py-2 font-medium">{st.live_relay?.is_live ? '昨高度' : '高度'}</th>
+                  {st.live_relay?.is_live ? (
+                    <th className="py-2 font-medium">今日盘中 / 晋级</th>
+                  ) : (
+                    <th className="py-2 font-medium">首封</th>
+                  )}
                   <th className="py-2 font-medium">归因 / 行业</th>
                   <th className="py-2 text-right font-medium">自选</th>
                 </tr>
@@ -284,10 +348,25 @@ export function CockpitPage() {
                         <div className="text-[10px] font-mono text-[var(--text-muted)]">{row.code}</div>
                       </td>
                       <td className="py-2.5 pr-2 whitespace-nowrap">
-                        <span className="px-2 py-0.5 rounded-md badge-up font-bold tabular-nums">{row.limit_times}连板</span>
+                        <span className="px-2 py-0.5 rounded-md badge-neutral font-bold tabular-nums">{row.limit_times}板</span>
                       </td>
-                      <td className="py-2.5 pr-2 font-mono text-[var(--text-secondary)] whitespace-nowrap">{row.first_time || '—'}</td>
-                      <td className="py-2.5 pr-2 max-w-[180px] truncate text-[var(--text-secondary)]" title={row.reason || row.theme}>
+                      {st.live_relay?.is_live ? (
+                        <td className="py-2.5 pr-2 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`font-bold text-xs ${pctColorClass(row.live_pct)}`}>
+                              {fmtPct(row.live_pct)}
+                            </span>
+                            {row.live_tag && (
+                              <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${toneClass(row.live_tone)}`}>
+                                {row.live_tag}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      ) : (
+                        <td className="py-2.5 pr-2 font-mono text-[var(--text-secondary)] whitespace-nowrap">{row.first_time || '—'}</td>
+                      )}
+                      <td className="py-2.5 pr-2 max-w-[160px] truncate text-[var(--text-secondary)]" title={row.reason || row.theme}>
                         {row.theme || row.industry || '—'}
                       </td>
                       <td className="py-2.5 text-right">

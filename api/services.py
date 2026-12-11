@@ -147,7 +147,128 @@ def _plain_market_read(up_ratio: float | None, vol_ratio: float | None,
     }
 
 
-def _evaluate_watchlist(codes: list[str]) -> list[dict[str, Any]]:
+def _live_stock_map(live_snap: dict | None) -> tuple[str, str, dict[str, dict]]:
+    """Build O(1) lookup from 5-min intraday snapshot stocks."""
+    if not isinstance(live_snap, dict) or not live_snap.get("stocks"):
+        return "", "", {}
+    td = norm_date(live_snap.get("trade_date"))
+    qt = str(live_snap.get("quote_time") or "")[:19].replace("T", " ")
+    by_code: dict[str, dict] = {}
+    for row in live_snap.get("stocks") or []:
+        if not isinstance(row, dict):
+            continue
+        code = norm_symbol(row.get("ts_code") or row.get("code") or "")
+        if code:
+            by_code[code] = row
+    return td, qt, by_code
+
+
+def _live_relay_tag(limit_times: int, live_row: dict | None) -> dict[str, Any]:
+    """Compute today's live intraday status tag for a yesterday limit-up stock."""
+    if not live_row:
+        return {"live_price": None, "live_pct": None, "live_status": "", "live_tag": "", "live_tone": "neutral"}
+    price = round_num(live_row.get("price"), 2)
+    pct = round_num(live_row.get("pct_chg"), 2)
+    ls = str(live_row.get("limit_status") or "")
+    boards = live_row.get("boards")
+    if ls == "U":
+        next_b = int(boards) if boards else (limit_times + 1)
+        return {"live_price": price, "live_pct": pct, "live_status": "U", "live_tag": f"晋级 {next_b}板", "live_tone": "hot"}
+    if ls == "Z":
+        return {"live_price": price, "live_pct": pct, "live_status": "Z", "live_tag": "曾涨停炸板", "live_tone": "warn"}
+    if ls == "D":
+        return {"live_price": price, "live_pct": pct, "live_status": "D", "live_tag": "跌停核按钮", "live_tone": "down"}
+    if pct is not None and pct <= -5.0:
+        return {"live_price": price, "live_pct": pct, "live_status": "", "live_tag": "大面断板", "live_tone": "down"}
+    if pct is not None and pct >= 5.0:
+        return {"live_price": price, "live_pct": pct, "live_status": "", "live_tag": "强势冲高", "live_tone": "up"}
+    if pct is not None and pct > 0:
+        return {"live_price": price, "live_pct": pct, "live_status": "", "live_tag": "红盘承接", "live_tone": "up"}
+    if pct is not None and pct < 0:
+        return {"live_price": price, "live_pct": pct, "live_status": "", "live_tag": "绿盘分歧", "live_tone": "down"}
+    return {"live_price": price, "live_pct": pct, "live_status": "", "live_tag": "平盘震荡", "live_tone": "neutral"}
+
+
+def _build_live_relay_summary(ladder_stocks: list[dict], ladder_date: str, live_snap: dict | None) -> tuple[dict[str, Any] | None, dict[str, dict]]:
+    """Compare yesterday's limit-up ladder against today's live intraday quotes."""
+    live_td, quote_time, live_map = _live_stock_map(live_snap)
+    if not live_td or not live_map or (ladder_date and live_td <= ladder_date):
+        return None, live_map
+
+    prev_multi = [s for s in ladder_stocks if int(s.get("limit_times") or 1) >= 2]
+    prev_first = [s for s in ladder_stocks if int(s.get("limit_times") or 1) == 1]
+
+    pcts: list[float] = []
+    promoted = broken = big_loss = red = green = 0
+    for s in prev_multi:
+        code = norm_symbol(s.get("code", ""))
+        lr = live_map.get(code)
+        if not lr:
+            continue
+        p = round_num(lr.get("pct_chg"), 2)
+        ls = str(lr.get("limit_status") or "")
+        if p is not None:
+            pcts.append(p)
+            if p > 0:
+                red += 1
+            elif p < 0:
+                green += 1
+        if ls == "U":
+            promoted += 1
+        elif ls == "Z":
+            broken += 1
+        if ls == "D" or (p is not None and p <= -5.0):
+            big_loss += 1
+
+    f_total = f_promoted = 0
+    for s in prev_first:
+        code = norm_symbol(s.get("code", ""))
+        lr = live_map.get(code)
+        if not lr:
+            continue
+        f_total += 1
+        if str(lr.get("limit_status") or "") == "U":
+            f_promoted += 1
+
+    med = round_num(float(pd.Series(pcts).median()), 2) if pcts else None
+    n_multi = len(pcts)
+    promo_rate = round_num(promoted / n_multi * 100, 1) if n_multi > 0 else None
+    f_rate = round_num(f_promoted / f_total * 100, 1) if f_total > 0 else None
+
+    if med is None:
+        mood_label, mood_tone = "盘中观察", "neutral"
+    elif med <= -2.0 or (n_multi > 0 and big_loss >= max(2, int(n_multi * 0.35))):
+        mood_label, mood_tone = "接力退潮 / 核按钮多", "down"
+    elif med >= 3.0 and (promo_rate or 0) >= 25:
+        mood_label, mood_tone = "接力偏暖 / 晋级顺畅", "hot"
+    elif med >= 1.0:
+        mood_label, mood_tone = "红盘承接偏强", "up"
+    else:
+        mood_label, mood_tone = "接力分化震荡", "warn"
+
+    summary = {
+        "is_live": True,
+        "trade_date": _fmt_date(live_td),
+        "quote_time": quote_time,
+        "ladder_date": _fmt_date(ladder_date),
+        "multi_total": n_multi,
+        "promoted": promoted,
+        "broken": broken,
+        "big_loss": big_loss,
+        "red": red,
+        "green": green,
+        "median_pct": med,
+        "promo_rate": promo_rate,
+        "first_promoted": f_promoted,
+        "first_total": f_total,
+        "first_rate": f_rate,
+        "mood_label": mood_label,
+        "mood_tone": mood_tone,
+    }
+    return summary, live_map
+
+
+def _evaluate_watchlist(codes: list[str], live_map: dict[str, dict] | None = None) -> list[dict[str, Any]]:
     stocks, hits = get_indexes()
     stock_map = {s["code"]: s for s in stocks}
     out = []
@@ -157,12 +278,16 @@ def _evaluate_watchlist(codes: list[str]) -> list[dict[str, Any]]:
             continue
         info = stock_map.get(code) or {"code": code, "name": code, "industry": "", "close": None, "pct_chg": None, "date": ""}
         hit = hits.get(code) or {}
+        lr = (live_map or {}).get(code)
+        close_v = round_num(lr.get("price"), 2) if lr and lr.get("price") is not None else info["close"]
+        pct_v = round_num(lr.get("pct_chg"), 2) if lr and lr.get("pct_chg") is not None else info["pct_chg"]
         out.append({
             "code": code,
             "name": info["name"],
             "industry": info["industry"],
-            "close": info["close"],
-            "pct_chg": info["pct_chg"],
+            "close": close_v,
+            "pct_chg": pct_v,
+            "is_live": bool(lr),
             "date": _fmt_date(info.get("date")),
             "badges": hit.get("badges", [])[:4],
             "themes": hit.get("themes", [])[:2],
@@ -234,9 +359,10 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
                 "pct_chg": round_num(idx.get("pct_chg") or idx.get("pct"), 2),
             })
 
-    # Short-term desk: Ladder + Top Limit-Up Themes
+    # Short-term desk: Ladder + Top Limit-Up Themes + Live Intraday Relay Tracking
     ladder_stocks = ladder.get("stocks") or []
     ladder_date = norm_date(ladder.get("date"))
+    live_relay, live_map = _build_live_relay_summary(ladder_stocks, ladder_date, live_snap)
     theme_counter: Counter[str] = Counter()
     top_leaders = []
     for row in sorted(ladder_stocks, key=lambda x: (-(int(x.get("limit_times") or 0)), str(x.get("first_time") or "99:99"))):
@@ -247,15 +373,18 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
             for t in theme.split("、"):
                 if t.strip():
                     theme_counter[t.strip()] += 1
-        if len(top_leaders) < 8:
+        if len(top_leaders) < 10:
+            lt = int(row.get("limit_times") or 1)
+            live_info = _live_relay_tag(lt, live_map.get(code)) if live_relay else {}
             top_leaders.append({
                 "code": code,
                 "name": row.get("name", ""),
                 "industry": row.get("industry", ""),
-                "limit_times": int(row.get("limit_times") or 1),
+                "limit_times": lt,
                 "first_time": str(row.get("first_time") or ""),
                 "theme": theme,
                 "reason": (attr or {}).get("reason") or row.get("reason") or "",
+                **live_info,
             })
 
     # Trend desk: Top rotation concepts + Industry Signal Picks + Top RPS / Breakouts / ETFs
@@ -357,6 +486,7 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
             "date": _fmt_date(ladder.get("date")),
             "total_limit_up": int(ladder.get("total_count") or len(ladder_stocks)),
             "max_height": int(ladder.get("max_height") or 0),
+            "live_relay": live_relay,
             "top_leaders": top_leaders,
             "hot_limit_themes": [{"theme": k, "count": v} for k, v in theme_counter.most_common(8)],
             "theme_source": source_status_text(themes_payload),
@@ -380,7 +510,7 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
             "excerpt": str(digest_meta.get("plain") or "")[:240],
         },
         "news": (news_data.get("items") or [])[:6],
-        "watchlist_health": _evaluate_watchlist(watchlist_codes or []),
+        "watchlist_health": _evaluate_watchlist(watchlist_codes or [], live_map if use_live or live_relay else None),
     })
 
 
@@ -613,13 +743,16 @@ def get_stocks_hub() -> dict[str, Any]:
     abn = load_json("data/speculation/abnormal_windows.json", {})
     evening = load_json("data/evening_plan/latest.json", {})
 
-    # 1. Limit-up ladder grouped by height
+    # 1. Limit-up ladder grouped by height (enriched with today's live intraday quotes when newer!)
     ladder_date = norm_date(ladder.get("date"))
+    live_snap = live_mod.read_file("market-live.json")
+    live_relay, live_map = _build_live_relay_summary(ladder.get("stocks") or [], ladder_date, live_snap)
     tiers: dict[int, list[dict]] = {}
     for row in ladder.get("stocks") or []:
         code = norm_symbol(row.get("code", ""))
         lt = int(row.get("limit_times") or 1)
         attr = attribution_for(code, ladder_date, themes_payload)
+        live_info = _live_relay_tag(lt, live_map.get(code)) if live_relay else {}
         tiers.setdefault(lt, []).append({
             "code": code,
             "name": row.get("name", ""),
@@ -628,9 +761,10 @@ def get_stocks_hub() -> dict[str, Any]:
             "first_time": str(row.get("first_time") or ""),
             "theme": (attr or {}).get("theme") or "",
             "reason": (attr or {}).get("reason") or row.get("reason") or "",
+            **live_info,
         })
     ladder_tiers = [
-        {"height": h, "count": len(items), "stocks": sorted(items, key=lambda x: x["first_time"])}
+        {"height": h, "count": len(items), "stocks": sorted(items, key=lambda x: (-(1 if x.get("live_status") == "U" else 0), -(x.get("live_pct") if x.get("live_pct") is not None else -999), x["first_time"]))}
         for h, items in sorted(tiers.items(), reverse=True)
     ]
 
@@ -734,6 +868,7 @@ def get_stocks_hub() -> dict[str, Any]:
             "date": _fmt_date(ladder.get("date")),
             "total_count": int(ladder.get("total_count") or 0),
             "max_height": int(ladder.get("max_height") or 0),
+            "live_relay": live_relay,
             "tiers": ladder_tiers,
         },
         "rps": rps_rows,

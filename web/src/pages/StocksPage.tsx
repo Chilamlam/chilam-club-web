@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Flame, TrendingUp, Layers, AlertTriangle, Activity, Star, Search } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
-import { fmtNum, fmtPct, fmtYi, pctColorClass } from '../lib/format'
+import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { EChart } from '../components/EChart'
 
 const QUICK_SYMBOLS = [
@@ -213,11 +213,32 @@ export function StocksPage() {
       {/* TAB 1: Limit-up Ladder */}
       {!loading && tab === 'ladder' && (
         <div className="space-y-4">
-          <div className="card p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span>
-              数据日期：<strong>{data?.ladder?.date || '—'}</strong> · 共 <strong>{data?.ladder?.total_count || 0}</strong> 只涨停 · 最高 <strong>{data?.ladder?.max_height || 0}</strong> 连板
-            </span>
-            <span className="text-[var(--text-muted)]">点击任意卡片打开右侧 K 线抽屉或一键加入自选</span>
+          <div className="card p-4 space-y-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                梯队基准日：<strong>{data?.ladder?.date || '—'}</strong> · 共 <strong>{data?.ladder?.total_count || 0}</strong> 只涨停 · 最高 <strong>{data?.ladder?.max_height || 0}</strong> 连板
+              </span>
+              <span className="text-[var(--text-muted)]">点击任意卡片打开右侧 K 线抽屉或一键加入自选</span>
+            </div>
+            {data?.ladder?.live_relay?.is_live && (
+              <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-x-4 gap-y-1.5 tabular-nums">
+                <span className={`px-2 py-0.5 rounded-md font-bold ${toneClass(data.ladder.live_relay.mood_tone)}`}>
+                  今日盘中体感：{data.ladder.live_relay.mood_label}
+                </span>
+                <span>
+                  昨连板中位：<strong className={pctColorClass(data.ladder.live_relay.median_pct)}>{fmtPct(data.ladder.live_relay.median_pct)}</strong>
+                </span>
+                <span>晋级 <strong className="text-up">{fmtInt(data.ladder.live_relay.promoted)}</strong>/{fmtInt(data.ladder.live_relay.multi_total)}</span>
+                <span>炸板 <strong className="text-signal">{fmtInt(data.ladder.live_relay.broken)}</strong></span>
+                <span>大面(≤-5%) <strong className="text-down">{fmtInt(data.ladder.live_relay.big_loss)}</strong></span>
+                {data.ladder.live_relay.first_rate != null && (
+                  <span>首板1进2实时 <strong>{fmtPct(data.ladder.live_relay.first_rate, 1, false)}</strong></span>
+                )}
+                <span className="text-[11px] text-[var(--text-faint)] font-mono ml-auto">
+                  盘中 {data.ladder.live_relay.quote_time}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="space-y-3">
@@ -225,7 +246,7 @@ export function StocksPage() {
               <div key={tier.height} className="card p-4 space-y-3">
                 <div className="flex items-center gap-2">
                   <span className="px-2.5 py-1 rounded-lg badge-up text-xs font-bold tabular-nums">
-                    {tier.height >= 2 ? `${tier.height} 连板` : '首板涨停'}
+                    {tier.height >= 2 ? `昨 ${tier.height} 连板` : '昨首板涨停'}
                   </span>
                   <span className="text-xs text-[var(--text-muted)]">{tier.count} 只</span>
                 </div>
@@ -247,6 +268,18 @@ export function StocksPage() {
                             <Star className={`w-3.5 h-3.5 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
                           </button>
                         </div>
+                        {s.live_pct !== undefined && s.live_pct !== null && (
+                          <div className="flex items-center justify-between gap-2 tabular-nums">
+                            <span className={`text-xs font-bold ${pctColorClass(s.live_pct)}`}>
+                              今 {fmtPct(s.live_pct)}
+                            </span>
+                            {s.live_tag && (
+                              <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${toneClass(s.live_tone)}`}>
+                                {s.live_tag}
+                              </span>
+                            )}
+                          </div>
+                        )}
                         <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                           <span className="font-medium text-[var(--accent)] truncate">{s.theme || s.industry || '—'}</span>
                           <span className="font-mono shrink-0">首封 {s.first_time || '—'}</span>
