@@ -446,14 +446,16 @@ export function CockpitPage() {
                 <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
                   <th className="py-2 font-medium">标的</th>
                   <th className="py-2 font-medium">{trendTab === 'etf' ? '类型' : '行业 / 突破'}</th>
-                  <th className="py-2 text-right font-medium">收盘价</th>
-                  <th className="py-2 text-right font-medium">{trendTab === 'breakout' ? '涨跌幅' : 'RPS50'}</th>
+                  <th className="py-2 text-right font-medium">{t.is_live || st.live_relay?.is_live ? '今日实时' : '收盘价'}</th>
+                  <th className="py-2 text-right font-medium">{trendTab === 'breakout' ? '突破日涨跌' : 'RPS50'}</th>
                   <th className="py-2 text-right font-medium">自选</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {(trendTab === 'rps' ? tr.rps_top : trendTab === 'breakout' ? tr.breakout_top : tr.etf_top || []).map((row: any) => {
                   const watched = isWatched(row.code)
+                  const hasLive = row.live_price !== undefined && row.live_price !== null
+                  const dispPrice = hasLive ? row.live_price : (row.price ?? row.close)
                   return (
                     <tr
                       key={row.code}
@@ -464,11 +466,23 @@ export function CockpitPage() {
                         <div className="font-semibold text-[var(--text-primary)]">{row.name}</div>
                         <div className="text-[10px] font-mono text-[var(--text-muted)]">{row.code}</div>
                       </td>
-                      <td className="py-2.5 pr-2 text-[var(--text-secondary)] max-w-[140px] truncate">
+                      <td className="py-2.5 pr-2 text-[var(--text-secondary)] max-w-[130px] truncate">
                         {trendTab === 'breakout' ? row.level || row.industry : trendTab === 'etf' ? '场内 ETF' : row.industry}
                       </td>
-                      <td className="py-2.5 text-right font-semibold">{fmtNum(row.price ?? row.close, trendTab === 'etf' ? 3 : 2)}</td>
-                      <td className={`py-2.5 text-right font-bold ${trendTab === 'breakout' ? pctColorClass(row.pct_chg) : 'text-[var(--accent)]'}`}>
+                      <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <span className="font-semibold">{fmtNum(dispPrice, trendTab === 'etf' ? 3 : 2)}</span>
+                          {row.live_pct !== undefined && row.live_pct !== null && (
+                            <span className={`font-bold ${pctColorClass(row.live_pct)}`}>{fmtPct(row.live_pct)}</span>
+                          )}
+                          {row.live_tag && (
+                            <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${toneClass(row.live_tone)}`}>
+                              {row.live_tag}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className={`py-2.5 text-right font-bold whitespace-nowrap ${trendTab === 'breakout' ? pctColorClass(row.pct_chg) : 'text-[var(--accent)]'}`}>
                         {trendTab === 'breakout' ? fmtPct(row.pct_chg) : fmtNum(row.rps50, 1)}
                       </td>
                       <td className="py-2.5 text-right">

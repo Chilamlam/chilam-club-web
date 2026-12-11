@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { Flame, Layers, Radar, GitCompareArrows, ChevronDown, ChevronRight, Star } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
-import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass } from '../lib/format'
+import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { EChart } from '../components/EChart'
 
 export function MarketThemesPage() {
@@ -362,10 +362,16 @@ export function MarketThemesPage() {
                               className="p-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent)] cursor-pointer flex items-start justify-between gap-2"
                             >
                               <div className="min-w-0">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="font-semibold text-xs">{m.name}</span>
                                   <span className="text-[10px] font-mono text-[var(--text-muted)]">{m.code}</span>
-                                  <span className="text-[10px] px-1.5 py-0.2 rounded badge-up font-bold">{m.limit_times}板</span>
+                                  <span className="text-[10px] px-1.5 py-0.2 rounded badge-neutral font-bold">昨{m.limit_times}板</span>
+                                  {m.live_pct !== undefined && m.live_pct !== null && (
+                                    <span className={`text-[11px] font-bold tabular-nums ${pctColorClass(m.live_pct)}`}>{fmtPct(m.live_pct)}</span>
+                                  )}
+                                  {m.live_tag && (
+                                    <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${toneClass(m.live_tone)}`}>{m.live_tag}</span>
+                                  )}
                                 </div>
                                 <div className="text-[11px] text-[var(--text-muted)] mt-1 line-clamp-2">{m.reason || m.industry}</div>
                               </div>

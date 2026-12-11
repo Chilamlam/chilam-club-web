@@ -19,6 +19,7 @@ from api.store import (
     sanitize,
 )
 from api.resilient_feeds import (
+    fetch_batch_quotes,
     fetch_kline_and_tech,
     fetch_live_quote,
     get_erp_history,
@@ -187,6 +188,32 @@ def _live_relay_tag(limit_times: int, live_row: dict | None) -> dict[str, Any]:
     if pct is not None and pct < 0:
         return {"live_price": price, "live_pct": pct, "live_status": "", "live_tag": "绿盘分歧", "live_tone": "down"}
     return {"live_price": price, "live_pct": pct, "live_status": "", "live_tag": "平盘震荡", "live_tone": "neutral"}
+
+
+def _live_quote_fields(code: str, live_map: dict[str, dict], etf_live: dict[str, dict] | None = None) -> dict[str, Any]:
+    """Return standardized live price / pct / status tag for any stock or ETF."""
+    lr = live_map.get(code)
+    if lr:
+        ls = str(lr.get("limit_status") or "")
+        tag = "涨停" if ls == "U" else "炸板" if ls == "Z" else "跌停" if ls == "D" else ""
+        tone = "hot" if ls == "U" else "warn" if ls == "Z" else "down" if ls == "D" else "neutral"
+        return {
+            "live_price": round_num(lr.get("price"), 2),
+            "live_pct": round_num(lr.get("pct_chg"), 2),
+            "live_status": ls,
+            "live_tag": tag,
+            "live_tone": tone,
+        }
+    er = (etf_live or {}).get(code)
+    if er:
+        return {
+            "live_price": round_num(er.get("price"), 3),
+            "live_pct": round_num(er.get("pct_chg"), 2),
+            "live_status": "",
+            "live_tag": "",
+            "live_tone": "neutral",
+        }
+    return {"live_price": None, "live_pct": None, "live_status": "", "live_tag": "", "live_tone": "neutral"}
 
 
 def _build_live_relay_summary(ladder_stocks: list[dict], ladder_date: str, live_snap: dict | None) -> tuple[dict[str, Any] | None, dict[str, dict]]:
@@ -413,39 +440,52 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
         for p in (ind_sig.get("picks") or [])[:5]
     ]
 
+    has_live_market = bool(live_relay or use_live)
     rps_top = []
     if not df_strong.empty:
-        for row in df_strong.sort_values("RPS_50", ascending=False).head(6).itertuples(index=False):
+        for row in df_strong.sort_values("RPS_50", ascending=False).head(10).itertuples(index=False):
+            code = norm_symbol(getattr(row, "ts_code", ""))
+            lf = _live_quote_fields(code, live_map) if has_live_market else {}
             rps_top.append({
-                "code": norm_symbol(getattr(row, "ts_code", "")),
+                "code": code,
                 "name": str(getattr(row, "name", "")),
                 "industry": str(getattr(row, "细分行业", "")),
                 "price": round_num(getattr(row, "price_now", None), 2),
                 "rps50": round_num(getattr(row, "RPS_50", None), 1),
                 "streak": int(getattr(row, "连续天数", 1) or 1),
+                **lf,
             })
 
     brk_top = []
     if not df_brk.empty:
-        for row in df_brk.sort_values("pct_chg", ascending=False).head(6).itertuples(index=False):
+        for row in df_brk.sort_values("pct_chg", ascending=False).head(10).itertuples(index=False):
+            code = norm_symbol(getattr(row, "ts_code", ""))
+            lf = _live_quote_fields(code, live_map) if has_live_market else {}
             brk_top.append({
-                "code": norm_symbol(getattr(row, "ts_code", "")),
+                "code": code,
                 "name": str(getattr(row, "name", "")),
                 "industry": str(getattr(row, "industry", "")),
                 "level": str(getattr(row, "level", "")).replace("🔥", "").strip(),
                 "close": round_num(getattr(row, "close", None), 2),
                 "pct_chg": round_num(getattr(row, "pct_chg", None), 2),
                 "vol_ratio": round_num(getattr(row, "vol_ratio", None), 2),
+                **lf,
             })
 
     etf_top = []
     if not df_etf.empty:
-        for row in df_etf.sort_values("RPS_50", ascending=False).head(5).itertuples(index=False):
+        top_etf_df = df_etf.sort_values("RPS_50", ascending=False).head(10)
+        etf_codes = [norm_symbol(c) for c in top_etf_df["ts_code"].tolist()]
+        etf_live = fetch_batch_quotes(etf_codes) if has_live_market else {}
+        for row in top_etf_df.itertuples(index=False):
+            code = norm_symbol(getattr(row, "ts_code", ""))
+            lf = _live_quote_fields(code, live_map, etf_live) if has_live_market else {}
             etf_top.append({
-                "code": norm_symbol(getattr(row, "ts_code", "")),
+                "code": code,
                 "name": str(getattr(row, "name", "")),
                 "price": round_num(getattr(row, "price_now", None), 3),
                 "rps50": round_num(getattr(row, "RPS_50", None), 1),
+                **lf,
             })
 
     # Non-blocking headlines so cockpit always responds in <60ms
@@ -634,21 +674,26 @@ def get_themes_hub() -> dict[str, Any]:
     ind_sig = load_json("data/industry_signal/signal.json", {})
     ind_hits = load_json("data/industry_signal/history_hits.json", {})
 
-    # Merged limit-up theme attribution table (replacing duplicated 板块轮动 + 题材名单!)
+    # Merged limit-up theme attribution table (enriched with live intraday quotes when newer)
     ladder_date = norm_date(ladder.get("date"))
+    live_snap = live_mod.read_file("market-live.json")
+    live_relay, live_map = _build_live_relay_summary(ladder.get("stocks") or [], ladder_date, live_snap)
     theme_groups: dict[str, list[dict]] = {}
     for row in ladder.get("stocks") or []:
         code = norm_symbol(row.get("code", ""))
+        lt = int(row.get("limit_times") or 1)
         attr = attribution_for(code, ladder_date, themes_payload)
         raw_theme = (attr or {}).get("theme") or row.get("industry") or "其他"
         primary_theme = raw_theme.split("、")[0].strip() or "其他"
+        live_info = _live_relay_tag(lt, live_map.get(code)) if live_relay else {}
         theme_groups.setdefault(primary_theme, []).append({
             "code": code,
             "name": row.get("name", ""),
             "industry": row.get("industry", ""),
-            "limit_times": int(row.get("limit_times") or 1),
+            "limit_times": lt,
             "first_time": str(row.get("first_time") or ""),
             "reason": (attr or {}).get("reason") or row.get("reason") or "",
+            **live_info,
         })
 
     limit_theme_rows = []
@@ -768,13 +813,16 @@ def get_stocks_hub() -> dict[str, Any]:
         for h, items in sorted(tiers.items(), reverse=True)
     ]
 
-    # 2. RPS Strong Stocks (strictly formatted numbers & Chinese headers!)
+    # 2. RPS Strong Stocks (strictly formatted numbers + live intraday quotes when active)
+    has_live = bool(live_relay)
     rps_rows = []
     if not df_strong.empty:
         for r in df_strong.sort_values("RPS_50", ascending=False).head(150).itertuples(index=False):
+            code = norm_symbol(getattr(r, "ts_code", ""))
             chg = round_num(getattr(r, "rps_50_chg", None), 1)
+            lf = _live_quote_fields(code, live_map) if has_live else {}
             rps_rows.append({
-                "code": norm_symbol(getattr(r, "ts_code", "")),
+                "code": code,
                 "name": str(getattr(r, "name", "")),
                 "industry": str(getattr(r, "细分行业", "")),
                 "price": round_num(getattr(r, "price_now", None), 2),
@@ -789,14 +837,17 @@ def get_stocks_hub() -> dict[str, Any]:
                 "turnover": round_num(getattr(r, "turnover_rate", None), 2),
                 "first_seen": str(getattr(r, "初次入选", "")),
                 "date": str(getattr(r, "更新日期", "")),
+                **lf,
             })
 
     # 3. Breakout Stocks
     brk_rows = []
     if not df_brk.empty:
         for r in df_brk.sort_values("pct_chg", ascending=False).head(150).itertuples(index=False):
+            code = norm_symbol(getattr(r, "ts_code", ""))
+            lf = _live_quote_fields(code, live_map) if has_live else {}
             brk_rows.append({
-                "code": norm_symbol(getattr(r, "ts_code", "")),
+                "code": code,
                 "name": str(getattr(r, "name", "")),
                 "industry": str(getattr(r, "industry", "")),
                 "level": str(getattr(r, "level", "")).replace("🔥", "").strip(),
@@ -807,15 +858,20 @@ def get_stocks_hub() -> dict[str, Any]:
                 "mv_yi": round_num(getattr(r, "mv_亿", None), 1),
                 "pe_ttm": round_num(getattr(r, "pe_ttm", None), 1),
                 "date": str(getattr(r, "update_date", "")),
+                **lf,
             })
 
-    # 4. Strong ETFs
+    # 4. Strong ETFs (batch live quote top 60 when intraday active)
     etf_rows = []
     if not df_etf.empty:
-        for r in df_etf.sort_values("RPS_50", ascending=False).head(100).itertuples(index=False):
+        etf_df = df_etf.sort_values("RPS_50", ascending=False).head(100)
+        etf_live = fetch_batch_quotes([norm_symbol(c) for c in etf_df["ts_code"].head(60).tolist()]) if has_live else {}
+        for r in etf_df.itertuples(index=False):
+            code = norm_symbol(getattr(r, "ts_code", ""))
             chg = round_num(getattr(r, "rps_50_chg", None), 1)
+            lf = _live_quote_fields(code, live_map, etf_live) if has_live else {}
             etf_rows.append({
-                "code": norm_symbol(getattr(r, "ts_code", "")),
+                "code": code,
                 "name": str(getattr(r, "name", "")),
                 "price": round_num(getattr(r, "price_now", None), 3),
                 "rps50": round_num(getattr(r, "RPS_50", None), 1),
@@ -824,21 +880,25 @@ def get_stocks_hub() -> dict[str, Any]:
                 "rps120": round_num(getattr(r, "RPS_120", None), 1),
                 "rps250": round_num(getattr(r, "RPS_250", None), 1),
                 "date": str(getattr(r, "更新日期", "")),
+                **lf,
             })
 
-    # 5. Evening plan pools (unified strategy pools)
+    # 5. Evening plan pools (unified strategy pools with live quotes)
     strategy_pools = []
     for pkey, pool in (evening.get("pools") or {}).items():
         items = []
         for it in (pool.get("items") or [])[:60]:
+            code = norm_symbol(it.get("code") or it.get("ts_code") or "")
+            lf = _live_quote_fields(code, live_map) if has_live else {}
             items.append({
-                "code": norm_symbol(it.get("code") or it.get("ts_code") or ""),
+                "code": code,
                 "name": str(it.get("name") or ""),
                 "industry": str(it.get("industry") or ""),
                 "close": round_num(it.get("close") or it.get("price"), 2),
                 "pct_chg": round_num(it.get("pct_chg"), 2),
                 "turnover": round_num(it.get("turnover_rate") or it.get("turnover"), 2),
                 "note": str(it.get("reason") or it.get("note") or it.get("tag") or ""),
+                **lf,
             })
         strategy_pools.append({
             "key": pkey,
@@ -849,18 +909,21 @@ def get_stocks_hub() -> dict[str, Any]:
             "items": items,
         })
 
-    # 6. Abnormal windows (异动偏离窗口)
+    # 6. Abnormal windows (异动偏离窗口 with live quotes)
     abn_rows = []
     for it in (abn.get("stocks") or abn.get("items") or abn.get("rows") or [])[:60]:
         if isinstance(it, dict):
+            code = norm_symbol(it.get("ts_code") or it.get("code") or "")
+            lf = _live_quote_fields(code, live_map) if has_live else {}
             abn_rows.append({
-                "code": norm_symbol(it.get("ts_code") or it.get("code") or ""),
+                "code": code,
                 "name": str(it.get("name") or ""),
                 "industry": str(it.get("industry") or ""),
                 "window_days": it.get("window") or it.get("days") or 10,
                 "deviation_pct": round_num(it.get("deviation_pct") or it.get("dev_10d") or it.get("cum_dev"), 2),
                 "distance_pct": round_num(it.get("distance_to_trigger") or it.get("room_pct"), 2),
                 "status": str(it.get("status") or it.get("risk_level") or ""),
+                **lf,
             })
 
     return sanitize({

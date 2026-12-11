@@ -493,6 +493,48 @@ def to_tx_symbol(raw: str) -> tuple[str, str]:
     return s.lower(), "A_SHARE"
 
 
+def fetch_batch_quotes(symbols: list[str], ttl: float = 30.0) -> dict[str, dict]:
+    """Fast 30s-cached Tencent batch quote for ETFs or any codes absent from market-live.json."""
+    clean = [s.strip().upper() for s in symbols if s and str(s).strip()]
+    if not clean:
+        return {}
+    key_map = {}
+    for s in clean[:80]:
+        tx, _ = to_tx_symbol(s)
+        if tx:
+            key_map[tx] = s
+    if not key_map:
+        return {}
+    cache_key = "batch_q:" + ",".join(sorted(key_map))
+    now = time.monotonic()
+    with _mem_lock:
+        hit = _mem_cache.get(cache_key)
+        if hit and now - hit[0] < ttl:
+            return hit[1]
+    out: dict[str, dict] = {}
+    try:
+        txt = _http_get("https://qt.gtimg.cn/q=" + ",".join(key_map.keys()), _UA, encoding="gbk", timeout=3.5)
+        for line in txt.splitlines():
+            m = re.match(r'v_(\w+)="([^"]*)"', line.strip())
+            if not m or not m.group(2):
+                continue
+            orig = key_map.get(m.group(1))
+            p = m.group(2).split("~")
+            if orig and len(p) >= 33:
+                price = round_num(p[3], 3)
+                pct = round_num(p[32], 2)
+                if price is not None:
+                    out[orig] = {"price": price, "pct_chg": pct, "quote_time": p[30]}
+    except Exception:
+        pass
+    if out:
+        with _mem_lock:
+            if len(_mem_cache) > 64:
+                _mem_cache.clear()
+            _mem_cache[cache_key] = (now, out)
+    return out
+
+
 def fetch_live_quote(raw_symbol: str) -> dict:
     tx, market = to_tx_symbol(raw_symbol)
     try:

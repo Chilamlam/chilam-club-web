@@ -82,7 +82,17 @@ async def api_cockpit(request: Request) -> JSONResponse:
 async def api_search(request: Request) -> JSONResponse:
     q = request.query_params.get("q", "")
     limit = min(max(int(request.query_params.get("limit", "16") or 16), 1), 40)
-    return _json({"query": q, "items": store.search_universe(q, limit=limit)})
+    items = store.search_universe(q, limit=limit)
+    _, _, live_map = services._live_stock_map(services.live_mod.read_file("market-live.json"))
+    if live_map:
+        for it in items:
+            lr = live_map.get(it["code"])
+            if lr:
+                if lr.get("price") is not None:
+                    it["close"] = store.round_num(lr.get("price"), 2)
+                if lr.get("pct_chg") is not None:
+                    it["pct_chg"] = store.round_num(lr.get("pct_chg"), 2)
+    return _json({"query": q, "items": items})
 
 
 async def api_market(request: Request) -> JSONResponse:
@@ -178,7 +188,8 @@ async def api_watchlist_health(request: Request) -> JSONResponse:
     codes = body.get("codes") if isinstance(body, dict) else []
     if not isinstance(codes, list):
         codes = []
-    return _json({"items": services._evaluate_watchlist([str(c) for c in codes])})
+    _, _, live_map = services._live_stock_map(services.live_mod.read_file("market-live.json"))
+    return _json({"items": services._evaluate_watchlist([str(c) for c in codes], live_map or None)})
 
 
 async def api_watchlist_save(request: Request) -> JSONResponse:

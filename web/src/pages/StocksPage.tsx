@@ -337,10 +337,11 @@ export function StocksPage() {
                   <th className="py-2">标的</th>
                   {screenKind !== 'etf' && <th className="py-2">行业</th>}
                   {screenKind === 'breakout' && <th className="py-2">突破级别</th>}
-                  <th className="py-2 text-right">价格</th>
+                  <th className="py-2 text-right">{data?.ladder?.live_relay?.is_live ? '实时价' : '价格'}</th>
+                  {data?.ladder?.live_relay?.is_live && <th className="py-2 text-right">今日盘中</th>}
                   {screenKind === 'breakout' ? (
                     <>
-                      <th className="py-2 text-right">涨跌幅</th>
+                      <th className="py-2 text-right">突破日涨跌</th>
                       <th className="py-2 text-right">量比</th>
                       <th className="py-2 text-right">换手率</th>
                     </>
@@ -359,6 +360,7 @@ export function StocksPage() {
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {screenerRows.slice(0, 100).map((r: any) => {
                   const watched = isWatched(r.code)
+                  const dispPrice = r.live_price ?? r.price ?? r.close
                   return (
                     <tr key={r.code} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
                       <td className="py-2.5 pr-2 whitespace-nowrap">
@@ -367,7 +369,13 @@ export function StocksPage() {
                       </td>
                       {screenKind !== 'etf' && <td className="py-2.5 pr-2 text-[var(--text-secondary)]">{r.industry || '—'}</td>}
                       {screenKind === 'breakout' && <td className="py-2.5 pr-2"><span className="px-2 py-0.5 rounded badge-accent font-medium">{r.level}</span></td>}
-                      <td className="py-2.5 text-right font-semibold">{fmtNum(r.price ?? r.close, screenKind === 'etf' ? 3 : 2)}</td>
+                      <td className="py-2.5 text-right font-semibold">{fmtNum(dispPrice, screenKind === 'etf' ? 3 : 2)}</td>
+                      {data?.ladder?.live_relay?.is_live && (
+                        <td className="py-2.5 text-right whitespace-nowrap">
+                          <span className={`font-bold ${pctColorClass(r.live_pct)}`}>{fmtPct(r.live_pct)}</span>
+                          {r.live_tag && <span className={`ml-1 text-[10px] px-1 rounded font-semibold ${toneClass(r.live_tone)}`}>{r.live_tag}</span>}
+                        </td>
+                      )}
                       {screenKind === 'breakout' ? (
                         <>
                           <td className={`py-2.5 text-right font-bold ${pctColorClass(r.pct_chg)}`}>{fmtPct(r.pct_chg)}</td>
@@ -440,8 +448,10 @@ export function StocksPage() {
                         <div className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">{it.industry} {it.note ? `· ${it.note}` : ''}</div>
                       </div>
                       <div className="text-right tabular-nums shrink-0">
-                        <div className="text-xs font-bold">{fmtNum(it.close)}</div>
-                        <div className={`text-[11px] font-semibold ${pctColorClass(it.pct_chg)}`}>{fmtPct(it.pct_chg)}</div>
+                        <div className="text-xs font-bold">{fmtNum(it.live_price ?? it.close)}</div>
+                        <div className={`text-[11px] font-semibold ${pctColorClass(it.live_pct ?? it.pct_chg)}`}>
+                          {it.live_pct != null ? `今 ${fmtPct(it.live_pct)}` : fmtPct(it.pct_chg)}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -468,6 +478,7 @@ export function StocksPage() {
                   <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
                     <th className="py-2">标的</th>
                     <th className="py-2">行业</th>
+                    {data?.ladder?.live_relay?.is_live && <th className="py-2 text-right">今日盘中</th>}
                     <th className="py-2 text-right">观察窗口</th>
                     <th className="py-2 text-right">累计偏离</th>
                     <th className="py-2 text-right">距触发空间</th>
@@ -479,6 +490,9 @@ export function StocksPage() {
                     <tr key={r.code} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
                       <td className="py-2.5 font-semibold">{r.name} <span className="font-mono text-[10px] text-[var(--text-muted)]">{r.code}</span></td>
                       <td className="py-2.5 text-[var(--text-muted)]">{r.industry || '—'}</td>
+                      {data?.ladder?.live_relay?.is_live && (
+                        <td className={`py-2.5 text-right font-bold ${pctColorClass(r.live_pct)}`}>{fmtPct(r.live_pct)}</td>
+                      )}
                       <td className="py-2.5 text-right">{r.window_days}日</td>
                       <td className="py-2.5 text-right font-bold text-up">{fmtPct(r.deviation_pct)}</td>
                       <td className="py-2.5 text-right">{fmtPct(r.distance_pct)}</td>
