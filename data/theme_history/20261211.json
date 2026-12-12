@@ -2,7 +2,7 @@
   "date": "20261211",
   "ladder": {
     "date": "2026-12-11",
-    "update_time": "2026-12-11 18:39:54",
+    "update_time": "2026-12-12 18:39:17",
     "total_count": 57,
     "max_height": 5,
     "stocks": [
@@ -466,7 +466,7 @@
   },
   "attribution": {
     "date": "20261211",
-    "checked_at": "2026-12-12T07:17:02.316214+08:00",
+    "checked_at": "2026-12-12T18:39:20.295699+08:00",
     "sources": {
       "ths_public": {
         "status": "ok",
