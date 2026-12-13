@@ -7,12 +7,14 @@ from typing import Any
 
 from api import ai_mining, auth_web, services, store
 from api.resilient_feeds import fetch_stock_notices
+import admin_notify
 import auth
 import database
 import digest as dg
 import wxpusher as wx
 
 CST = timezone(timedelta(hours=8))
+MAX_PENDING_ORDERS_PER_USER = 2
 
 
 def _parse_json_setting(raw: Any, default: Any) -> Any:
@@ -26,23 +28,117 @@ def _parse_json_setting(raw: Any, default: Any) -> Any:
         return default
 
 
-def get_payment_guide() -> dict[str, str]:
-    """Read payment guide / contact info configured by admin in site_settings."""
-    default_contact = "站长微信 / 客服通道（管理员可在后台配置收款微信号与说明）"
-    default_note = "创建订单后，请备注订单号并联系站长核对收款；站长确认后 VIP 权益与推送权限立即生效。"
-    if not auth_web.is_supabase_configured():
-        return {"contact": default_contact, "note": default_note, "qr_url": ""}
+def _normalize_qr_url(raw: str, channel: str) -> str:
+    """Turn external URL or local assets/*.jpg path into a browser-loadable URL."""
+    val = (raw or "").strip()
+    if not val:
+        return ""
+    if val.startswith(("http://", "https://", "/")):
+        return val
+    # Local file configured in secrets.toml (e.g. assets/wechat_pay.jpg)
+    local_candidate = (store.ROOT / val).resolve()
     try:
-        vals, err = database.get_site_settings(["payment_contact", "payment_note", "payment_qr_url"])
-        if err or not isinstance(vals, dict):
-            return {"contact": default_contact, "note": default_note, "qr_url": ""}
-        return {
-            "contact": str(vals.get("payment_contact") or default_contact),
-            "note": str(vals.get("payment_note") or default_note),
-            "qr_url": str(vals.get("payment_qr_url") or ""),
-        }
+        local_candidate.relative_to(store.ROOT.resolve())
+        if local_candidate.is_file():
+            return f"/api/v2/payment-qr/{channel}"
+    except ValueError:
+        pass
+    return ""
+
+
+def get_payment_guide() -> dict[str, str]:
+    """Read payment guide / QR URLs: site_settings overrides secrets.toml [payment] & bundled assets."""
+    legacy = auth_web.get_legacy_payment_secrets()
+    legacy_ways = []
+    if legacy.get("admin_wechat"):
+        legacy_ways.append(f"微信号：{legacy['admin_wechat']}")
+    if legacy.get("admin_email"):
+        legacy_ways.append(f"客服邮箱：{legacy['admin_email']}")
+    fallback_contact = " / ".join(legacy_ways) if legacy_ways else "站长微信 / 客服通道（请在管理后台配置收款联系方式）"
+    fallback_note = (
+        "扫码付款时请务必备注订单号，并联系站长核对到账；"
+        "系统也会在下单时自动推送通知给站长，核对确认后 VIP 权益与微信推送立即生效。"
+    )
+    fallback_wx_qr = _normalize_qr_url(legacy.get("wechat_qr", ""), "wechat")
+    fallback_ali_qr = _normalize_qr_url(legacy.get("alipay_qr", ""), "alipay")
+    if not fallback_wx_qr and (store.ROOT / "assets" / "wechat_pay.jpg").is_file():
+        fallback_wx_qr = "/api/v2/payment-qr/wechat"
+    if not fallback_ali_qr and (store.ROOT / "assets" / "alipay_pay.jpg").is_file():
+        fallback_ali_qr = "/api/v2/payment-qr/alipay"
+
+    vals: dict[str, Any] = {}
+    if auth_web.is_supabase_configured():
+        try:
+            got, err = database.get_site_settings([
+                "payment_contact",
+                "payment_note",
+                "payment_qr_url",
+                "payment_wechat_qr_url",
+                "payment_alipay_qr_url",
+            ])
+            if not err and isinstance(got, dict):
+                vals = got
+        except Exception:
+            vals = {}
+
+    generic_qr = str(vals.get("payment_qr_url") or "").strip()
+    wx_qr = str(vals.get("payment_wechat_qr_url") or "").strip() or generic_qr or fallback_wx_qr
+    ali_qr = str(vals.get("payment_alipay_qr_url") or "").strip() or generic_qr or fallback_ali_qr
+    return {
+        "contact": str(vals.get("payment_contact") or "").strip() or fallback_contact,
+        "note": str(vals.get("payment_note") or "").strip() or fallback_note,
+        "qr_url": generic_qr or wx_qr,
+        "wechat_qr_url": wx_qr,
+        "alipay_qr_url": ali_qr,
+        "has_contact": bool(str(vals.get("payment_contact") or "").strip() or legacy_ways),
+    }
+
+
+def _notify_admin_new_order(order: dict[str, Any], user_email: str) -> tuple[bool, str]:
+    """Ping admin immediately via WxPusher (+ ServerChan fallback) when a user creates an order."""
+    order_no = str(order.get("order_no") or "")
+    plan_disp = auth.get_plan_display_name(str(order.get("plan_name") or ""))
+    amount = order.get("amount", 0)
+    months = order.get("months", 1)
+    method = "支付宝" if order.get("payment_method") == "alipay" else "微信支付"
+    title = f"💰 新订单待确认 ¥{amount} · {order_no}"
+    body = (
+        "## 有新的会员订阅订单\n\n"
+        f"- 订单号：`{order_no}`\n"
+        f"- 用户：{user_email}（UID #{order.get('user_id')}）\n"
+        f"- 套餐：{plan_disp}（{months} 个月）\n"
+        f"- 金额：¥{amount}（{method}）\n"
+        f"- 下单时间：{str(order.get('created_at') or '')[:19].replace('T', ' ')}\n\n"
+        "⚠️ **pending 仅代表购买意向，请先核对个人收款账单确实到账**，再前往 [站长管理后台](https://chilam.club/admin) 点击「确认收款开通」。"
+    )
+    try:
+        return admin_notify.notify_admins(title, body)
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+def _notify_user_vip_activated(user_id: int, plan_name: str, expires_at: str) -> bool:
+    """Send a WeChat activation receipt to the member if they already bound WxPusher."""
+    if not wx.app_token() or not auth_web.is_supabase_configured():
+        return False
+    try:
+        wx_uid = database.get_user_wxpusher_uid(user_id)
+        if not wx_uid:
+            return False
+        plan_disp = auth.get_plan_display_name(plan_name)
+        exp_day = str(expires_at or "")[:10] or "详见会员中心"
+        title = f"👑 会员已开通：{plan_disp}（至 {exp_day}）"
+        md = (
+            f"### 👑 你的 Chilam Club 会员已生效\n\n"
+            f"- **生效套餐**：{plan_disp}\n"
+            f"- **有效期至**：`{exp_day}`\n"
+            f"- **微信推送**：已绑定，每个交易日收盘后将自动向你推送 6 段式盘后决策简报。\n\n"
+            f"👉 [前往个人自选与推送偏好](https://chilam.club/watchlist?tab=membership)"
+        )
+        ok_uids, _ = wx.send_to_uids([wx_uid], md, title)
+        return bool(ok_uids)
     except Exception:
-        return {"contact": default_contact, "note": default_note, "qr_url": ""}
+        return False
 
 
 def get_user_push_prefs(user_id: int) -> dict[str, bool]:
@@ -211,7 +307,35 @@ def create_member_order(user_ctx: dict[str, Any], plan_key: str, payment_method:
     if not auth_web.is_supabase_configured():
         return {"ok": False, "error": "当前为本地预览环境，无法创建正式订单。"}, 503
     uid = user_ctx["user_id"]
-    # Prevent duplicate pending orders for same plan
+    target_tier = auth.get_plan_tier(plan_key)
+
+    # Guard against cross-tier downgrade / arbitrage while active subscription exists
+    try:
+        vip_cur = database.get_vip_status_detail(uid) or {}
+    except Exception:
+        vip_cur = {}
+    if vip_cur.get("is_active") and not user_ctx.get("is_admin"):
+        cur_plan = str(vip_cur.get("plan_name") or "")
+        cur_tier = auth.get_plan_tier(cur_plan)
+        rem_days = int(vip_cur.get("remaining_days") or 0)
+        if cur_tier == "pro" and target_tier == "basic":
+            return {
+                "ok": False,
+                "error": (
+                    f"你当前已是更高档位的「进阶专业版」（尚余 {rem_days} 天），"
+                    "直接购买基础会员会导致档位降级冲突。如需续费请继续选择进阶专业版，或待到期后再选基础版。"
+                ),
+            }, 400
+        if cur_tier == "basic" and target_tier == "pro" and rem_days > 7:
+            return {
+                "ok": False,
+                "error": (
+                    f"你当前「基础会员」尚余 {rem_days} 天。为避免跨档叠加误差，"
+                    "请联系站长按剩余天数补差价为你直接升级为进阶专业版（后台一键无损切换）。"
+                ),
+            }, 400
+
+    # Prevent duplicate pending orders for same plan, and cap total pending orders per user
     existing = database.get_user_pending_payments(uid) or []
     for ex in existing:
         if ex.get("plan_name") == plan_key:
@@ -220,8 +344,15 @@ def create_member_order(user_ctx: dict[str, Any], plan_key: str, payment_method:
                 "reused": True,
                 "order": ex,
                 "payment_guide": get_payment_guide(),
-                "message": "已为你找到该套餐的待支付订单，请按下方指引核对收款。",
+                "admin_notified": True,
+                "message": "已为你找到该套餐的待支付订单，请按下方指引扫码付款并核对。",
             }, 200
+    if len(existing) >= MAX_PENDING_ORDERS_PER_USER:
+        return {
+            "ok": False,
+            "error": f"你当前已有 {len(existing)} 笔待核对订单，请先完成付款或取消不需要的订单后再新建。",
+        }, 400
+
     order = database.create_payment(
         user_id=uid,
         plan_name=plan_key,
@@ -231,11 +362,20 @@ def create_member_order(user_ctx: dict[str, Any], plan_key: str, payment_method:
     )
     if not order:
         return {"ok": False, "error": "订单创建失败，请稍后重试。"}, 500
+
+    notified, notify_note = _notify_admin_new_order(order, user_ctx.get("email") or "")
+    msg = (
+        f"订单 {order.get('order_no')} 已创建并已通知站长，请扫码付款并备注订单号。"
+        if notified
+        else f"订单 {order.get('order_no')} 已创建（自动通知站长未送达，付款后请务必按下方联系方式告知站长订单号）。"
+    )
     return {
         "ok": True,
         "order": order,
         "payment_guide": get_payment_guide(),
-        "message": f"订单 {order.get('order_no')} 已创建，付款后请联系站长确认开通。",
+        "admin_notified": notified,
+        "notify_note": notify_note,
+        "message": msg,
     }, 200
 
 
@@ -367,36 +507,67 @@ def get_admin_overview() -> dict[str, Any]:
     })
 
 
-def admin_grant_vip(user_id: int, plan_key: str, months: int | None = None) -> tuple[dict[str, Any], int]:
+def admin_grant_vip(
+    user_id: int,
+    plan_key: str,
+    months: int | None = None,
+    mode: str = "auto",
+) -> tuple[dict[str, Any], int]:
     plans = auth.get_all_plans()
     plan = plans.get(plan_key)
     eff_months = int(months) if months and int(months) > 0 else int((plan or {}).get("months") or 1)
     if not auth_web.is_supabase_configured():
         return {"ok": False, "error": "未配置 Supabase 数据库。"}, 503
-    sub = database.manual_create_subscription(user_id, plan_key, eff_months)
+    safe_mode = mode if mode in ("auto", "extend_keep_expiry", "replace") else "auto"
+    sub = database.grant_or_switch_subscription(user_id, plan_key, eff_months, mode=safe_mode)
     if not sub:
         return {"ok": False, "error": "开通 VIP 失败，请检查用户 ID 是否存在。"}, 500
+    notified = _notify_user_vip_activated(user_id, plan_key, str(sub.get("expires_at") or ""))
+    suffix = "（已向用户发送微信开通回执）" if notified else ""
     return {
         "ok": True,
         "subscription": sub,
-        "message": f"已为用户 #{user_id} 开通「{auth.get_plan_display_name(plan_key)}」（{eff_months} 个月）。",
+        "user_notified": notified,
+        "message": f"已为用户 #{user_id} 开通「{auth.get_plan_display_name(plan_key)}」（{eff_months} 个月，至 {str(sub.get('expires_at') or '')[:10]}）{suffix}。",
     }, 200
 
 
 def admin_confirm_payment(payment_id: int, admin_id: int) -> tuple[dict[str, Any], int]:
     if not auth_web.is_supabase_configured():
         return {"ok": False, "error": "未配置 Supabase 数据库。"}, 503
+    payment = database.get_payment_by_id(payment_id)
     res = database.confirm_payment(payment_id, admin_id=admin_id)
-    if not res:
-        return {"ok": False, "error": "确认收款失败（订单可能已被处理或不存在）。"}, 400
-    return {"ok": True, "result": res, "message": f"订单 #{payment_id} 已确认收款并自动激活 VIP！"}, 200
+    if not isinstance(res, dict) or not res.get("ok"):
+        err_msg = (res.get("error") if isinstance(res, dict) else None) or "确认收款失败（订单可能已被处理或不存在）。"
+        return {"ok": False, "error": err_msg}, 400
+    notified = False
+    if payment and payment.get("user_id"):
+        notified = _notify_user_vip_activated(
+            int(payment["user_id"]),
+            str(res.get("plan_name") or payment.get("plan_name") or ""),
+            str(res.get("expires_at") or ""),
+        )
+    exp_day = str(res.get("expires_at") or "")[:10]
+    suffix = "，并已向用户发送微信回执" if notified else ""
+    return {
+        "ok": True,
+        "result": res,
+        "user_notified": notified,
+        "message": f"订单 #{payment_id} 已确认收款并激活 VIP（有效期至 {exp_day or '最新到期日'}）{suffix}！",
+    }, 200
 
 
 def admin_save_settings(body: dict[str, Any], admin_email: str) -> tuple[dict[str, Any], int]:
     if not auth_web.is_supabase_configured():
         return {"ok": False, "error": "未配置 Supabase 数据库。"}, 503
     errors = []
-    for field, key in (("contact", "payment_contact"), ("note", "payment_note"), ("qr_url", "payment_qr_url")):
+    for field, key in (
+        ("contact", "payment_contact"),
+        ("note", "payment_note"),
+        ("qr_url", "payment_qr_url"),
+        ("wechat_qr_url", "payment_wechat_qr_url"),
+        ("alipay_qr_url", "payment_alipay_qr_url"),
+    ):
         if field in body and body[field] is not None:
             ok, err = database.set_site_setting(key, str(body[field]).strip(), updated_by=admin_email)
             if not ok:

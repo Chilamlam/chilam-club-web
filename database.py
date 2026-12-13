@@ -308,8 +308,82 @@ def is_vip_active(user_id: int) -> bool:
     return sub is not None
 
 def manual_create_subscription(user_id: int, plan_name: str, months: int) -> Optional[Dict[str, Any]]:
-    """管理员手动开通 VIP"""
-    return create_subscription(user_id, plan_name, months)
+    """管理员手动开通 VIP（兼容旧调用：默认走安全续期/调档逻辑）"""
+    return grant_or_switch_subscription(user_id, plan_name, months, mode="auto")
+
+
+def supersede_active_subscriptions(user_id: int) -> bool:
+    """将用户当前所有 status=active 的订阅标记为 superseded（换档/重置时防串档）。"""
+    res = _supabase_request(
+        "PATCH",
+        "subscriptions",
+        params={"user_id": f"eq.{user_id}", "status": "eq.active"},
+        json_data={"status": "superseded"},
+    )
+    return res is not None
+
+
+def grant_or_switch_subscription(
+    user_id: int,
+    plan_name: str,
+    months: int,
+    mode: str = "auto",
+) -> Optional[Dict[str, Any]]:
+    """安全开通/续期/跨档切换 VIP。
+
+    mode:
+      - "auto": 同档位自动累加原到期日；跨档位先将旧 active 订阅标记 superseded 再按新档位生效（防旧长周期基础版盖住新 Pro）。
+      - "extend_keep_expiry": 无论是否跨档，先 superseded 旧订阅，再从原到期日 + months*30 天（用于站长补差价升级保留天数）。
+      - "replace": 先 superseded 旧订阅，从此刻起重新计算 months*30 天。
+    """
+    import auth as _auth_mod
+
+    now = datetime.utcnow()
+    cur = get_active_subscription(user_id)
+    cur_expires = None
+    cur_tier = None
+    if cur:
+        cur_tier = _auth_mod.get_plan_tier(str(cur.get("plan_name") or ""))
+        try:
+            exp_str = str(cur.get("expires_at") or "").replace("Z", "")
+            cur_expires = datetime.fromisoformat(exp_str)
+            if cur_expires.tzinfo is not None:
+                cur_expires = cur_expires.replace(tzinfo=None)
+        except Exception:
+            cur_expires = None
+
+    new_tier = _auth_mod.get_plan_tier(plan_name)
+    same_tier = cur is not None and cur_tier == new_tier
+
+    if mode == "replace":
+        if cur:
+            supersede_active_subscriptions(user_id)
+        new_expires = now + timedelta(days=30 * months)
+    elif mode == "extend_keep_expiry":
+        if cur:
+            supersede_active_subscriptions(user_id)
+        base = cur_expires if (cur_expires and cur_expires > now) else now
+        new_expires = base + timedelta(days=30 * months)
+    else:  # "auto"
+        if cur and same_tier:
+            base = cur_expires if (cur_expires and cur_expires > now) else now
+            new_expires = base + timedelta(days=30 * months)
+        else:
+            if cur:
+                supersede_active_subscriptions(user_id)
+            new_expires = now + timedelta(days=30 * months)
+
+    data = {
+        "user_id": user_id,
+        "plan_name": plan_name,
+        "status": "active",
+        "start_at": now.isoformat() + "Z",
+        "expires_at": new_expires.isoformat() + "Z",
+    }
+    res = _supabase_request("POST", "subscriptions", json_data=data)
+    if res and isinstance(res, list) and len(res) > 0:
+        return res[0]
+    return None
 
 
 # ==================== 用户自选股 Watchlist CRUD ====================

@@ -54,6 +54,10 @@ def load_secrets_into_env() -> None:
         if isinstance(wx_cfg, dict):
             if wx_cfg.get("app_token") and not os.environ.get("WXPUSHER_APP_TOKEN"):
                 os.environ["WXPUSHER_APP_TOKEN"] = str(wx_cfg["app_token"])
+        # Top-level secrets keys (e.g. WXPUSHER_APP_TOKEN, DIGEST_SERVERCHAN_KEY)
+        for top_key in ("WXPUSHER_APP_TOKEN", "DIGEST_SERVERCHAN_KEY"):
+            if data.get(top_key) and not os.environ.get(top_key):
+                os.environ[top_key] = str(data[top_key])
         break
 
     # Also read server batch-secrets.json for LLM keys (MiniMax / DeepSeek) when present
@@ -63,11 +67,31 @@ def load_secrets_into_env() -> None:
             import json
             bdata = json.loads(batch_secrets.read_text(encoding="utf-8"))
             if isinstance(bdata, dict):
-                for key in ("MINIMAX_API_KEY", "MINIMAX_API_BASE", "DEEPSEEK_API_KEY", "REVIEW_AI_PROVIDER", "WXPUSHER_APP_TOKEN"):
+                for key in ("MINIMAX_API_KEY", "MINIMAX_API_BASE", "DEEPSEEK_API_KEY", "REVIEW_AI_PROVIDER", "WXPUSHER_APP_TOKEN", "DIGEST_SERVERCHAN_KEY"):
                     if bdata.get(key) and not os.environ.get(key):
                         os.environ[key] = str(bdata[key])
         except Exception:
             pass
+
+
+def get_legacy_payment_secrets() -> dict[str, str]:
+    """Read [payment] section (wechat_qr, alipay_qr, admin_wechat, admin_email) from secrets.toml."""
+    candidates = [
+        Path(os.environ.get("CHILAM_SECRETS_FILE", "")) if os.environ.get("CHILAM_SECRETS_FILE") else None,
+        Path("/etc/chilam/secrets.toml"),
+        ROOT / ".streamlit" / "secrets.toml",
+    ]
+    for path in candidates:
+        if not path or not path.is_file():
+            continue
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+            pay = data.get("payment")
+            if isinstance(pay, dict):
+                return {str(k): str(v).strip() for k, v in pay.items() if v is not None}
+        except Exception:
+            continue
+    return {}
 
 
 load_secrets_into_env()
@@ -142,7 +166,7 @@ def build_user_profile(user_ctx: dict[str, Any]) -> dict[str, Any]:
             wx_uid = database.get_user_wxpusher_uid(uid) or ""
         except Exception:
             wx_uid = ""
-    is_vip = bool(vip_detail.get("is_vip") or user_ctx["is_admin"])
+    is_vip = bool(vip_detail.get("is_active") or vip_detail.get("is_vip") or user_ctx["is_admin"])
     plan_name = str(vip_detail.get("plan_name") or "")
     vip_tier = "pro" if user_ctx["is_admin"] else (auth.get_plan_tier(plan_name) if is_vip else "free")
     return {

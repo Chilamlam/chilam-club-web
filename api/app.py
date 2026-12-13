@@ -508,6 +508,19 @@ def api_admin_overview(request: Request) -> JSONResponse:
     return _json(portal.get_admin_overview())
 
 
+def api_payment_qr(request: Request) -> Response:
+    """Serve allowlisted local payment QR images (wechat / alipay) from assets/."""
+    channel = str(request.path_params.get("channel") or "").strip().lower()
+    mapping = {
+        "wechat": store.ROOT / "assets" / "wechat_pay.jpg",
+        "alipay": store.ROOT / "assets" / "alipay_pay.jpg",
+    }
+    target = mapping.get(channel)
+    if not target or not target.is_file():
+        return _json({"ok": False, "error": "未找到对应收款码图片"}, status_code=404)
+    return FileResponse(target, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
+
+
 async def api_admin_grant_vip(request: Request) -> JSONResponse:
     _, err = _require_admin(request)
     if err:
@@ -519,6 +532,7 @@ async def api_admin_grant_vip(request: Request) -> JSONResponse:
         uid,
         str(body.get("plan_key") or "monthly"),
         body.get("months"),
+        str(body.get("mode") or "auto"),
     )
     return _json(res, status_code=code)
 
@@ -624,6 +638,7 @@ routes = [
     Route("/api/v2/ai/mine-stock", api_ai_mine_stock, methods=["POST"]),
     Route("/api/v2/ai/stock-cache/{symbol:str}", api_ai_stock_cache, methods=["GET"]),
     Route("/api/v2/feedback", api_feedback_submit, methods=["POST"]),
+    Route("/api/v2/payment-qr/{channel:str}", api_payment_qr, methods=["GET"]),
     Route("/api/v2/member/status", api_member_status, methods=["GET"]),
     Route("/api/v2/member/push/qrcode", api_member_wx_qrcode, methods=["POST"]),
     Route("/api/v2/member/push/confirm", api_member_wx_confirm, methods=["POST"]),

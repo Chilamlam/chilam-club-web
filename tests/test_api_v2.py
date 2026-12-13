@@ -41,7 +41,8 @@ async def _asgi_request(method: str, path: str, body: dict | None = None) -> tup
         if not sent:
             sent = True
             return {"type": "http.request", "body": raw_body, "more_body": False}
-        return {"type": "http.request", "body": b"", "more_body": False}
+        await asyncio.Future()
+        return {"type": "http.disconnect"}
 
     async def send(msg):
         nonlocal status
@@ -325,6 +326,88 @@ class TestApiV2(unittest.TestCase):
         st_f, data_f = asyncio.run(_req_with_auth())
         self.assertEqual(st_f, 403)
         self.assertFalse(data_f["ok"])
+
+    def test_payment_pitfalls_regression_guards(self):
+        from unittest.mock import patch
+        from api import auth_web, portal
+        import database
+
+        # 1. P0 #1: build_user_profile must recognize database.get_vip_status_detail's `is_active` key
+        with patch.object(auth_web, "is_supabase_configured", return_value=True), \
+             patch.object(database, "get_vip_status_detail", return_value={
+                 "is_active": True, "plan_name": "pro_quarterly", "expires_at": "2027-03-01T00:00:00Z", "remaining_days": 78,
+             }), \
+             patch.object(database, "get_user_watchlist", return_value=[]), \
+             patch.object(database, "get_user_wxpusher_uid", return_value="UID_TEST123456"):
+            prof = auth_web.build_user_profile({"user_id": 42, "email": "vip@example.com", "is_admin": False})
+            self.assertTrue(prof["is_vip"])
+            self.assertEqual(prof["vip_tier"], "pro")
+            self.assertEqual(prof["vip_remaining_days"], 78)
+            self.assertTrue(prof["wx_bound"])
+
+        # 2. P0 #3: admin_confirm_payment must return 400 when confirm_payment returns {"ok": False}
+        with patch.object(auth_web, "is_supabase_configured", return_value=True), \
+             patch.object(database, "get_payment_by_id", return_value={"id": 9, "user_id": 42, "plan_name": "monthly"}), \
+             patch.object(database, "confirm_payment", return_value={"ok": False, "error": "该订单已超时自动作废"}):
+            res_err, code_err = portal.admin_confirm_payment(9, admin_id=1)
+            self.assertEqual(code_err, 400)
+            self.assertFalse(res_err["ok"])
+            self.assertIn("超时自动作废", res_err["error"])
+
+        # 3. P1 #4: cross-tier guards & pending order cap + admin notification
+        user_ctx = {"user_id": 42, "email": "vip@example.com", "is_admin": False}
+        with patch.object(database, "get_site_setting", return_value=(None, None)), \
+             patch.object(database, "get_site_settings", return_value=({}, None)):
+            with patch.object(auth_web, "is_supabase_configured", return_value=True), \
+                 patch.object(database, "get_vip_status_detail", return_value={"is_active": True, "plan_name": "pro_monthly", "remaining_days": 20}):
+                res_down, code_down = portal.create_member_order(user_ctx, "monthly", "wechat")
+                self.assertEqual(code_down, 400)
+                self.assertIn("降级冲突", res_down["error"])
+
+            with patch.object(auth_web, "is_supabase_configured", return_value=True), \
+                 patch.object(database, "get_vip_status_detail", return_value={"is_active": True, "plan_name": "yearly", "remaining_days": 120}):
+                res_up, code_up = portal.create_member_order(user_ctx, "pro_monthly", "wechat")
+                self.assertEqual(code_up, 400)
+                self.assertIn("补差价", res_up["error"])
+
+            with patch.object(auth_web, "is_supabase_configured", return_value=True), \
+                 patch.object(database, "get_vip_status_detail", return_value={"is_active": False}), \
+                 patch.object(database, "get_user_pending_payments", return_value=[{"plan_name": "monthly"}, {"plan_name": "quarterly"}]):
+                res_cap, code_cap = portal.create_member_order(user_ctx, "yearly", "wechat")
+                self.assertEqual(code_cap, 400)
+                self.assertIn("2 笔待核对订单", res_cap["error"])
+
+            with patch.object(auth_web, "is_supabase_configured", return_value=True), \
+                 patch.object(database, "get_vip_status_detail", return_value={"is_active": False}), \
+                 patch.object(database, "get_user_pending_payments", return_value=[]), \
+                 patch.object(database, "create_payment", return_value={"id": 100, "order_no": "CC20261213TEST", "plan_name": "quarterly", "months": 3, "amount": 60, "payment_method": "wechat", "user_id": 42}), \
+                 patch.object(portal, "_notify_admin_new_order", return_value=(True, "wxpusher: 1/1")) as mock_notify:
+                res_ok, code_ok = portal.create_member_order(user_ctx, "quarterly", "wechat")
+                self.assertEqual(code_ok, 200)
+                self.assertTrue(res_ok["ok"])
+                self.assertTrue(res_ok["admin_notified"])
+                self.assertTrue(mock_notify.called)
+                self.assertEqual(res_ok["payment_guide"]["wechat_qr_url"], "/api/v2/payment-qr/wechat")
+                self.assertEqual(res_ok["payment_guide"]["alipay_qr_url"], "/api/v2/payment-qr/alipay")
+
+        # 4. P1 #4: grant_or_switch_subscription supersedes old basic row when switching to pro
+        with patch.object(database, "get_active_subscription", return_value={"plan_name": "yearly", "expires_at": "2027-12-01T00:00:00Z"}), \
+             patch.object(database, "supersede_active_subscriptions", return_value=True) as mock_sup, \
+             patch.object(database, "_supabase_request", return_value=[{"id": 55, "plan_name": "pro_monthly", "expires_at": "2027-01-12T00:00:00Z"}]):
+            sub = database.grant_or_switch_subscription(42, "pro_monthly", 1, mode="auto")
+            self.assertIsNotNone(sub)
+            self.assertTrue(mock_sup.called)
+
+        # 5. P0 #2: Allowlisted QR image endpoint serves wechat/alipay and rejects unknown
+        st_wx, hdr_wx, body_wx = asyncio.run(_asgi_request("GET", "/api/v2/payment-qr/wechat"))
+        self.assertEqual(st_wx, 200)
+        self.assertIn("image/jpeg", hdr_wx.get("content-type", ""))
+        self.assertGreater(len(body_wx), 1000)
+        st_ali, hdr_ali, _ = asyncio.run(_asgi_request("GET", "/api/v2/payment-qr/alipay"))
+        self.assertEqual(st_ali, 200)
+        self.assertIn("image/jpeg", hdr_ali.get("content-type", ""))
+        st_bad, _ = call_json("GET", "/api/v2/payment-qr/secrets")
+        self.assertEqual(st_bad, 404)
 
 
 if __name__ == "__main__":

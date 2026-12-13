@@ -29,6 +29,7 @@ export function AdminPage() {
   const [grantUser, setGrantUser] = useState<any>(null)
   const [grantPlan, setGrantPlan] = useState('quarterly')
   const [grantMonths, setGrantMonths] = useState('')
+  const [grantMode, setGrantMode] = useState<'auto' | 'extend_keep_expiry' | 'replace'>('auto')
   const [busy, setBusy] = useState(false)
 
   // Push preview state
@@ -39,7 +40,8 @@ export function AdminPage() {
   // Settings & pricing form state
   const [payContact, setPayContact] = useState('')
   const [payNote, setPayNote] = useState('')
-  const [payQrUrl, setPayQrUrl] = useState('')
+  const [payWechatQrUrl, setPayWechatQrUrl] = useState('')
+  const [payAlipayQrUrl, setPayAlipayQrUrl] = useState('')
   const [priceDraft, setPriceDraft] = useState<Record<string, string>>({})
 
   const loadOverview = async () => {
@@ -53,7 +55,8 @@ export function AdminPage() {
         setData(res)
         setPayContact(res.payment_guide?.contact || '')
         setPayNote(res.payment_guide?.note || '')
-        setPayQrUrl(res.payment_guide?.qr_url || '')
+        setPayWechatQrUrl(res.payment_guide?.wechat_qr_url || res.payment_guide?.qr_url || '')
+        setPayAlipayQrUrl(res.payment_guide?.alipay_qr_url || '')
         const pDraft: Record<string, string> = {}
         for (const [k, v] of Object.entries(res.plans || {})) {
           pDraft[k] = String((v as any)?.price_cny ?? '')
@@ -117,10 +120,12 @@ export function AdminPage() {
       const res: any = await apiSend(`/api/v2/admin/users/${grantUser.id}/grant-vip`, 'POST', {
         plan_key: grantPlan,
         months: grantMonths ? Number(grantMonths) : undefined,
+        mode: grantMode,
       })
       showToast(res?.message || '已开通 VIP')
       setGrantUser(null)
       setGrantMonths('')
+      setGrantMode('auto')
       await loadOverview()
     } catch (ex: any) {
       showToast(ex?.message || '开通失败')
@@ -177,7 +182,8 @@ export function AdminPage() {
       const res: any = await apiSend('/api/v2/admin/settings', 'PUT', {
         contact: payContact,
         note: payNote,
-        qr_url: payQrUrl,
+        wechat_qr_url: payWechatQrUrl,
+        alipay_qr_url: payAlipayQrUrl,
         plan_prices: prices,
       })
       showToast(res?.message || '配置已保存')
@@ -559,14 +565,31 @@ export function AdminPage() {
                   className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] outline-none"
                 />
               </div>
-              <div>
-                <label className="block font-medium text-[var(--text-secondary)] mb-1">收款码图片链接（可选）</label>
-                <input
-                  value={payQrUrl}
-                  onChange={(e) => setPayQrUrl(e.target.value)}
-                  placeholder="https://... （留空则仅显示联系微信号）"
-                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] outline-none"
-                />
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-medium text-[var(--text-secondary)] mb-1">微信收款码路径 / 链接</label>
+                  <input
+                    value={payWechatQrUrl}
+                    onChange={(e) => setPayWechatQrUrl(e.target.value)}
+                    placeholder="/api/v2/payment-qr/wechat"
+                    className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] outline-none font-mono"
+                  />
+                  {payWechatQrUrl && (
+                    <img src={payWechatQrUrl} alt="微信收款码预览" className="w-24 h-24 mt-2 rounded-lg bg-white p-1 border border-[var(--border-subtle)] object-contain" />
+                  )}
+                </div>
+                <div>
+                  <label className="block font-medium text-[var(--text-secondary)] mb-1">支付宝收款码路径 / 链接</label>
+                  <input
+                    value={payAlipayQrUrl}
+                    onChange={(e) => setPayAlipayQrUrl(e.target.value)}
+                    placeholder="/api/v2/payment-qr/alipay"
+                    className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] outline-none font-mono"
+                  />
+                  {payAlipayQrUrl && (
+                    <img src={payAlipayQrUrl} alt="支付宝收款码预览" className="w-24 h-24 mt-2 rounded-lg bg-white p-1 border border-[var(--border-subtle)] object-contain" />
+                  )}
+                </div>
               </div>
               <button
                 disabled={busy}
@@ -611,6 +634,18 @@ export function AdminPage() {
                   placeholder="留空按套餐默认"
                   className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] outline-none"
                 />
+              </div>
+              <div>
+                <label className="block font-medium text-[var(--text-secondary)] mb-1">续期 / 跨档策略（防串档覆盖）</label>
+                <select
+                  value={grantMode}
+                  onChange={(e) => setGrantMode(e.target.value as any)}
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] outline-none"
+                >
+                  <option value="auto">智能模式：同档累加到期日；跨档自动废止旧档并按新档生效</option>
+                  <option value="extend_keep_expiry">补差价升级：保留原剩余天数并累加月数，同时切换为新档位</option>
+                  <option value="replace">重置时长：废止旧记录，从今天起按所选月数重新计算</option>
+                </select>
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">

@@ -16,6 +16,7 @@ import {
   Unlink,
   Shield,
   RefreshCw,
+  Copy,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet, apiSend } from '../lib/api'
@@ -26,7 +27,14 @@ interface MemberStatus {
   wx_bound: boolean
   wx_uid_tail: string
   prefs: Record<string, boolean>
-  payment_guide: { contact: string; note: string; qr_url: string }
+  payment_guide: {
+    contact: string
+    note: string
+    qr_url: string
+    wechat_qr_url?: string
+    alipay_qr_url?: string
+    has_contact?: boolean
+  }
   plans: Record<string, { name: string; tier?: string; months: number; price_cny: number }>
   orders: any[]
 }
@@ -80,7 +88,9 @@ export function WatchlistPage() {
   const [payMethod, setPayMethod] = useState<'wechat' | 'alipay'>('wechat')
   const [orderBusyKey, setOrderBusyKey] = useState<string | null>(null)
   const [activeOrder, setActiveOrder] = useState<any | null>(null)
+  const [lastOrderNotified, setLastOrderNotified] = useState<boolean | null>(null)
   const [orderNotice, setOrderNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
+  const [copiedOrderNo, setCopiedOrderNo] = useState(false)
 
   useEffect(() => {
     const t = params.get('tab')
@@ -231,12 +241,13 @@ export function WatchlistPage() {
     setOrderBusyKey(planKey)
     setOrderNotice(null)
     try {
-      const res = await apiSend<{ ok: boolean; order?: any; payment_guide?: any; message?: string }>(
+      const res = await apiSend<{ ok: boolean; order?: any; payment_guide?: any; admin_notified?: boolean; message?: string }>(
         '/api/v2/member/orders',
         'POST',
         { plan_key: planKey, payment_method: payMethod }
       )
       setActiveOrder(res.order || null)
+      setLastOrderNotified(typeof res.admin_notified === 'boolean' ? res.admin_notified : null)
       setOrderNotice({ tone: 'ok', text: res.message || '订单已创建，请按下方指引核对收款。' })
       await loadMemberStatus()
     } catch (e: any) {
@@ -244,6 +255,15 @@ export function WatchlistPage() {
     } finally {
       setOrderBusyKey(null)
     }
+  }
+
+  const copyOrderNo = async (orderNo: string) => {
+    if (!orderNo) return
+    try {
+      await navigator.clipboard.writeText(orderNo)
+      setCopiedOrderNo(true)
+      setTimeout(() => setCopiedOrderNo(false), 1800)
+    } catch {}
   }
 
   const handleCancelOrder = async (paymentId: number) => {
@@ -266,10 +286,12 @@ export function WatchlistPage() {
     const t = plan.tier || (key.startsWith('pro_') ? 'pro' : 'basic')
     return t === planTierTab
   })
-  const paymentGuide = memberStatus?.payment_guide || {
+  const paymentGuide: MemberStatus['payment_guide'] = memberStatus?.payment_guide || {
     contact: '站长微信 / 客服通道（创建订单后展示收款联系方式）',
     note: '创建订单后请备注订单号并联系站长核对收款；确认后 VIP 权益与微信推送立即生效。',
-    qr_url: '',
+    qr_url: '/api/v2/payment-qr/wechat',
+    wechat_qr_url: '/api/v2/payment-qr/wechat',
+    alipay_qr_url: '/api/v2/payment-qr/alipay',
   }
   const orders = memberStatus?.orders || []
   const pendingOrders = orders.filter((o: any) => o.status === 'pending')
@@ -861,39 +883,74 @@ export function WatchlistPage() {
             </div>
 
             {/* Active Payment Guide (shown when user has pending orders or just created one) */}
-            {(activeOrder || pendingOrders.length > 0) && (
-              <div className="card p-5 border-[var(--accent)]/40 bg-[var(--accent-soft)]/15 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="font-bold text-sm">待核对订单与付款指引</div>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
-                    订单号：{(activeOrder || pendingOrders[0])?.order_no}
-                  </span>
-                </div>
-                <div className="grid md:grid-cols-3 gap-4 items-start text-xs">
-                  <div className="md:col-span-2 space-y-2 text-[var(--text-secondary)]">
-                    <div>
-                      <span className="text-[var(--text-muted)]">收款与核对方式：</span>
-                      <strong className="text-[var(--text-primary)]">{paymentGuide.contact}</strong>
+            {(activeOrder || pendingOrders.length > 0) && (() => {
+              const curOrder = activeOrder || pendingOrders[0]
+              const isAli = curOrder?.payment_method === 'alipay'
+              const qrSrc = isAli
+                ? (paymentGuide.alipay_qr_url || paymentGuide.qr_url || '')
+                : (paymentGuide.wechat_qr_url || paymentGuide.qr_url || '')
+              return (
+                <div className="card p-5 border-[var(--accent)]/40 bg-[var(--accent-soft)]/15 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-bold text-sm">待核对订单与扫码付款指引</span>
+                      {lastOrderNotified === true && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--down-soft)] text-down font-semibold">
+                          ✓ 已微信通知站长核对
+                        </span>
+                      )}
+                      {lastOrderNotified === false && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold">
+                          ⚠️ 自动通知未送达，付款后请务必手动联系站长
+                        </span>
+                      )}
                     </div>
-                    <div className="leading-relaxed">{paymentGuide.note}</div>
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      应付金额：<strong className="text-[var(--text-primary)]">¥{(activeOrder || pendingOrders[0])?.amount}</strong>
-                      {' · '}
-                      支付方式：{(activeOrder || pendingOrders[0])?.payment_method === 'alipay' ? '支付宝' : '微信支付'}
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                        订单号：{curOrder?.order_no}
+                      </span>
+                      <button
+                        onClick={() => copyOrderNo(String(curOrder?.order_no || ''))}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[11px] font-medium hover:border-[var(--accent)]"
+                      >
+                        <Copy className="w-3 h-3" /> {copiedOrderNo ? '已复制' : '复制'}
+                      </button>
                     </div>
                   </div>
-                  {paymentGuide.qr_url && (
-                    <div className="text-center">
-                      <img
-                        src={paymentGuide.qr_url}
-                        alt="收款码"
-                        className="w-36 h-36 mx-auto rounded-lg bg-white p-1 border border-[var(--border-subtle)] object-contain"
-                      />
+                  <div className="grid md:grid-cols-3 gap-4 items-center text-xs">
+                    <div className="md:col-span-2 space-y-2 text-[var(--text-secondary)]">
+                      <div>
+                        <span className="text-[var(--text-muted)]">应付金额：</span>
+                        <strong className="text-base text-up font-bold">¥{curOrder?.amount}</strong>
+                        <span className="mx-2 text-[var(--text-faint)]">|</span>
+                        <span className="text-[var(--text-muted)]">支付方式：</span>
+                        <strong className="text-[var(--text-primary)]">{isAli ? '支付宝扫码' : '微信扫码'}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[var(--text-muted)]">收款与核对方式：</span>
+                        <strong className="text-[var(--text-primary)]">{paymentGuide.contact}</strong>
+                      </div>
+                      <div className="leading-relaxed">{paymentGuide.note}</div>
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        提示：若你在上方已绑定微信推送，站长点击确认收款后，微信会自动收到「👑 会员已开通」回执。
+                      </div>
                     </div>
-                  )}
+                    {qrSrc && (
+                      <div className="text-center space-y-1">
+                        <img
+                          src={qrSrc}
+                          alt={isAli ? '支付宝收款码' : '微信收款码'}
+                          className="w-44 h-44 mx-auto rounded-xl bg-white p-1.5 border border-[var(--border-subtle)] object-contain shadow-xs"
+                        />
+                        <div className="text-[11px] text-[var(--text-muted)]">
+                          {isAli ? '请使用支付宝扫码并备注订单号' : '请使用微信扫码并备注订单号'}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )
+            })()}
 
             {/* User's Order History */}
             {user?.logged_in && orders.length > 0 && (
@@ -916,9 +973,10 @@ export function WatchlistPage() {
                         const pInfo = allPlans[o.plan_name]
                         const statusMap: Record<string, { label: string; cls: string }> = {
                           pending: { label: '待站长核对', cls: 'badge-signal' },
+                          completed: { label: '已开通', cls: 'bg-[var(--down-soft)] text-down' },
                           confirmed: { label: '已开通', cls: 'bg-[var(--down-soft)] text-down' },
                           cancelled: { label: '已取消', cls: 'bg-[var(--bg-muted)] text-[var(--text-muted)]' },
-                          expired: { label: '已过期', cls: 'bg-[var(--bg-muted)] text-[var(--text-muted)]' },
+                          expired: { label: '已超时作废', cls: 'bg-[var(--bg-muted)] text-[var(--text-muted)]' },
                         }
                         const st = statusMap[o.status] || { label: o.status, cls: 'bg-[var(--bg-muted)]' }
                         return (
