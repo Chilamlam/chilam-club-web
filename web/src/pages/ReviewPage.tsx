@@ -7,9 +7,48 @@ import { fmtInt, fmtNum, fmtPct, pctColorClass } from '../lib/format'
 
 const DRAFT_KEY = 'chilam_v2_review_draft'
 
-function renderInlineBold(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*|_[^_]+_)/g)
+function renderInlineMarkdown(text: string) {
+  const tokenRe = /(\[[^\]]+\]\(https?:\/\/[^)]+\)|`[^`]+`|\*\*[^*]+\*\*|_[^_]+_)/g
+  const parts = text.split(tokenRe)
   return parts.map((p, i) => {
+    if (!p) return null
+    const linkMatch = p.match(/^\[([^\]]+)\]\((https?:\/\/[^)]+)\)$/)
+    if (linkMatch) {
+      const [, label, url] = linkMatch
+      if (url.startsWith('https://chilam.club/')) {
+        const internalPath = url.replace('https://chilam.club', '') || '/'
+        return (
+          <Link
+            key={i}
+            to={internalPath}
+            className="text-[var(--accent)] hover:underline font-medium"
+          >
+            {label}
+          </Link>
+        )
+      }
+      return (
+        <a
+          key={i}
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[var(--accent)] hover:underline font-medium"
+        >
+          {label}
+        </a>
+      )
+    }
+    if (p.startsWith('`') && p.endsWith('`') && p.length > 2) {
+      return (
+        <code
+          key={i}
+          className="px-1.5 py-0.5 rounded bg-[var(--bg-muted)] font-mono text-[11px] text-[var(--text-primary)]"
+        >
+          {p.slice(1, -1)}
+        </code>
+      )
+    }
     if (p.startsWith('**') && p.endsWith('**')) {
       return <strong key={i} className="font-semibold text-[var(--text-primary)]">{p.slice(2, -2)}</strong>
     }
@@ -29,20 +68,28 @@ function DigestMarkdown({ content }: { content: string }) {
         const line = raw.trim()
         if (!line) return <div key={idx} className="h-1" />
         if (line === '---' || line === '***') return <hr key={idx} className="border-[var(--border-subtle)] my-3" />
-        if (line.startsWith('#### ')) return <h5 key={idx} className="text-xs font-bold text-[var(--accent)] pt-1.5">{renderInlineBold(line.slice(5))}</h5>
-        if (line.startsWith('### ')) return <h4 key={idx} className="text-sm font-bold text-[var(--text-primary)] pt-2">{renderInlineBold(line.slice(4))}</h4>
-        if (line.startsWith('## ')) return <h3 key={idx} className="text-base font-bold text-[var(--text-primary)] pt-3 pb-1 border-b border-[var(--border-subtle)]">{renderInlineBold(line.slice(3))}</h3>
-        if (line.startsWith('# ')) return <h2 key={idx} className="text-lg font-bold text-[var(--text-primary)] pt-1">{renderInlineBold(line.slice(2))}</h2>
-        if (line.startsWith('> ')) return <blockquote key={idx} className="pl-3 border-l-2 border-[var(--accent)] text-xs text-[var(--text-muted)] py-0.5">{renderInlineBold(line.slice(2))}</blockquote>
+        if (line.startsWith('#### ')) return <h5 key={idx} className="text-xs font-bold text-[var(--accent)] pt-1.5">{renderInlineMarkdown(line.slice(5))}</h5>
+        if (line.startsWith('### ')) return <h4 key={idx} className="text-sm font-bold text-[var(--text-primary)] pt-2">{renderInlineMarkdown(line.slice(4))}</h4>
+        if (line.startsWith('## ')) return <h3 key={idx} className="text-base font-bold text-[var(--text-primary)] pt-3 pb-1 border-b border-[var(--border-subtle)]">{renderInlineMarkdown(line.slice(3))}</h3>
+        if (line.startsWith('# ')) return <h2 key={idx} className="text-lg font-bold text-[var(--text-primary)] pt-1">{renderInlineMarkdown(line.slice(2))}</h2>
+        if (line.startsWith('> ')) return <blockquote key={idx} className="pl-3 border-l-2 border-[var(--accent)] text-xs text-[var(--text-muted)] py-0.5">{renderInlineMarkdown(line.slice(2))}</blockquote>
+        if (line.startsWith('· ')) {
+          return (
+            <div key={idx} className="flex gap-2 pl-5 text-xs">
+              <span className="text-[var(--text-muted)]">·</span>
+              <span className="flex-1">{renderInlineMarkdown(line.slice(2))}</span>
+            </div>
+          )
+        }
         if (line.startsWith('- ') || line.startsWith('* ')) {
           return (
             <div key={idx} className="flex gap-2 pl-1">
               <span className="text-[var(--accent)] font-bold">•</span>
-              <span className="flex-1">{renderInlineBold(line.slice(2))}</span>
+              <span className="flex-1">{renderInlineMarkdown(line.slice(2))}</span>
             </div>
           )
         }
-        return <p key={idx}>{renderInlineBold(line)}</p>
+        return <p key={idx}>{renderInlineMarkdown(line)}</p>
       })}
     </div>
   )
