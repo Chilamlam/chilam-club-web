@@ -1,19 +1,86 @@
-import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Star, BookMarked, Crown, Plus, Trash2, Download, CheckCircle2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import {
+  Star,
+  BookMarked,
+  Crown,
+  Plus,
+  Trash2,
+  Download,
+  CheckCircle2,
+  QrCode,
+  Send,
+  Bell,
+  AlertTriangle,
+  Sparkles,
+  Unlink,
+  Shield,
+  RefreshCw,
+} from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { apiSend } from '../lib/api'
+import { apiGet, apiSend } from '../lib/api'
 import { fmtNum, fmtPct, pctColorClass, toneClass } from '../lib/format'
+
+interface MemberStatus {
+  wx_configured: boolean
+  wx_bound: boolean
+  wx_uid_tail: string
+  prefs: Record<string, boolean>
+  payment_guide: { contact: string; note: string; qr_url: string }
+  plans: Record<string, { name: string; tier?: string; months: number; price_cny: number }>
+  orders: any[]
+}
+
+const PUSH_PREF_ITEMS: { key: string; label: string; desc: string }[] = [
+  { key: 'watchlist', label: '你的池子今日体检', desc: '自选股今日涨跌分布、异动红线预警与站内榜单命中' },
+  { key: 'watchlist_notices', label: '自选当日官方公告防雷', desc: '抓取前 10 只自选股近 2~3 日交易所公告标题提示' },
+  { key: 'relay_temp', label: '四维短线接力温度', desc: '0~100℃ 综合温度分 + 换手晋级/亏钱效应拆解' },
+  { key: 'abnormal', label: '全市场严重异动与监管红线', desc: '明日涨停触发、今日贴线(≤1.5%)与近期异动次日反馈' },
+  { key: 'mainline', label: '主线延续度与低位高热行业', desc: '近 10 日强势概念重合度 Top3 与申万低位放量行业' },
+  { key: 'pools_summary', label: '六大战法池与强势榜汇总', desc: '去噪结构计数汇总（不刷屏罗列杂毛名单）' },
+  { key: 'scorecard', label: '榜单历史 5 日超额公示', desc: '近 5 日各榜单中位超额收益与复盘页直达' },
+]
+
+const DEFAULT_PLANS: Record<string, { name: string; tier: string; months: number; price_cny: number }> = {
+  monthly: { name: '基础会员 · 月卡', tier: 'basic', months: 1, price_cny: 25 },
+  quarterly: { name: '基础会员 · 季卡', tier: 'basic', months: 3, price_cny: 60 },
+  yearly: { name: '基础会员 · 年卡', tier: 'basic', months: 12, price_cny: 200 },
+  pro_monthly: { name: '进阶专业版 · 月卡', tier: 'pro', months: 1, price_cny: 68 },
+  pro_quarterly: { name: '进阶专业版 · 季卡', tier: 'pro', months: 3, price_cny: 168 },
+  pro_yearly: { name: '进阶专业版 · 年卡', tier: 'pro', months: 12, price_cny: 580 },
+}
 
 export function WatchlistPage() {
   const [params, setParams] = useSearchParams()
-  const { user, watchlist, toggleWatchlist, openStock, notes, updateNoteStatus, deleteNote, setSearchOpen, setAuthOpen } = useApp()
+  const { user, refreshUser, watchlist, toggleWatchlist, openStock, notes, updateNoteStatus, deleteNote, setSearchOpen, setAuthOpen } = useApp()
   const initTab = params.get('tab') || 'pool'
   const [tab, setTab] = useState<'pool' | 'notes' | 'membership'>(
     ['pool', 'notes', 'membership'].includes(initTab) ? (initTab as any) : 'pool'
   )
   const [health, setHealth] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
+
+  // Membership & WeChat push state
+  const [memberStatus, setMemberStatus] = useState<MemberStatus | null>(null)
+  const [memberLoading, setMemberLoading] = useState(false)
+  const [qrData, setQrData] = useState<{ url: string; code: string } | null>(null)
+  const [wxBusy, setWxBusy] = useState(false)
+  const [wxMsg, setWxMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null)
+  const [prefsDraft, setPrefsDraft] = useState<Record<string, boolean>>({
+    watchlist: true,
+    watchlist_notices: true,
+    relay_temp: true,
+    abnormal: true,
+    mainline: true,
+    pools_summary: true,
+    scorecard: true,
+  })
+  const [prefsSaving, setPrefsSaving] = useState(false)
+  const [planTierTab, setPlanTierTab] = useState<'basic' | 'pro'>('basic')
+  const [payMethod, setPayMethod] = useState<'wechat' | 'alipay'>('wechat')
+  const [orderBusyKey, setOrderBusyKey] = useState<string | null>(null)
+  const [activeOrder, setActiveOrder] = useState<any | null>(null)
+  const [orderNotice, setOrderNotice] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
 
   useEffect(() => {
     const t = params.get('tab')
@@ -32,6 +99,29 @@ export function WatchlistPage() {
       .finally(() => setLoading(false))
   }, [watchlist])
 
+  const loadMemberStatus = useCallback(async () => {
+    if (!user?.logged_in) {
+      setMemberStatus(null)
+      return
+    }
+    setMemberLoading(true)
+    try {
+      const res = await apiGet<MemberStatus>('/api/v2/member/status')
+      setMemberStatus(res)
+      if (res.prefs) setPrefsDraft(res.prefs)
+    } catch {
+      // keep existing state
+    } finally {
+      setMemberLoading(false)
+    }
+  }, [user?.logged_in])
+
+  useEffect(() => {
+    if (tab === 'membership' && user?.logged_in) {
+      loadMemberStatus()
+    }
+  }, [tab, user?.logged_in, loadMemberStatus])
+
   const switchTab = (next: typeof tab) => {
     setTab(next)
     setParams({ tab: next }, { replace: true })
@@ -49,11 +139,146 @@ export function WatchlistPage() {
     URL.revokeObjectURL(url)
   }
 
-  const plans = user?.plans || {
-    monthly: { name: '月度 VIP', months: 1, price_cny: 25 },
-    quarterly: { name: '季度 VIP', months: 3, price_cny: 60 },
-    yearly: { name: '年度 VIP', months: 12, price_cny: 200 },
+  const handleGenerateQr = async () => {
+    setWxBusy(true)
+    setWxMsg(null)
+    try {
+      const res = await apiSend<{ ok: boolean; url: string; code: string }>('/api/v2/member/push/qrcode', 'POST', {})
+      setQrData({ url: res.url, code: res.code })
+      setWxMsg({ tone: 'ok', text: '二维码已生成（30 分钟内有效），请微信扫码并关注服务号后点击确认绑定。' })
+    } catch (e: any) {
+      setWxMsg({ tone: 'err', text: e?.message || '二维码生成失败' })
+    } finally {
+      setWxBusy(false)
+    }
   }
+
+  const handleConfirmQr = async () => {
+    if (!qrData?.code) return
+    setWxBusy(true)
+    setWxMsg(null)
+    try {
+      const res = await apiSend<{ ok: boolean; waiting?: boolean; message?: string; error?: string }>(
+        '/api/v2/member/push/confirm',
+        'POST',
+        { code: qrData.code }
+      )
+      if (!res.ok) {
+        setWxMsg({ tone: res.waiting ? 'warn' : 'err', text: res.error || '暂未检测到扫码，请稍后再试' })
+      } else {
+        setQrData(null)
+        setWxMsg({ tone: 'ok', text: res.message || '绑定成功！' })
+        await Promise.all([loadMemberStatus(), refreshUser()])
+      }
+    } catch (e: any) {
+      setWxMsg({ tone: 'err', text: e?.message || '验证失败' })
+    } finally {
+      setWxBusy(false)
+    }
+  }
+
+  const handleUnbindWx = async () => {
+    if (!window.confirm('确认解除微信推送绑定？解除后将不再收到交易日收盘简报。')) return
+    setWxBusy(true)
+    setWxMsg(null)
+    try {
+      const res = await apiSend<{ ok: boolean; message?: string }>('/api/v2/member/push/unbind', 'POST', {})
+      setWxMsg({ tone: 'ok', text: res.message || '已解除绑定' })
+      await Promise.all([loadMemberStatus(), refreshUser()])
+    } catch (e: any) {
+      setWxMsg({ tone: 'err', text: e?.message || '解绑失败' })
+    } finally {
+      setWxBusy(false)
+    }
+  }
+
+  const handleSendTestPush = async () => {
+    setWxBusy(true)
+    setWxMsg(null)
+    try {
+      const res = await apiSend<{ ok: boolean; message?: string }>('/api/v2/member/push/test', 'POST', {})
+      setWxMsg({ tone: 'ok', text: res.message || '测试简报已发送到你的微信！' })
+    } catch (e: any) {
+      setWxMsg({ tone: 'err', text: e?.message || '发送失败' })
+    } finally {
+      setWxBusy(false)
+    }
+  }
+
+  const handleSavePrefs = async () => {
+    setPrefsSaving(true)
+    setWxMsg(null)
+    try {
+      const res = await apiSend<{ ok: boolean; prefs: Record<string, boolean>; message?: string }>(
+        '/api/v2/member/push/prefs',
+        'PUT',
+        prefsDraft
+      )
+      if (res.prefs) setPrefsDraft(res.prefs)
+      setWxMsg({ tone: 'ok', text: res.message || '已保存推送内容偏好' })
+    } catch (e: any) {
+      setWxMsg({ tone: 'err', text: e?.message || '保存失败' })
+    } finally {
+      setPrefsSaving(false)
+    }
+  }
+
+  const handleCreateOrder = async (planKey: string) => {
+    if (!user?.logged_in) {
+      setAuthOpen(true)
+      return
+    }
+    setOrderBusyKey(planKey)
+    setOrderNotice(null)
+    try {
+      const res = await apiSend<{ ok: boolean; order?: any; payment_guide?: any; message?: string }>(
+        '/api/v2/member/orders',
+        'POST',
+        { plan_key: planKey, payment_method: payMethod }
+      )
+      setActiveOrder(res.order || null)
+      setOrderNotice({ tone: 'ok', text: res.message || '订单已创建，请按下方指引核对收款。' })
+      await loadMemberStatus()
+    } catch (e: any) {
+      setOrderNotice({ tone: 'err', text: e?.message || '订单创建失败' })
+    } finally {
+      setOrderBusyKey(null)
+    }
+  }
+
+  const handleCancelOrder = async (paymentId: number) => {
+    if (!window.confirm('确认取消这笔待支付订单？')) return
+    setOrderNotice(null)
+    try {
+      const res = await apiSend<{ ok: boolean; message?: string }>(`/api/v2/member/orders/${paymentId}/cancel`, 'POST', {})
+      if (activeOrder?.id === paymentId) setActiveOrder(null)
+      setOrderNotice({ tone: 'ok', text: res.message || '订单已取消' })
+      await loadMemberStatus()
+    } catch (e: any) {
+      setOrderNotice({ tone: 'err', text: e?.message || '取消失败' })
+    }
+  }
+
+  const allPlans = memberStatus?.plans || user?.plans || DEFAULT_PLANS
+  const wxBound = memberStatus ? memberStatus.wx_bound : Boolean(user?.wx_bound)
+  const wxTail = memberStatus?.wx_uid_tail || user?.wx_uid_tail || ''
+  const visiblePlanEntries = Object.entries(allPlans).filter(([key, plan]) => {
+    const t = plan.tier || (key.startsWith('pro_') ? 'pro' : 'basic')
+    return t === planTierTab
+  })
+  const paymentGuide = memberStatus?.payment_guide || {
+    contact: '站长微信 / 客服通道（创建订单后展示收款联系方式）',
+    note: '创建订单后请备注订单号并联系站长核对收款；确认后 VIP 权益与微信推送立即生效。',
+    qr_url: '',
+  }
+  const orders = memberStatus?.orders || []
+  const pendingOrders = orders.filter((o: any) => o.status === 'pending')
+
+  const tierLabel = user?.is_admin
+    ? '管理员（全站 Pro 权限）'
+    : user?.is_vip
+      ? user.vip_plan_name || (user.vip_tier === 'pro' ? '进阶专业版' : '基础会员')
+      : '免费注册账号'
 
   return (
     <div className="space-y-5">
@@ -69,7 +294,7 @@ export function WatchlistPage() {
           {([
             ['pool', `我的自选 (${watchlist.length})`, Star],
             ['notes', `研究档案 (${notes.length})`, BookMarked],
-            ['membership', '收盘摘要微信推送', Crown],
+            ['membership', '会员与微信推送', Crown],
           ] as const).map(([k, lbl, Icon]) => (
             <button
               key={k}
@@ -231,26 +456,45 @@ export function WatchlistPage() {
         </div>
       )}
 
-      {/* TAB 3: Membership & WeChat Digest Push */}
+      {/* TAB 3: Membership, WeChat Push Self-Service & Dual-Tier Subscription */}
       {tab === 'membership' && (
         <div className="space-y-5">
-          <div className="card p-6 grid md:grid-cols-3 gap-5 items-center">
+          {/* Top Account & VIP Banner */}
+          <div className="card p-5 grid md:grid-cols-3 gap-5 items-center">
             <div className="md:col-span-2 space-y-2">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full badge-signal text-xs font-semibold">
-                <Crown className="w-3.5 h-3.5" /> AI 催化挖掘配额 + 收盘微信推送
+                <Crown className="w-3.5 h-3.5" /> AI 催化挖掘配额 + 每日收盘微信决策简报
               </div>
-              <h2 className="text-xl font-bold">全站客观行情永久免费 · 会员解锁每日 AI 催化挖掘与自选微信推送</h2>
+              <h2 className="text-lg font-bold">全站客观行情永久免费 · 会员解锁高额度 AI 挖掘与个性化微信推送</h2>
               <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                基础体验每日免费赠送 AI 快讯挖掘与龙头拆解额度；开通会员后可获得更高每日挖掘次数、强推理模型选择权（如 MiniMax-M4 深度版）以及每个交易日收盘后的微信自选体检推送。
+                每个交易日收盘后，微信自动推送 6 段式复盘简报：<strong>你的自选体检与公告防雷、四维短线接力温度、全市场严重异动监管红线、主线延续度与去噪战法池</strong>。严守客观事实口径，绝不荐股。
               </p>
             </div>
             <div className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2 text-xs">
-              <div className="font-bold">当前状态</div>
+              <div className="flex items-center justify-between">
+                <span className="font-bold">当前账号状态</span>
+                {user?.is_admin && (
+                  <Link
+                    to="/admin"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md badge-accent font-semibold hover:opacity-90"
+                  >
+                    <Shield className="w-3 h-3" /> 管理后台
+                  </Link>
+                )}
+              </div>
               {user?.logged_in ? (
                 <>
-                  <div className="text-[var(--text-secondary)]">{user.email}</div>
+                  <div className="text-[var(--text-secondary)] truncate">{user.email}</div>
                   <div className={user.is_vip ? 'text-down font-bold' : 'text-[var(--text-muted)]'}>
-                    {user.is_vip ? `👑 VIP 生效中（剩余 ${user.vip_remaining_days} 天）` : '免费注册账号（每日 5 次快讯挖掘 / 2 次龙头深挖）'}
+                    {user.is_vip
+                      ? `👑 ${tierLabel}${(user.vip_remaining_days ?? 0) > 0 ? `（剩余 ${user.vip_remaining_days} 天）` : ''}`
+                      : '免费注册账号（每日 5 次快讯挖掘 / 3 次个股深挖）'}
+                  </div>
+                  <div className="flex items-center gap-1.5 pt-1 border-t border-[var(--border-subtle)]">
+                    <Bell className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                    <span className={wxBound ? 'text-down font-semibold' : 'text-signal font-semibold'}>
+                      {wxBound ? `微信推送已绑定（…${wxTail}）` : '微信推送未绑定'}
+                    </span>
                   </div>
                 </>
               ) : (
@@ -261,88 +505,453 @@ export function WatchlistPage() {
             </div>
           </div>
 
-          {/* Tiered AI Quota Comparison */}
+          {/* Warning if VIP hasn't bound WeChat yet */}
+          {user?.logged_in && user.is_vip && !wxBound && (
+            <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3.5 flex items-start gap-2.5 text-xs text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div>
+                <strong>提醒：你的 VIP 权益已生效，但尚未扫码绑定微信推送。</strong>
+                请在下方点击「生成微信绑定二维码」完成绑定，否则交易日收盘简报无法送达你的微信。
+              </div>
+            </div>
+          )}
+
+          {/* WeChat Push Binding & Preferences (Self-Service) */}
+          <div className="grid lg:grid-cols-12 gap-4">
+            {/* Left: WxPusher Binding */}
+            <div className="lg:col-span-5 card p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="font-bold text-sm flex items-center gap-1.5">
+                    <QrCode className="w-4 h-4 text-[var(--accent)]" /> 微信推送绑定（WxPusher）
+                  </div>
+                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                    仅通过微信服务号推送（无广告、不建群），交易日约 18:10 自动送达。
+                  </p>
+                </div>
+                {user?.logged_in && (
+                  <button
+                    onClick={loadMemberStatus}
+                    disabled={memberLoading}
+                    className="p-1.5 rounded-lg hover:bg-[var(--bg-muted)] text-[var(--text-muted)]"
+                    title="刷新状态"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${memberLoading ? 'animate-spin' : ''}`} />
+                  </button>
+                )}
+              </div>
+
+              {!user?.logged_in ? (
+                <div className="p-4 rounded-xl bg-[var(--bg-subtle)] text-center space-y-2.5 text-xs">
+                  <div className="text-[var(--text-secondary)]">登录后即可 10 秒扫码绑定微信，并自定义推送模块</div>
+                  <button onClick={() => setAuthOpen(true)} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-white font-semibold">
+                    立即登录绑定
+                  </button>
+                </div>
+              ) : wxBound ? (
+                <div className="space-y-3">
+                  <div className="p-3.5 rounded-xl bg-[var(--down-soft)]/50 border border-[var(--border-subtle)] text-xs space-y-1">
+                    <div className="font-bold text-down flex items-center gap-1.5">
+                      <CheckCircle2 className="w-4 h-4" /> 已绑定微信推送（UID 尾号 …{wxTail}）
+                    </div>
+                    <div className="text-[var(--text-secondary)]">
+                      {user.is_vip
+                        ? '你的账号处于 VIP 有效期，每个交易日收盘后将自动按右侧勾选模块推送专属简报。'
+                        : '微信已绑定！你现在可以先点下方按钮预览测试一条简报；开通任意 VIP 后即可每个交易日自动接收。'}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      onClick={handleSendTestPush}
+                      disabled={wxBusy}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white text-xs font-semibold disabled:opacity-60"
+                    >
+                      <Send className="w-3.5 h-3.5" /> {wxBusy ? '发送中...' : '发送一条今日测试简报到我微信'}
+                    </button>
+                    <button
+                      onClick={handleUnbindWx}
+                      disabled={wxBusy}
+                      className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-[var(--border-strong)] text-xs text-[var(--text-muted)] hover:text-up disabled:opacity-60"
+                    >
+                      <Unlink className="w-3.5 h-3.5" /> 解绑
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {qrData ? (
+                    <div className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-3 text-center">
+                      <img
+                        src={qrData.url}
+                        alt="WxPusher 绑定二维码"
+                        className="w-44 h-44 mx-auto rounded-lg bg-white p-1.5 border border-[var(--border-subtle)]"
+                      />
+                      <ol className="text-left text-[11px] text-[var(--text-secondary)] space-y-1 max-w-xs mx-auto list-decimal list-inside">
+                        <li>微信扫描上方二维码，关注「WxPusher 消息推送服务」；</li>
+                        <li>确认关注后，点击下方蓝色「我已扫码，完成绑定」按钮；</li>
+                        <li>绑定后即可立即发送一条测试简报核对效果。</li>
+                      </ol>
+                      <div className="flex gap-2 justify-center">
+                        <button
+                          onClick={handleConfirmQr}
+                          disabled={wxBusy}
+                          className="px-4 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white text-xs font-semibold disabled:opacity-60"
+                        >
+                          {wxBusy ? '核验中...' : '我已扫码，完成绑定'}
+                        </button>
+                        <button
+                          onClick={handleGenerateQr}
+                          disabled={wxBusy}
+                          className="px-3 py-2 rounded-xl border border-[var(--border-strong)] text-xs font-semibold"
+                        >
+                          换一个码
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-4 rounded-xl bg-[var(--bg-subtle)] space-y-3 text-xs">
+                      <div className="text-[var(--text-secondary)] leading-relaxed">
+                        点击下方按钮生成专属绑定二维码，微信扫一扫关注推送服务号即可接收盘后决策简报（支持随时解绑）。
+                      </div>
+                      <button
+                        onClick={handleGenerateQr}
+                        disabled={wxBusy}
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white font-semibold disabled:opacity-60"
+                      >
+                        <QrCode className="w-4 h-4" /> {wxBusy ? '生成中...' : '生成微信绑定二维码'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {wxMsg && (
+                <div
+                  className={`p-2.5 rounded-lg text-xs ${
+                    wxMsg.tone === 'ok'
+                      ? 'bg-[var(--down-soft)] text-down'
+                      : wxMsg.tone === 'warn'
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        : 'bg-[var(--up-soft)] text-up'
+                  }`}
+                >
+                  {wxMsg.text}
+                </div>
+              )}
+            </div>
+
+            {/* Right: 7 Push Module Preferences */}
+            <div className="lg:col-span-7 card p-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-sm flex items-center gap-1.5">
+                    <Bell className="w-4 h-4 text-[var(--accent)]" /> 每日推送内容偏好设置
+                  </div>
+                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                    按你的交易风格勾选真正需要的内容模块，避免信息过载。
+                  </p>
+                </div>
+                {user?.logged_in && (
+                  <button
+                    onClick={handleSavePrefs}
+                    disabled={prefsSaving}
+                    className="px-3.5 py-1.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white text-xs font-semibold disabled:opacity-60"
+                  >
+                    {prefsSaving ? '保存中...' : '保存推送偏好'}
+                  </button>
+                )}
+              </div>
+
+              <div className="grid sm:grid-cols-2 gap-2.5">
+                {PUSH_PREF_ITEMS.map((item) => {
+                  const checked = prefsDraft[item.key] !== false
+                  return (
+                    <label
+                      key={item.key}
+                      className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                        checked
+                          ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/25'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 opacity-75'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={!user?.logged_in}
+                        onChange={(e) => setPrefsDraft((prev) => ({ ...prev, [item.key]: e.target.checked }))}
+                        className="mt-0.5 rounded accent-[var(--accent)]"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold">{item.label}</div>
+                        <div className="text-[11px] text-[var(--text-muted)] leading-snug mt-0.5">{item.desc}</div>
+                      </div>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Tiered AI Quota & Push Comparison */}
           <div className="card p-5 overflow-x-auto">
-            <div className="font-bold text-sm mb-3">AI 催化挖掘与推送分级权益对照</div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="font-bold text-sm">AI 催化挖掘与微信推送分级权益对照</div>
+              <span className="text-[11px] text-[var(--text-muted)]">全站客观行情永久免费 · 推送仅提供客观事实与风险红线，绝不荐股</span>
+            </div>
             <table className="w-full text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
-                  <th className="py-2">权益项目</th>
-                  <th className="py-2">免费账号</th>
-                  <th className="py-2 text-[var(--accent)]">基础会员（现有 VIP）</th>
-                  <th className="py-2 text-signal">进阶专业版（即将开放）</th>
+                  <th className="py-2 pr-3">权益项目</th>
+                  <th className="py-2 px-3">免费账号</th>
+                  <th className="py-2 px-3 text-[var(--accent)]">基础会员（Basic）</th>
+                  <th className="py-2 pl-3 text-signal">进阶专业版（Pro）</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 <tr>
-                  <td className="py-2 font-medium">全站盘面/梯队/RPS/技术分析</td>
-                  <td className="py-2">完整免费</td>
-                  <td className="py-2">完整免费</td>
-                  <td className="py-2">完整免费</td>
+                  <td className="py-2.5 pr-3 font-medium">全站盘面 / 异动监控 / RPS / 缠论 K 线</td>
+                  <td className="py-2.5 px-3">完整免费</td>
+                  <td className="py-2.5 px-3">完整免费</td>
+                  <td className="py-2.5 pl-3">完整免费</td>
                 </tr>
                 <tr>
-                  <td className="py-2 font-medium">7×24 快讯 & 公告一键催化挖掘</td>
-                  <td className="py-2">5 次 / 日</td>
-                  <td className="py-2 font-semibold text-[var(--accent)]">30 次 / 日</td>
-                  <td className="py-2 font-semibold text-signal">100 次 / 日</td>
+                  <td className="py-2.5 pr-3 font-medium">7×24 快讯 & 公告一键催化挖掘</td>
+                  <td className="py-2.5 px-3">5 次 / 日</td>
+                  <td className="py-2.5 px-3 font-semibold text-[var(--accent)]">30 次 / 日</td>
+                  <td className="py-2.5 pl-3 font-semibold text-signal">100 次 / 日</td>
                 </tr>
                 <tr>
-                  <td className="py-2 font-medium">个股 AI 龙头定位与扩散拆解</td>
-                  <td className="py-2">2 次 / 日</td>
-                  <td className="py-2 font-semibold text-[var(--accent)]">15 次 / 日</td>
-                  <td className="py-2 font-semibold text-signal">50 次 / 日</td>
+                  <td className="py-2.5 pr-3 font-medium">个股 AI 龙头定位与扩散拆解</td>
+                  <td className="py-2.5 px-3">3 次 / 日</td>
+                  <td className="py-2.5 px-3 font-semibold text-[var(--accent)]">15 次 / 日</td>
+                  <td className="py-2.5 pl-3 font-semibold text-signal">50 次 / 日</td>
                 </tr>
                 <tr>
-                  <td className="py-2 font-medium">可选 AI 模型引擎</td>
-                  <td className="py-2">MiniMax-M3.1-Flash</td>
-                  <td className="py-2">MiniMax-M3.1-Flash</td>
-                  <td className="py-2 font-semibold">Flash + MiniMax-M4 深度推理</td>
+                  <td className="py-2.5 pr-3 font-medium">可选 AI 模型引擎</td>
+                  <td className="py-2.5 px-3">MiniMax-M3.1-Flash</td>
+                  <td className="py-2.5 px-3">MiniMax-M3.1-Flash</td>
+                  <td className="py-2.5 pl-3 font-semibold">Flash + MiniMax-M4 深度推理</td>
                 </tr>
                 <tr>
-                  <td className="py-2 font-medium">每日收盘微信摘要 + 自选体检</td>
-                  <td className="py-2 text-[var(--text-faint)]">—</td>
-                  <td className="py-2 text-down font-semibold">包含</td>
-                  <td className="py-2 text-down font-semibold">包含 + 挖掘历史档案</td>
+                  <td className="py-2.5 pr-3 font-medium">交易日收盘微信 6 段式决策简报</td>
+                  <td className="py-2.5 px-3 text-[var(--text-faint)]">网页免费看公开版</td>
+                  <td className="py-2.5 px-3 text-down font-semibold">包含（含自选体检 + 公告防雷 + 偏好定制）</td>
+                  <td className="py-2.5 pl-3 text-down font-semibold">包含（全模块 + 深度模型权益）</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <div className="grid md:grid-cols-3 gap-4 tabular-nums">
-            {Object.entries(plans).map(([key, plan]) => (
-              <div
-                key={key}
-                className={`card p-5 flex flex-col justify-between gap-4 ${
-                  key === 'quarterly' ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25' : ''
-                }`}
-              >
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-base">{plan.name}</span>
-                    {key === 'quarterly' && <span className="text-[10px] px-2 py-0.5 rounded-full badge-accent font-bold">推荐</span>}
-                  </div>
-                  <div className="text-3xl font-bold">¥{plan.price_cny}</div>
-                  <div className="text-xs text-[var(--text-muted)]">
-                    {plan.months} 个月 · 折合 ¥{(plan.price_cny / plan.months).toFixed(2)} / 月
-                  </div>
-                  <ul className="pt-2 space-y-1.5 text-xs text-[var(--text-secondary)]">
-                    <li className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-down" /> 交易日收盘微信自动推送</li>
-                    <li className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-down" /> 自选池当日涨跌与榜单命中体检</li>
-                    <li className="flex items-center gap-1.5"><CheckCircle2 className="w-3.5 h-3.5 text-down" /> 复盘答卷历史命中率统计</li>
-                  </ul>
-                </div>
+          {/* Dual-Tier Subscription Plan Selector & Order Creation */}
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
                 <button
-                  onClick={() => setAuthOpen(true)}
-                  className={`w-full py-2 rounded-xl text-xs font-semibold transition-colors ${
-                    key === 'quarterly'
-                      ? 'bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white'
-                      : 'bg-[var(--bg-muted)] hover:bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                  onClick={() => setPlanTierTab('basic')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    planTierTab === 'basic'
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs'
+                      : 'text-[var(--text-secondary)]'
                   }`}
                 >
-                  {user?.logged_in ? '前往会员中心开通' : '登录后开通订阅'}
+                  基础会员（Flash + 每日微信推送）
+                </button>
+                <button
+                  onClick={() => setPlanTierTab('pro')}
+                  className={`inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    planTierTab === 'pro'
+                      ? 'bg-[var(--bg-surface)] text-signal shadow-xs'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" /> 进阶专业版（含 M4 高额度 + 微信推送）
                 </button>
               </div>
-            ))}
+
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-[var(--text-muted)]">付款方式：</span>
+                {([
+                  ['wechat', '微信支付'],
+                  ['alipay', '支付宝'],
+                ] as const).map(([m, lbl]) => (
+                  <button
+                    key={m}
+                    onClick={() => setPayMethod(m)}
+                    className={`px-2.5 py-1 rounded-lg border text-xs font-medium ${
+                      payMethod === m
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]/40 text-[var(--accent)]'
+                        : 'border-[var(--border-subtle)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {orderNotice && (
+              <div
+                className={`p-3 rounded-xl text-xs ${
+                  orderNotice.tone === 'ok' ? 'bg-[var(--down-soft)] text-down' : 'bg-[var(--up-soft)] text-up'
+                }`}
+              >
+                {orderNotice.text}
+              </div>
+            )}
+
+            <div className="grid md:grid-cols-3 gap-4 tabular-nums">
+              {visiblePlanEntries.map(([key, plan]) => {
+                const isRec = key === 'quarterly' || key === 'pro_quarterly'
+                const isPro = planTierTab === 'pro'
+                return (
+                  <div
+                    key={key}
+                    className={`card p-5 flex flex-col justify-between gap-4 ${
+                      isRec ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/25' : ''
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-base">{plan.name}</span>
+                        {isRec && (
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${isPro ? 'badge-signal' : 'badge-accent'}`}>
+                            推荐
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-3xl font-bold">¥{plan.price_cny}</div>
+                      <div className="text-xs text-[var(--text-muted)]">
+                        {plan.months} 个月 · 折合 ¥{(plan.price_cny / Math.max(1, plan.months)).toFixed(2)} / 月
+                      </div>
+                      <ul className="pt-2 space-y-1.5 text-xs text-[var(--text-secondary)]">
+                        <li className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-down shrink-0" />
+                          交易日收盘 6 段式微信决策简报
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-down shrink-0" />
+                          自选体检 + 严重异动红线 + 官方公告防雷
+                        </li>
+                        <li className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-down shrink-0" />
+                          {isPro
+                            ? '每日 100 次快讯挖掘 / 50 次个股拆解 + M4 模型'
+                            : '每日 30 次快讯挖掘 / 15 次个股拆解（Flash）'}
+                        </li>
+                      </ul>
+                    </div>
+                    <button
+                      onClick={() => handleCreateOrder(key)}
+                      disabled={orderBusyKey === key}
+                      className={`w-full py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-60 ${
+                        isRec
+                          ? 'bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white'
+                          : 'bg-[var(--bg-muted)] hover:bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {!user?.logged_in
+                        ? '登录后开通订阅'
+                        : orderBusyKey === key
+                          ? '创建订单中...'
+                          : '创建订阅订单'}
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+
+            {/* Active Payment Guide (shown when user has pending orders or just created one) */}
+            {(activeOrder || pendingOrders.length > 0) && (
+              <div className="card p-5 border-[var(--accent)]/40 bg-[var(--accent-soft)]/15 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="font-bold text-sm">待核对订单与付款指引</div>
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                    订单号：{(activeOrder || pendingOrders[0])?.order_no}
+                  </span>
+                </div>
+                <div className="grid md:grid-cols-3 gap-4 items-start text-xs">
+                  <div className="md:col-span-2 space-y-2 text-[var(--text-secondary)]">
+                    <div>
+                      <span className="text-[var(--text-muted)]">收款与核对方式：</span>
+                      <strong className="text-[var(--text-primary)]">{paymentGuide.contact}</strong>
+                    </div>
+                    <div className="leading-relaxed">{paymentGuide.note}</div>
+                    <div className="text-[11px] text-[var(--text-muted)]">
+                      应付金额：<strong className="text-[var(--text-primary)]">¥{(activeOrder || pendingOrders[0])?.amount}</strong>
+                      {' · '}
+                      支付方式：{(activeOrder || pendingOrders[0])?.payment_method === 'alipay' ? '支付宝' : '微信支付'}
+                    </div>
+                  </div>
+                  {paymentGuide.qr_url && (
+                    <div className="text-center">
+                      <img
+                        src={paymentGuide.qr_url}
+                        alt="收款码"
+                        className="w-36 h-36 mx-auto rounded-lg bg-white p-1 border border-[var(--border-subtle)] object-contain"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* User's Order History */}
+            {user?.logged_in && orders.length > 0 && (
+              <div className="card overflow-hidden">
+                <div className="px-4 py-3 border-b border-[var(--border-subtle)] font-bold text-xs">我的订阅订单记录</div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs tabular-nums">
+                    <thead>
+                      <tr className="bg-[var(--bg-subtle)] text-[var(--text-muted)] text-left border-b border-[var(--border-subtle)]">
+                        <th className="py-2 px-4">订单号</th>
+                        <th className="py-2 px-3">套餐</th>
+                        <th className="py-2 px-3 text-right">金额</th>
+                        <th className="py-2 px-3">状态</th>
+                        <th className="py-2 px-3">创建时间</th>
+                        <th className="py-2 px-4 text-right">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                      {orders.map((o: any) => {
+                        const pInfo = allPlans[o.plan_name]
+                        const statusMap: Record<string, { label: string; cls: string }> = {
+                          pending: { label: '待站长核对', cls: 'badge-signal' },
+                          confirmed: { label: '已开通', cls: 'bg-[var(--down-soft)] text-down' },
+                          cancelled: { label: '已取消', cls: 'bg-[var(--bg-muted)] text-[var(--text-muted)]' },
+                          expired: { label: '已过期', cls: 'bg-[var(--bg-muted)] text-[var(--text-muted)]' },
+                        }
+                        const st = statusMap[o.status] || { label: o.status, cls: 'bg-[var(--bg-muted)]' }
+                        return (
+                          <tr key={o.id}>
+                            <td className="py-2.5 px-4 font-mono text-[11px]">{o.order_no}</td>
+                            <td className="py-2.5 px-3 font-medium">{pInfo?.name || o.plan_name}</td>
+                            <td className="py-2.5 px-3 text-right font-bold">¥{o.amount}</td>
+                            <td className="py-2.5 px-3">
+                              <span className={`text-[11px] px-2 py-0.5 rounded font-semibold ${st.cls}`}>{st.label}</span>
+                            </td>
+                            <td className="py-2.5 px-3 text-[var(--text-muted)]">
+                              {String(o.created_at || '').slice(0, 16).replace('T', ' ')}
+                            </td>
+                            <td className="py-2.5 px-4 text-right">
+                              {o.status === 'pending' ? (
+                                <button
+                                  onClick={() => handleCancelOrder(o.id)}
+                                  className="text-[11px] text-[var(--text-muted)] hover:text-up font-medium"
+                                >
+                                  取消订单
+                                </button>
+                              ) : (
+                                <span className="text-[var(--text-faint)]">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

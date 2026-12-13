@@ -88,12 +88,23 @@ elif len(JWT_SECRET) < 32:
 
 JWT_EXPIRATION_HOURS = 24 * 7  # 7 天有效期
 
-# 订阅套餐配置
+# 订阅套餐配置（支持基础会员 basic + 进阶专业版 pro；后台可通过 site_settings 动态覆盖定价）
 VIP_PLANS = {
-    "monthly": {"name": "月度 VIP", "months": 1, "price_cny": 25, "price_usd": 25},
-    "quarterly": {"name": "季度 VIP", "months": 3, "price_cny": 60, "price_usd": 60},
-    "yearly": {"name": "年度 VIP", "months": 12, "price_cny": 200, "price_usd": 200},
+    "monthly": {"name": "基础会员 · 月卡", "tier": "basic", "months": 1, "price_cny": 25, "price_usd": 25},
+    "quarterly": {"name": "基础会员 · 季卡", "tier": "basic", "months": 3, "price_cny": 60, "price_usd": 60},
+    "yearly": {"name": "基础会员 · 年卡", "tier": "basic", "months": 12, "price_cny": 200, "price_usd": 200},
+    "pro_monthly": {"name": "进阶专业版 · 月卡", "tier": "pro", "months": 1, "price_cny": 68, "price_usd": 68},
+    "pro_quarterly": {"name": "进阶专业版 · 季卡", "tier": "pro", "months": 3, "price_cny": 168, "price_usd": 168},
+    "pro_yearly": {"name": "进阶专业版 · 年卡", "tier": "pro", "months": 12, "price_cny": 580, "price_usd": 580},
 }
+
+
+def get_plan_tier(plan_name: str) -> str:
+    """根据 plan_name 识别会员档位：pro / basic。"""
+    p = str(plan_name or "").strip().lower()
+    if p.startswith("pro_") or p == "pro" or "进阶" in p:
+        return "pro"
+    return "basic"
 
 
 def _b64url_encode(data: bytes) -> str:
@@ -293,8 +304,19 @@ def get_plan_info(plan_key: str) -> Optional[Dict[str, Any]]:
 
 
 def get_all_plans() -> Dict[str, Any]:
-    """获取全部套餐配置"""
-    return VIP_PLANS
+    """获取全部套餐配置（叠加 site_settings 中的动态定价覆盖，无库时返回默认）。"""
+    plans = {k: dict(v) for k, v in VIP_PLANS.items()}
+    try:
+        raw, err = database.get_site_setting("plan_prices_json", None)
+        if not err and raw:
+            overrides = json.loads(raw) if isinstance(raw, str) else raw
+            if isinstance(overrides, dict):
+                for k, v in overrides.items():
+                    if k in plans and isinstance(v, (int, float)) and v > 0:
+                        plans[k]["price_cny"] = round(float(v), 2)
+    except Exception:
+        pass
+    return plans
 
 
 # ==================== 密码修改 与 忘记密码 ====================

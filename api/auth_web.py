@@ -63,7 +63,7 @@ def load_secrets_into_env() -> None:
             import json
             bdata = json.loads(batch_secrets.read_text(encoding="utf-8"))
             if isinstance(bdata, dict):
-                for key in ("MINIMAX_API_KEY", "MINIMAX_API_BASE", "DEEPSEEK_API_KEY", "REVIEW_AI_PROVIDER"):
+                for key in ("MINIMAX_API_KEY", "MINIMAX_API_BASE", "DEEPSEEK_API_KEY", "REVIEW_AI_PROVIDER", "WXPUSHER_APP_TOKEN"):
                     if bdata.get(key) and not os.environ.get(key):
                         os.environ[key] = str(bdata[key])
         except Exception:
@@ -142,15 +142,21 @@ def build_user_profile(user_ctx: dict[str, Any]) -> dict[str, Any]:
             wx_uid = database.get_user_wxpusher_uid(uid) or ""
         except Exception:
             wx_uid = ""
+    is_vip = bool(vip_detail.get("is_vip") or user_ctx["is_admin"])
+    plan_name = str(vip_detail.get("plan_name") or "")
+    vip_tier = "pro" if user_ctx["is_admin"] else (auth.get_plan_tier(plan_name) if is_vip else "free")
     return {
         "logged_in": True,
         "user_id": uid,
         "email": user_ctx["email"],
         "is_admin": user_ctx["is_admin"],
-        "is_vip": bool(vip_detail.get("is_vip") or user_ctx["is_admin"]),
+        "is_vip": is_vip,
+        "vip_tier": vip_tier,
+        "vip_plan_name": auth.get_plan_display_name(plan_name) if plan_name else ("管理员" if user_ctx["is_admin"] else ""),
         "vip_remaining_days": int(vip_detail.get("remaining_days") or 0),
         "vip_expires_at": vip_detail.get("expires_at"),
         "wx_bound": bool(wx_uid),
+        "wx_uid_tail": str(wx_uid)[-6:] if wx_uid else "",
         "watchlist": watchlist,
         "supabase_ready": is_supabase_configured(),
     }

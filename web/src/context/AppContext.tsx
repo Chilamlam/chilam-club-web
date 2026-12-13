@@ -17,11 +17,14 @@ export interface UserProfile {
   email?: string
   is_admin: boolean
   is_vip: boolean
+  vip_tier?: 'free' | 'basic' | 'pro'
+  vip_plan_name?: string
   vip_remaining_days?: number
   vip_expires_at?: string | null
   wx_bound?: boolean
+  wx_uid_tail?: string
   watchlist?: string[]
-  plans?: Record<string, { name: string; months: number; price_cny: number }>
+  plans?: Record<string, { name: string; tier?: string; months: number; price_cny: number }>
   supabase_ready?: boolean
 }
 

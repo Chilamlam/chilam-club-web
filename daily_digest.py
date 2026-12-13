@@ -489,36 +489,92 @@ def _post_json(url: str, body: dict, timeout: int = 15) -> tuple[bool, str]:
         return False, str(e)
 
 
+def _gather_watchlist_notices(rec: list[dict], target_date: str = "") -> dict[str, list[dict]]:
+    """Fetch recent official exchange notices for unique VIP watchlist stocks (max 30 codes)."""
+    unique_codes: list[str] = []
+    for r in rec or []:
+        for c in (r.get("watchlist") or [])[:10]:
+            b = dg._bare(c)
+            if b and len(b) == 6 and b.isdigit() and b not in unique_codes:
+                unique_codes.append(b)
+    if not unique_codes:
+        return {}
+    try:
+        from api.resilient_feeds import fetch_stock_notices
+    except Exception:
+        return {}
+
+    cutoff = ""
+    if len(target_date) == 8 and target_date.isdigit():
+        d0 = datetime.datetime.strptime(target_date, "%Y%m%d").date()
+        cutoff = (d0 - datetime.timedelta(days=2)).isoformat()
+    else:
+        cutoff = (_bj_now().date() - datetime.timedelta(days=2)).isoformat()
+
+    out: dict[str, list[dict]] = {}
+    for code6 in unique_codes[:30]:
+        try:
+            items = fetch_stock_notices(code6, page_size=5) or []
+            recent = [it for it in items if str(it.get("date") or "")[:10] >= cutoff]
+            if recent:
+                out[code6] = recent[:3]
+        except Exception:
+            continue
+    return out
+
+
+def _load_user_push_prefs(rec: list[dict]) -> dict[int, dict[str, bool]]:
+    """Batch-read per-user push preferences from Supabase site_settings (zero schema migration)."""
+    uids = sorted({int(r["user_id"]) for r in (rec or []) if r.get("user_id")})
+    if not uids:
+        return {}
+    try:
+        import database
+        keys = [f"user_push_prefs:{u}" for u in uids]
+        vals, err = database.get_site_settings(keys)
+        if err or not isinstance(vals, dict):
+            return {}
+        out: dict[int, dict[str, bool]] = {}
+        for u in uids:
+            raw = vals.get(f"user_push_prefs:{u}")
+            if raw:
+                parsed = json.loads(raw) if isinstance(raw, str) else raw
+                if isinstance(parsed, dict):
+                    out[u] = {str(k): bool(v) for k, v in parsed.items()}
+        return out
+    except Exception:
+        return {}
+
+
 def send_wxpusher(rec: list[dict], pct_map: dict, base: dict,
                   done: dict | None = None) -> tuple[str | None, list]:
     """用户投递主通道。返回 (失败说明或 None, [(uid, 内容指纹), ...] 成功清单)。
 
-    分两批发，原因是内容不同而不是为了省请求数：
-      · 有自选股的用户 → 每人单独渲染（个性化段是付费的核心价值，必须一人一份）
-      · 无自选股的用户 → 共用 base 正文，可以合并成一次请求（最多 2000 UID）
-
-    未绑定微信的用户在这里被跳过而不是报错——他们只是还没扫码，不是故障。
-
-    `done` 是「今天已经收到过这份内容的 uid → 指纹」映射（来自账本）。
-    指纹一致的 uid 会被跳过，避免同一天被平台重复触发的跑批反复轰炸；
-    指纹不同（内容更新了、或他改了自选股）则照发。
+    支持：
+      · 有自选股或自定义推送偏好的用户 → 一人一份个性化渲染（含自选异动红线 + 站内信号 + 当日公告防雷）
+      · 无自选股且使用默认偏好的用户 → 共用 base 正文合并投递
     """
     import wxpusher as wx
     if not wx.app_token():
         return None, []                               # 未配置 = 跳过，不算失败
 
     done = done or {}
+    prefs_by_uid = _load_user_push_prefs(rec)
+    notices_map = _gather_watchlist_notices(rec, target_date=str(base.get("date") or ""))
+
     extra = [u.strip() for u in _env("WXPUSHER_TEST_UID").split(",") if u.strip()]
-    targets = [(r["wxpusher_uid"], r.get("watchlist") or [])
-               for r in (rec or []) if r.get("wxpusher_uid")]
-    targets += [(u, []) for u in extra]
+    targets = [
+        (r["wxpusher_uid"], r.get("watchlist") or [], prefs_by_uid.get(int(r["user_id"])) if r.get("user_id") else None)
+        for r in (rec or []) if r.get("wxpusher_uid")
+    ]
+    targets += [(u, [], None) for u in extra]
     # 同一个 UID 只发一次（调试 UID 可能与真实订阅重合）
     seen, dedup = set(), []
-    for uid, wl in targets:
+    for uid, wl, pr in targets:
         if uid in seen:
             continue
         seen.add(uid)
-        dedup.append((uid, wl))
+        dedup.append((uid, wl, pr))
 
     if not dedup:
         print("ℹ️ WxPusher 已配置但没有可投递对象（无人绑定微信，且未设 WXPUSHER_TEST_UID）")
@@ -526,20 +582,16 @@ def send_wxpusher(rec: list[dict], pct_map: dict, base: dict,
 
     ok_all, bad_all, marks = [], [], []
     skipped = []
-    # 个性化段是付费用户唯一独占的内容。只打「投递成功 N/N」看不出他们收到的是
-    # 个性化版还是通用版——个性化渲染成空时，用户照样收到一条「成功」的通用摘要，
-    # 日志毫无异常。故两类分别计数，并单独记录「本该个性化却降级」。
     n_person_ok, n_plain_ok, degraded = 0, 0, []
 
-    # 个性化：一人一份
-    for uid, wl in [(u, w) for u, w in dedup if w]:
-        p = dg.build_markdown(watchlist=wl, pct_map=pct_map)
+    # 个性化（有自选股或自定义偏好）：一人一份
+    for uid, wl, pr in [(u, w, p) for u, w, p in dedup if (w or p)]:
+        p = dg.build_markdown(watchlist=wl, pct_map=pct_map, prefs=pr, notices_map=notices_map)
         fp = _fingerprint(p["markdown"])
         if ledger_seen(done, uid) == fp:
             skipped.append(uid)
             continue
-        # 有自选股却没渲染出自选段 = 已降级为通用版，必须显式记录而不是静默投递
-        if "你的池子" not in p["markdown"]:
+        if wl and (not pr or pr.get("watchlist", True)) and "你的池子" not in p["markdown"]:
             degraded.append(f"…{uid[-6:]}（自选 {len(wl)} 只）")
         o, b = wx.send_to_uids([uid], p["markdown"], p["plain"])
         ok_all += o
@@ -550,8 +602,8 @@ def send_wxpusher(rec: list[dict], pct_map: dict, base: dict,
 
     # 通用：合并一次
     base_fp = _fingerprint(base["markdown"])
-    plain_uids = [u for u, w in dedup if not w and ledger_seen(done, u) != base_fp]
-    skipped += [u for u, w in dedup if not w and ledger_seen(done, u) == base_fp]
+    plain_uids = [u for u, w, p in dedup if not w and not p and ledger_seen(done, u) != base_fp]
+    skipped += [u for u, w, p in dedup if not w and not p and ledger_seen(done, u) == base_fp]
     if plain_uids:
         o, b = wx.send_to_uids(plain_uids, base["markdown"], base["plain"])
         ok_all += o

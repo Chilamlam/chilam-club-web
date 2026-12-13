@@ -239,6 +239,93 @@ class TestApiV2(unittest.TestCase):
         self.assertEqual(res["next_boundary"]["trigger_price"], 20.0)
         self.assertTrue(res["next_boundary"]["within_limit"])
 
+    def test_v2_digest_sections_prefs_and_notices(self):
+        import digest as dg
+        notices_map = {
+            "600519": [
+                {"date": "2026-12-11", "title": "关于2026年度经营情况的自愿性信息披露公告"},
+            ],
+        }
+        payload = dg.build_markdown(
+            watchlist=["600519.SH", "002268.SZ"],
+            pct_map={"600519": 1.25, "002268": 5.04},
+            prefs={"watchlist": True, "watchlist_notices": True, "scorecard": False},
+            notices_map=notices_map,
+        )
+        self.assertTrue(payload["has_content"])
+        md = payload["markdown"]
+        self.assertIn("你的池子今日体检", md)
+        self.assertIn("自选最新交易所公告（防雷速览）", md)
+        self.assertIn("关于2026年度经营情况的自愿性信息披露公告", md)
+        self.assertIn("盘面与接力体感", md)
+        self.assertIn("战法与榜单结构分布（去噪汇总）", md)
+        self.assertIn("https://chilam.club/", md)
+        self.assertNotIn("榜单历史 5 日超额", md)
+        # Ensure notices toggle turns off official notice block
+        payload_no_notice = dg.build_markdown(
+            watchlist=["600519.SH"],
+            pct_map={"600519": 1.25},
+            prefs={"watchlist": True, "watchlist_notices": False},
+            notices_map=notices_map,
+        )
+        self.assertNotIn("自选最新交易所公告（防雷速览）", payload_no_notice["markdown"])
+
+    def test_dual_tier_plans_and_portal_auth_guards(self):
+        import auth
+        from api import ai_mining
+        plans = auth.get_all_plans()
+        for k in ("monthly", "quarterly", "yearly"):
+            self.assertIn(k, plans)
+            self.assertEqual(auth.get_plan_tier(k), "basic")
+        for k in ("pro_monthly", "pro_quarterly", "pro_yearly"):
+            self.assertIn(k, plans)
+            self.assertEqual(auth.get_plan_tier(k), "pro")
+        self.assertEqual(
+            ai_mining._tier_for_user({"logged_in": True, "is_vip": True, "vip_tier": "pro"}),
+            "pro",
+        )
+        self.assertEqual(
+            ai_mining._tier_for_user({"logged_in": True, "is_vip": True, "vip_tier": "basic"}),
+            "basic",
+        )
+        # Unauthenticated guards
+        st_m, data_m = call_json("GET", "/api/v2/member/status")
+        self.assertEqual(st_m, 401)
+        self.assertFalse(data_m["ok"])
+        st_a, data_a = call_json("GET", "/api/v2/admin/overview")
+        self.assertEqual(st_a, 401)
+        self.assertFalse(data_a["ok"])
+        # Authenticated non-admin must get 403 on admin endpoint
+        user_tok = auth.create_jwt_token(999, "normal@example.com", is_admin=False)
+        async def _req_with_auth():
+            scope = {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": "/api/v2/admin/overview",
+                "raw_path": b"/api/v2/admin/overview",
+                "query_string": b"",
+                "headers": [(b"authorization", f"Bearer {user_tok}".encode("utf-8"))],
+                "server": ("127.0.0.1", 8000),
+                "client": ("127.0.0.1", 12345),
+            }
+            status_box = [0]
+            chunks = []
+            async def receive():
+                return {"type": "http.request", "body": b"", "more_body": False}
+            async def send(msg):
+                if msg["type"] == "http.response.start":
+                    status_box[0] = msg["status"]
+                elif msg["type"] == "http.response.body":
+                    chunks.append(msg.get("body", b""))
+            await app(scope, receive, send)
+            return status_box[0], json.loads(b"".join(chunks).decode("utf-8"))
+        st_f, data_f = asyncio.run(_req_with_auth())
+        self.assertEqual(st_f, 403)
+        self.assertFalse(data_f["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

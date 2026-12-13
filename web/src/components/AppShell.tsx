@@ -282,12 +282,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="p-3 border-t border-white/10 space-y-2">
+          {user?.is_admin && (
+            <NavLink
+              to="/admin"
+              className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-xs font-semibold text-amber-300 border border-amber-400/30 transition-colors"
+            >
+              <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>站长管理后台</span>
+            </NavLink>
+          )}
           <NavLink
             to="/watchlist?tab=membership"
             className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/6 hover:bg-white/10 text-xs font-medium text-[#e2e8f0] border border-white/10 transition-colors"
           >
             <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>收盘摘要微信推送</span>
+            <span>会员与微信推送</span>
           </NavLink>
 
           <button

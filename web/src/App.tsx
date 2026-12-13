@@ -9,6 +9,7 @@ const StocksPage = lazy(() => import('./pages/StocksPage').then((m) => ({ defaul
 const ReviewPage = lazy(() => import('./pages/ReviewPage').then((m) => ({ default: m.ReviewPage })))
 const WatchlistPage = lazy(() => import('./pages/WatchlistPage').then((m) => ({ default: m.WatchlistPage })))
 const ToolboxPage = lazy(() => import('./pages/ToolboxPage').then((m) => ({ default: m.ToolboxPage })))
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })))
 
 function RouteFallback() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
               <Route path="/review" element={<ReviewPage />} />
               <Route path="/watchlist" element={<WatchlistPage />} />
               <Route path="/toolbox" element={<ToolboxPage />} />
+              <Route path="/admin" element={<AdminPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>

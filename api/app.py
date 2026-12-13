@@ -30,7 +30,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import ai_mining, auth_web, industry_drill, resilient_feeds, services, store  # noqa: E402
+from api import ai_mining, auth_web, industry_drill, portal, resilient_feeds, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -409,6 +409,177 @@ async def api_feedback_submit(request: Request) -> JSONResponse:
         return _json({"ok": False, "error": "反馈提交暂时失败，请稍后重试。"}, status_code=500)
 
 
+# ==================== Member Self-Service (Push Binding, Prefs, Orders) ====================
+
+def _require_login(request: Request) -> tuple[dict | None, JSONResponse | None]:
+    u = auth_web.current_user(request)
+    if not u:
+        return None, _json({"ok": False, "error": "请先登录账号。"}, status_code=401)
+    return u, None
+
+
+def _require_admin(request: Request) -> tuple[dict | None, JSONResponse | None]:
+    u = auth_web.current_user(request)
+    if not u:
+        return None, _json({"ok": False, "error": "请先登录管理员账号。"}, status_code=401)
+    if not u.get("is_admin"):
+        return None, _json({"ok": False, "error": "无管理员权限。"}, status_code=403)
+    return u, None
+
+
+def api_member_status(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    return _json(portal.get_member_status(u))
+
+
+def api_member_wx_qrcode(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    res, code = portal.create_wx_qrcode(u)
+    return _json(res, status_code=code)
+
+
+async def api_member_wx_confirm(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    body = await request.json()
+    res, code = await asyncio.to_thread(portal.confirm_wx_qrcode, u, str(body.get("code") or ""))
+    return _json(res, status_code=code)
+
+
+def api_member_wx_unbind(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    res, code = portal.unbind_wx(u)
+    return _json(res, status_code=code)
+
+
+async def api_member_push_prefs(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    body = await request.json()
+    ok, prefs, msg = await asyncio.to_thread(portal.save_user_push_prefs, u["user_id"], body if isinstance(body, dict) else {})
+    return _json({"ok": ok, "prefs": prefs, "message": msg}, status_code=200 if ok else 500)
+
+
+async def api_member_push_test(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    res, code = await asyncio.to_thread(portal.send_member_test_push, u)
+    return _json(res, status_code=code)
+
+
+async def api_member_create_order(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    body = await request.json()
+    res, code = await asyncio.to_thread(
+        portal.create_member_order,
+        u,
+        str(body.get("plan_key") or ""),
+        str(body.get("payment_method") or "wechat"),
+    )
+    return _json(res, status_code=code)
+
+
+def api_member_cancel_order(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    pid = int(request.path_params["payment_id"])
+    res, code = portal.cancel_member_order(u, pid)
+    return _json(res, status_code=code)
+
+
+# ==================== Admin Console (is_admin=True ONLY) ====================
+
+def api_admin_overview(request: Request) -> JSONResponse:
+    _, err = _require_admin(request)
+    if err:
+        return err
+    return _json(portal.get_admin_overview())
+
+
+async def api_admin_grant_vip(request: Request) -> JSONResponse:
+    _, err = _require_admin(request)
+    if err:
+        return err
+    uid = int(request.path_params["user_id"])
+    body = await request.json()
+    res, code = await asyncio.to_thread(
+        portal.admin_grant_vip,
+        uid,
+        str(body.get("plan_key") or "monthly"),
+        body.get("months"),
+    )
+    return _json(res, status_code=code)
+
+
+def api_admin_confirm_payment(request: Request) -> JSONResponse:
+    admin_u, err = _require_admin(request)
+    if err:
+        return err
+    pid = int(request.path_params["payment_id"])
+    res, code = portal.admin_confirm_payment(pid, admin_u["user_id"])
+    return _json(res, status_code=code)
+
+
+def api_admin_cancel_payment(request: Request) -> JSONResponse:
+    _, err = _require_admin(request)
+    if err:
+        return err
+    pid = int(request.path_params["payment_id"])
+    ok = database.cancel_payment(pid)
+    return _json({"ok": ok, "message": "订单已取消" if ok else "取消失败"}, status_code=200 if ok else 400)
+
+
+def api_admin_restore_payment(request: Request) -> JSONResponse:
+    _, err = _require_admin(request)
+    if err:
+        return err
+    pid = int(request.path_params["payment_id"])
+    ok, msg = database.restore_payment_to_pending(pid)
+    return _json({"ok": ok, "message": msg}, status_code=200 if ok else 400)
+
+
+def api_admin_handle_feedback(request: Request) -> JSONResponse:
+    _, err = _require_admin(request)
+    if err:
+        return err
+    fb_id = int(request.path_params["fb_id"])
+    ok = database.mark_site_feedback_handled(fb_id)
+    return _json({"ok": ok, "message": "已标记处理" if ok else "更新失败"}, status_code=200 if ok else 400)
+
+
+async def api_admin_save_settings(request: Request) -> JSONResponse:
+    admin_u, err = _require_admin(request)
+    if err:
+        return err
+    body = await request.json()
+    res, code = await asyncio.to_thread(portal.admin_save_settings, body if isinstance(body, dict) else {}, admin_u["email"])
+    return _json(res, status_code=code)
+
+
+async def api_admin_push_preview(request: Request) -> JSONResponse:
+    admin_u, err = _require_admin(request)
+    if err:
+        return err
+    body = await request.json()
+    wl = body.get("watchlist") if isinstance(body.get("watchlist"), list) else []
+    prefs = body.get("prefs") if isinstance(body.get("prefs"), dict) else None
+    send_to_me = bool(body.get("send_to_me"))
+    res, code = await asyncio.to_thread(portal.admin_preview_or_send_push, admin_u, wl, prefs, send_to_me)
+    return _json(res, status_code=code)
+
+
 # ==================== SPA Fallback Serving ====================
 
 async def spa_fallback(request: Request) -> Response:
@@ -453,6 +624,22 @@ routes = [
     Route("/api/v2/ai/mine-stock", api_ai_mine_stock, methods=["POST"]),
     Route("/api/v2/ai/stock-cache/{symbol:str}", api_ai_stock_cache, methods=["GET"]),
     Route("/api/v2/feedback", api_feedback_submit, methods=["POST"]),
+    Route("/api/v2/member/status", api_member_status, methods=["GET"]),
+    Route("/api/v2/member/push/qrcode", api_member_wx_qrcode, methods=["POST"]),
+    Route("/api/v2/member/push/confirm", api_member_wx_confirm, methods=["POST"]),
+    Route("/api/v2/member/push/unbind", api_member_wx_unbind, methods=["POST"]),
+    Route("/api/v2/member/push/prefs", api_member_push_prefs, methods=["PUT"]),
+    Route("/api/v2/member/push/test", api_member_push_test, methods=["POST"]),
+    Route("/api/v2/member/orders", api_member_create_order, methods=["POST"]),
+    Route("/api/v2/member/orders/{payment_id:int}/cancel", api_member_cancel_order, methods=["POST"]),
+    Route("/api/v2/admin/overview", api_admin_overview, methods=["GET"]),
+    Route("/api/v2/admin/users/{user_id:int}/grant-vip", api_admin_grant_vip, methods=["POST"]),
+    Route("/api/v2/admin/payments/{payment_id:int}/confirm", api_admin_confirm_payment, methods=["POST"]),
+    Route("/api/v2/admin/payments/{payment_id:int}/cancel", api_admin_cancel_payment, methods=["POST"]),
+    Route("/api/v2/admin/payments/{payment_id:int}/restore", api_admin_restore_payment, methods=["POST"]),
+    Route("/api/v2/admin/feedback/{fb_id:int}/handle", api_admin_handle_feedback, methods=["POST"]),
+    Route("/api/v2/admin/settings", api_admin_save_settings, methods=["PUT"]),
+    Route("/api/v2/admin/push/preview", api_admin_push_preview, methods=["POST"]),
 ]
 
 if (WEB_DIST / "assets").is_dir():
