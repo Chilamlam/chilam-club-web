@@ -398,6 +398,12 @@ class TestApiV2(unittest.TestCase):
             self.assertIsNotNone(sub)
             self.assertTrue(mock_sup.called)
 
+        # 4b. Timezone-aware PostgreSQL TIMESTAMPTZ (+00:00) must calculate remaining_days cleanly
+        with patch.object(database, "get_active_subscription", return_value={"plan_name": "pro_yearly", "expires_at": "2027-12-08T11:30:00.123456+00:00"}):
+            rem = database.get_vip_remaining_days(72)
+            self.assertIsNotNone(rem)
+            self.assertGreater(rem, 300)
+
         # 5. P0 #2: Allowlisted QR image endpoint serves wechat/alipay and rejects unknown
         st_wx, hdr_wx, body_wx = asyncio.run(_asgi_request("GET", "/api/v2/payment-qr/wechat"))
         self.assertEqual(st_wx, 200)

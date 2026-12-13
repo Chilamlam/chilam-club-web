@@ -741,8 +741,11 @@ def confirm_payment(payment_id: int, admin_id: int = None) -> Optional[Dict[str,
     current_expires = None
     if existing and isinstance(existing, list) and len(existing) > 0:
         try:
-            exp_str = existing[0]["expires_at"].replace("Z", "")
-            current_expires = datetime.fromisoformat(exp_str)
+            exp_str = str(existing[0]["expires_at"]).replace("Z", "+00:00")
+            parsed_exp = datetime.fromisoformat(exp_str)
+            if parsed_exp.tzinfo is not None:
+                parsed_exp = parsed_exp.astimezone(timezone.utc).replace(tzinfo=None)
+            current_expires = parsed_exp
         except Exception:
             current_expires = None
 
@@ -797,10 +800,12 @@ def get_vip_remaining_days(user_id: int) -> Optional[int]:
     if not sub:
         return None
     try:
-        exp_str = sub["expires_at"].replace("Z", "")
+        exp_str = str(sub["expires_at"]).replace("Z", "+00:00")
         exp_dt = datetime.fromisoformat(exp_str)
-        delta = exp_dt - datetime.utcnow()
-        return max(delta.days, 0)
+        if exp_dt.tzinfo is None:
+            exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+        delta = exp_dt - datetime.now(timezone.utc)
+        return max(delta.days + (1 if delta.seconds > 0 else 0), 0)
     except Exception:
         return None
 
