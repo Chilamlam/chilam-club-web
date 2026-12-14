@@ -13,11 +13,14 @@ import {
   Crown,
   KeyRound,
   Copy,
+  ChevronRight,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet, apiSend } from '../lib/api'
 
 type AdminTab = 'users' | 'payments' | 'feedback' | 'push_settings'
+type UserFilter = 'all' | 'vip' | 'pro' | 'wx'
+type FeedbackFilter = 'all' | 'unhandled' | 'handled'
 
 export function AdminPage() {
   const { user, setAuthOpen, showToast } = useApp()
@@ -26,6 +29,9 @@ export function AdminPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [userSearch, setUserSearch] = useState('')
+  const [userFilter, setUserFilter] = useState<UserFilter>('all')
+  const [feedbackFilter, setFeedbackFilter] = useState<FeedbackFilter>('all')
+  const [handlingFbId, setHandlingFbId] = useState<number | null>(null)
 
   // Grant VIP modal state
   const [grantUser, setGrantUser] = useState<any>(null)
@@ -84,14 +90,26 @@ export function AdminPage() {
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase()
     const list: any[] = data?.users || []
-    if (!q) return list
-    return list.filter(
-      (u) =>
+    return list.filter((u) => {
+      if (userFilter === 'vip' && (!u.is_vip || u.is_admin)) return false
+      if (userFilter === 'pro' && (u.vip_tier !== 'pro' || u.is_admin)) return false
+      if (userFilter === 'wx' && !u.wx_bound) return false
+      if (!q) return true
+      return (
         String(u.email || '').toLowerCase().includes(q) ||
         String(u.id).includes(q) ||
         String(u.plan_name || '').toLowerCase().includes(q)
-    )
-  }, [data, userSearch])
+      )
+    })
+  }, [data, userSearch, userFilter])
+
+  const filteredFeedback = useMemo(() => {
+    const list: any[] = [...(data?.feedback || [])]
+    list.sort((a, b) => Number(Boolean(a.handled)) - Number(Boolean(b.handled)))
+    if (feedbackFilter === 'unhandled') return list.filter((f) => !f.handled)
+    if (feedbackFilter === 'handled') return list.filter((f) => Boolean(f.handled))
+    return list
+  }, [data, feedbackFilter])
 
   if (!user?.logged_in) {
     return (
@@ -166,12 +184,15 @@ export function AdminPage() {
   }
 
   const handleFeedbackDone = async (fbId: number) => {
+    setHandlingFbId(fbId)
     try {
       await apiSend(`/api/v2/admin/feedback/${fbId}/handle`, 'POST', {})
       showToast('已标记处理')
       await loadOverview()
     } catch (ex: any) {
       showToast(ex?.message || '操作失败')
+    } finally {
+      setHandlingFbId(null)
     }
   }
 
@@ -247,30 +268,95 @@ export function AdminPage() {
 
       {/* Summary KPI Row */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 tabular-nums">
-        <div className="card p-3.5">
+        <button
+          type="button"
+          onClick={() => {
+            setTab('users')
+            setUserFilter('all')
+          }}
+          className={`card p-3.5 text-left cursor-pointer transition-all hover:border-[var(--accent)] ${
+            tab === 'users' && userFilter === 'all' ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/20' : ''
+          }`}
+        >
           <div className="text-xs text-[var(--text-muted)]">注册用户</div>
           <div className="text-xl font-bold mt-1">{s.total_users ?? '—'}</div>
-        </div>
-        <div className="card p-3.5">
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTab('users')
+            setUserFilter('vip')
+          }}
+          className={`card p-3.5 text-left cursor-pointer transition-all hover:border-[var(--accent)] ${
+            tab === 'users' && userFilter === 'vip' ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/20' : ''
+          }`}
+        >
           <div className="text-xs text-[var(--text-muted)]">有效会员</div>
           <div className="text-xl font-bold mt-1 text-[var(--accent)]">{s.vip_users ?? '—'}</div>
-        </div>
-        <div className="card p-3.5">
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTab('users')
+            setUserFilter('pro')
+          }}
+          className={`card p-3.5 text-left cursor-pointer transition-all hover:border-[var(--accent)] ${
+            tab === 'users' && userFilter === 'pro' ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/20' : ''
+          }`}
+        >
           <div className="text-xs text-[var(--text-muted)]">进阶 Pro</div>
           <div className="text-xl font-bold mt-1 text-signal">{s.pro_users ?? '—'}</div>
-        </div>
-        <div className="card p-3.5">
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTab('users')
+            setUserFilter('wx')
+          }}
+          className={`card p-3.5 text-left cursor-pointer transition-all hover:border-[var(--accent)] ${
+            tab === 'users' && userFilter === 'wx' ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/20' : ''
+          }`}
+        >
           <div className="text-xs text-[var(--text-muted)]">已绑微信推送</div>
           <div className="text-xl font-bold mt-1 text-down">{s.wx_bound_users ?? '—'}</div>
-        </div>
-        <div className="card p-3.5">
-          <div className="text-xs text-[var(--text-muted)]">待确认订单</div>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('payments')}
+          className={`card p-3.5 text-left cursor-pointer transition-all hover:border-[var(--accent)] ${
+            tab === 'payments' ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/20' : ''
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1 text-xs text-[var(--text-muted)]">
+            <span>待确认订单</span>
+            {(s.pending_payments || 0) > 0 && (
+              <span className="inline-flex items-center text-[11px] font-semibold text-up">
+                去审核 <ChevronRight className="w-3 h-3" />
+              </span>
+            )}
+          </div>
           <div className={`text-xl font-bold mt-1 ${(s.pending_payments || 0) > 0 ? 'text-up' : ''}`}>{s.pending_payments ?? '—'}</div>
-        </div>
-        <div className="card p-3.5">
-          <div className="text-xs text-[var(--text-muted)]">未处理反馈</div>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setTab('feedback')
+            setFeedbackFilter((s.unhandled_feedback || 0) > 0 ? 'unhandled' : 'all')
+          }}
+          className={`card p-3.5 text-left cursor-pointer transition-all hover:border-[var(--accent)] ${
+            tab === 'feedback' ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]/20' : ''
+          }`}
+        >
+          <div className="flex items-center justify-between gap-1 text-xs text-[var(--text-muted)]">
+            <span>未处理反馈</span>
+            {(s.unhandled_feedback || 0) > 0 && (
+              <span className="inline-flex items-center text-[11px] font-semibold text-signal">
+                去处理 <ChevronRight className="w-3 h-3" />
+              </span>
+            )}
+          </div>
           <div className={`text-xl font-bold mt-1 ${(s.unhandled_feedback || 0) > 0 ? 'text-signal' : ''}`}>{s.unhandled_feedback ?? '—'}</div>
-        </div>
+        </button>
       </div>
 
       {/* Tabs */}
@@ -298,7 +384,18 @@ export function AdminPage() {
       {tab === 'users' && (
         <div className="card p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-bold text-sm">用户列表与权益管理</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-bold text-sm">用户列表与权益管理</h2>
+              {userFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setUserFilter('all')}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent)] text-[11px] font-semibold"
+                >
+                  筛选：{userFilter === 'vip' ? '有效会员' : userFilter === 'pro' ? '进阶 Pro' : '已绑微信推送'} ×
+                </button>
+              )}
+            </div>
             <input
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
@@ -485,29 +582,60 @@ export function AdminPage() {
       {/* TAB 3: Feedback Inbox */}
       {tab === 'feedback' && (
         <div className="card p-4 sm:p-5 space-y-3">
-          <h2 className="font-bold text-sm">用户反馈与数据纠错收件箱</h2>
-          {(data?.feedback || []).length === 0 ? (
-            <div className="py-8 text-center text-xs text-[var(--text-muted)]">暂无用户反馈。</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-bold text-sm">用户反馈与数据纠错收件箱</h2>
+            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs">
+              {([
+                ['all', `全部 (${(data?.feedback || []).length})`],
+                ['unhandled', `未处理 (${s.unhandled_feedback ?? 0})`],
+                ['handled', `已处理 (${Math.max(0, (data?.feedback || []).length - (s.unhandled_feedback || 0))})`],
+              ] as const).map(([fk, label]) => (
+                <button
+                  key={fk}
+                  type="button"
+                  onClick={() => setFeedbackFilter(fk)}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                    feedbackFilter === fk ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {filteredFeedback.length === 0 ? (
+            <div className="py-8 text-center text-xs text-[var(--text-muted)]">
+              {feedbackFilter === 'unhandled' ? '当前没有未处理的反馈。' : '暂无用户反馈。'}
+            </div>
           ) : (
             <div className="divide-y divide-[var(--border-subtle)] text-xs">
-              {data.feedback.map((f: any) => (
+              {filteredFeedback.map((f: any) => (
                 <div key={f.id} className="py-3 flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1 flex-1 min-w-[240px]">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="px-2 py-0.5 rounded badge-accent font-semibold">{f.category || '建议'}</span>
                       <span className="text-[var(--text-muted)]">页面：{f.page || '—'}</span>
+                      {f.section && <span className="text-[var(--text-muted)]">模块：{f.section}</span>}
                       <span className="text-[var(--text-faint)]">{String(f.created_at || '').slice(0, 16).replace('T', ' ')}</span>
-                      {f.handled && <span className="px-1.5 py-0.5 rounded badge-down font-semibold">已处理</span>}
+                      {f.handled ? (
+                        <span className="px-1.5 py-0.5 rounded badge-down font-semibold">
+                          已处理{f.handled_by ? ` · ${f.handled_by}` : ''}
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded badge-signal font-semibold">待处理</span>
+                      )}
                     </div>
-                    <p className="text-sm text-[var(--text-primary)] leading-relaxed">{f.message}</p>
+                    <p className="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap">{f.message}</p>
                     {f.contact && <div className="text-[11px] text-[var(--text-muted)]">联系方式：{f.contact}</div>}
                   </div>
                   {!f.handled && (
                     <button
+                      type="button"
+                      disabled={handlingFbId === f.id}
                       onClick={() => handleFeedbackDone(f.id)}
-                      className="px-3 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-semibold hover:bg-[var(--accent)] hover:text-white"
+                      className="px-3 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-semibold hover:bg-[var(--accent)] hover:text-white cursor-pointer disabled:opacity-50"
                     >
-                      标记已处理
+                      {handlingFbId === f.id ? '处理中…' : '标记已处理'}
                     </button>
                   )}
                 </div>
