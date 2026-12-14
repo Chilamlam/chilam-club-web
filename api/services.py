@@ -165,8 +165,9 @@ def _resolve_relay_temperature(
     ladder_date: str,
     live_snap: dict | None,
     use_live: bool,
+    is_closing_snapshot: bool = False,
 ) -> dict[str, Any] | None:
-    """Resolve 4-dim relay temperature (live intraday first; otherwise EOD derived or snapshot fallback)."""
+    """Resolve 4-dim relay temperature (live intraday or newer closing snapshot first; otherwise EOD derived)."""
     def _from_live_snapshot(is_live_flag: bool) -> dict[str, Any] | None:
         if not isinstance(live_snap, dict) or not live_snap.get("stocks"):
             return None
@@ -253,7 +254,7 @@ def _resolve_relay_temperature(
         return rt if rt.get("status") == "ok" else None
 
     if use_live:
-        live_rt = _from_live_snapshot(is_live_flag=True)
+        live_rt = _from_live_snapshot(is_live_flag=not is_closing_snapshot)
         if live_rt:
             return live_rt
 
@@ -460,14 +461,18 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
     df_etf = load_csv("data/strong_etfs.csv")
     digest_meta = load_json("data/digest/latest.json", {})
 
-    # Check 5-min intraday snapshot
+    # Check 5-min intraday / 15:05 closing snapshot
     live_snap = live_mod.read_file("market-live.json")
-    live_state = live_mod.freshness(live_snap) if live_snap else None
-    use_live = bool(live_snap and live_snap.get("summary") and session["mode"] == "intraday")
+    live_td = norm_date((live_snap or {}).get("trade_date"))
+    eod_td = norm_date(pub.get("asof_raw"))
+    has_newer_live = bool(live_snap and live_snap.get("summary") and live_td and (not eod_td or live_td > eod_td))
+    use_live = bool(live_snap and live_snap.get("summary") and (session["mode"] == "intraday" or has_newer_live))
+    is_closing_snapshot = bool(use_live and session["mode"] != "intraday")
 
     # EOD sentiment metrics
     up_count = down_count = None
     amount_yi = vol_ratio = up_ratio = None
+    avg20_amount_yi = None
     if not df_sent.empty:
         df_s = df_sent.sort_values("date")
         last = df_s.iloc[-1]
@@ -477,8 +482,13 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
         tot = up_count + down_count
         up_ratio = round_num(up_count / tot * 100, 1) if tot > 0 else None
         prev20 = pd.to_numeric(df_s["total_amount_yi"].iloc[:-1].tail(20), errors="coerce").dropna()
+        tail20 = pd.to_numeric(df_s["total_amount_yi"].tail(20), errors="coerce").dropna()
+        if len(tail20) >= 5 and float(tail20.mean()) > 0:
+            avg20_amount_yi = float(tail20.mean())
         if len(prev20) >= 5 and amount_yi is not None and float(prev20.mean()) > 0:
             vol_ratio = round_num(amount_yi / float(prev20.mean()), 2)
+
+    breadth_med = round_num((derived.get("breadth") or {}).get("median_pct"), 2)
 
     if use_live:
         s = live_snap["summary"]
@@ -487,13 +497,22 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
         amount_yi = round_num(s.get("amount_yi"), 2)
         tot = up_count + down_count
         up_ratio = round_num(up_count / tot * 100, 1) if tot > 0 else up_ratio
+        if avg20_amount_yi and amount_yi is not None:
+            vol_ratio = round_num(amount_yi / avg20_amount_yi, 2)
+        # Recompute exact market median pct_chg from live/closing 5,500+ stock snapshot
+        live_pcts = [
+            float(r["pct_chg"])
+            for r in (live_snap.get("stocks") or [])
+            if isinstance(r, dict) and r.get("pct_chg") is not None and (r.get("amount") or r.get("volume") or 0) > 0
+        ]
+        if live_pcts:
+            breadth_med = round_num(float(pd.Series(live_pcts).median()), 2)
 
     # Derived sentiment stats
     promo = ((derived.get("promotion") or {}).get("rates") or {}).get("1进2") or {}
     promo_12 = round_num((promo.get("rate") or 0) * 100, 1) if promo.get("rate") is not None else None
     premium_med = round_num((derived.get("premium") or {}).get("median_pct"), 2)
     phase_name = str((derived.get("phase") or {}).get("phase") or "")
-    breadth_med = round_num((derived.get("breadth") or {}).get("median_pct"), 2)
 
     # Indices (prefer live snapshot indices if available)
     indices = []
@@ -506,11 +525,47 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
                 "pct_chg": round_num(idx.get("pct_chg") or idx.get("pct"), 2),
             })
 
-    # Short-term desk: Ladder + Top Limit-Up Themes + Live Intraday Relay Tracking
+    # Short-term desk: Ladder + Top Limit-Up Themes + Live/Closing Relay Tracking & Today's Live Ladder
     ladder_stocks = ladder.get("stocks") or []
     ladder_date = norm_date(ladder.get("date"))
     live_relay, live_map = _build_live_relay_summary(ladder_stocks, ladder_date, live_snap)
-    live_td = norm_date((live_snap or {}).get("trade_date"))
+    if live_relay and is_closing_snapshot:
+        live_relay["is_closing_snapshot"] = True
+
+    # Build today's live/closing limit-up ladder directly from market-live.json whenever live_td > ladder_date
+    today_leaders: list[dict[str, Any]] = []
+    today_ind_counter: Counter[str] = Counter()
+    if has_newer_live and isinstance(live_snap, dict):
+        stocks_idx, _ = get_indexes()
+        ind_by_code = {s["code"]: s.get("industry") or "" for s in stocks_idx}
+        u_rows = [
+            r for r in (live_snap.get("stocks") or [])
+            if isinstance(r, dict) and str(r.get("limit_status") or "").upper() == "U"
+        ]
+        u_rows.sort(
+            key=lambda r: (
+                -(int(r.get("boards") or 1)),
+                -(float(r.get("pct_chg") or 0.0)),
+                -(float(r.get("amount") or 0.0)),
+            )
+        )
+        for r in u_rows:
+            code = norm_symbol(r.get("ts_code") or r.get("code") or "")
+            if not code:
+                continue
+            ind_name = str(r.get("industry") or ind_by_code.get(code) or "")
+            if ind_name:
+                today_ind_counter[ind_name] += 1
+            if len(today_leaders) < 12:
+                today_leaders.append({
+                    "code": code,
+                    "name": str(r.get("name") or code),
+                    "industry": ind_name,
+                    "limit_times": int(r.get("boards") or 1),
+                    "price": round_num(r.get("price"), 2),
+                    "pct_chg": round_num(r.get("pct_chg"), 2),
+                    "amount_yi": round_num(float(r.get("amount") or 0) / 1e8, 2) if r.get("amount") else None,
+                })
     theme_counter: Counter[str] = Counter()
     top_leaders = []
     for row in sorted(ladder_stocks, key=lambda x: (-(int(x.get("limit_times") or 0)), str(x.get("first_time") or "99:99"))):
@@ -621,7 +676,9 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
     # Non-blocking headlines so cockpit always responds in <60ms
     news_data = get_fast_news_cached_or_bg(limit=12)
 
-    relay_temp = _resolve_relay_temperature(derived, ladder_stocks, ladder_date, live_snap, use_live)
+    relay_temp = _resolve_relay_temperature(
+        derived, ladder_stocks, ladder_date, live_snap, use_live, is_closing_snapshot=is_closing_snapshot
+    )
     eff_phase_name = str(relay_temp.get("phase") or phase_name) if relay_temp else phase_name
 
     plain = _plain_market_read(
@@ -638,7 +695,9 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
         "session": session,
         "publication": pub,
         "thermometer": {
-            "is_live": use_live,
+            "is_live": bool(use_live and not is_closing_snapshot),
+            "is_closing_snapshot": is_closing_snapshot,
+            "trade_date": _fmt_date(live_td) if use_live else pub["asof"],
             "quote_time": (live_snap.get("quote_time", "")[:19].replace("T", " ")) if use_live else pub["asof"],
             "up_count": up_count,
             "down_count": down_count,
@@ -659,6 +718,9 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
         "indices": indices,
         "short_term": {
             "date": _fmt_date(ladder.get("date")),
+            "today_date": _fmt_date(live_td) if has_newer_live else "",
+            "today_leaders": today_leaders,
+            "today_hot_industries": [{"theme": k, "count": v} for k, v in today_ind_counter.most_common(8)],
             "total_limit_up": int(ladder.get("total_count") or len(ladder_stocks)),
             "max_height": int(ladder.get("max_height") or 0),
             "live_relay": live_relay,
@@ -787,14 +849,41 @@ def get_market_overview() -> dict[str, Any]:
             pass
 
     ladder = load_json("data/limit_ladder.json", {})
+    pub = _publication_overview()
     session = _session_mode()
-    use_live = bool(live_snap and live_snap.get("summary") and session["mode"] == "intraday")
+    live_td = norm_date((live_snap or {}).get("trade_date"))
+    eod_td = norm_date(pub.get("asof_raw"))
+    has_newer_live = bool(live_snap and live_snap.get("summary") and live_td and (not eod_td or live_td > eod_td))
+    use_live = bool(live_snap and live_snap.get("summary") and (session["mode"] == "intraday" or has_newer_live))
+    is_closing_snapshot = bool(use_live and session["mode"] != "intraday")
+
+    if has_newer_live and isinstance(live_snap, dict):
+        s_live = live_snap.get("summary") or {}
+        live_date_fmt = _fmt_date(live_td)
+        if not sent_series or str(sent_series[-1].get("date") or "") < live_date_fmt:
+            recent_ups = [int(x["up"]) for x in sent_series[-4:]] + [int(s_live.get("up") or 0)]
+            recent_amts = [float(x["amount_yi"] or 0) for x in sent_series[-19:]] + [float(s_live.get("amount_yi") or 0)]
+            sent_series.append({
+                "date": live_date_fmt,
+                "up": int(s_live.get("up") or 0),
+                "down": int(s_live.get("down") or 0),
+                "up_ma5": round_num(sum(recent_ups) / len(recent_ups), 0),
+                "amount_yi": round_num(s_live.get("amount_yi"), 2),
+                "amt_ma20": round_num(sum(recent_amts) / len(recent_amts), 2),
+                "is_snapshot": True,
+            })
+
     relay_temp = _resolve_relay_temperature(
-        derived, ladder.get("stocks") or [], norm_date(ladder.get("date")), live_snap, use_live
+        derived,
+        ladder.get("stocks") or [],
+        norm_date(ladder.get("date")),
+        live_snap,
+        use_live,
+        is_closing_snapshot=is_closing_snapshot,
     )
 
     return sanitize({
-        "publication": _publication_overview(),
+        "publication": pub,
         "live": live_snap if live_snap else None,
         "derived": derived,
         "relay_temperature": relay_temp,

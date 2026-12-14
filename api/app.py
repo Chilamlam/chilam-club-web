@@ -140,13 +140,24 @@ def api_cockpit(request: Request) -> Response:
             codes = database.get_user_watchlist(user["user_id"]) or []
         except Exception:
             pass
+    force_refresh = request.query_params.get("refresh") == "1"
     if not codes:
+        if force_refresh:
+            return _json(services.get_cockpit([]), cache_max_age=0)
         return _cached_json_response("cockpit:base_bytes", 10.0, lambda: services.get_cockpit([]), cache_max_age=10)
     # Reuse 10s cached base cockpit dict and only evaluate the user's short watchlist (<1ms)
-    base = _RESP_CACHE.get_or_compute("cockpit:base_dict", 10.0, lambda: services.get_cockpit([]))
+    base = (
+        services.get_cockpit([])
+        if force_refresh
+        else _RESP_CACHE.get_or_compute("cockpit:base_dict", 10.0, lambda: services.get_cockpit([]))
+    )
     live_snap = services.live_mod.read_file("market-live.json")
     live_td, _, live_map = services._live_stock_map(live_snap)
-    has_live = bool(base.get("thermometer", {}).get("is_live") or (live_td and live_map))
+    has_live = bool(
+        base.get("thermometer", {}).get("is_live")
+        or base.get("thermometer", {}).get("is_closing_snapshot")
+        or (live_td and live_map)
+    )
     payload = dict(base)
     payload["watchlist_health"] = services._evaluate_watchlist(codes, live_map if has_live else None)
     return _json(payload, cache_max_age=0)
@@ -169,6 +180,8 @@ def api_search(request: Request) -> JSONResponse:
 
 
 def api_market(request: Request) -> Response:
+    if request.query_params.get("refresh") == "1":
+        return _json(services.get_market_overview(), cache_max_age=0)
     return _cached_json_response("market:overview", 10.0, services.get_market_overview, cache_max_age=15)
 
 

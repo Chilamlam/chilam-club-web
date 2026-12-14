@@ -463,6 +463,46 @@ class TestApiV2(unittest.TestCase):
                 self.assertTrue(mock_upd.called)
                 self.assertTrue(mock_inv.called)
 
+    def test_postclose_newer_snapshot_overrides_stale_eod(self):
+        from unittest.mock import patch
+        from api import services
+
+        fake_live = {
+            "trade_date": "20261214",
+            "previous_date": "20261211",
+            "quote_time": "2026-12-14T15:05:06+08:00",
+            "summary": {
+                "up": 3743,
+                "down": 1673,
+                "flat": 162,
+                "amount_yi": 14989.66,
+                "limit_up": 51,
+                "limit_down": 7,
+                "broken": 47,
+                "high_board": 6,
+            },
+            "stocks": [
+                {"ts_code": "000721.SZ", "code": "000721", "name": "西安饮食", "industry": "酒店餐饮", "price": 15.0, "open": 14.5, "high": 15.0, "low": 14.2, "pre_close": 13.64, "pct_chg": 9.97, "amount": 1.2e9, "limit_status": "U", "boards": 6, "previous_boards": 5},
+                {"ts_code": "600519.SH", "code": "600519", "name": "贵州茅台", "industry": "白酒", "price": 1500.0, "open": 1490.0, "high": 1510.0, "low": 1485.0, "pre_close": 1480.0, "pct_chg": 1.35, "amount": 3.5e9, "limit_status": "", "boards": 0, "previous_boards": 0},
+                {"ts_code": "000001.SZ", "code": "000001", "name": "平安银行", "industry": "银行", "price": 11.2, "open": 11.0, "high": 11.3, "low": 11.0, "pre_close": 11.0, "pct_chg": 1.82, "amount": 1.1e9, "limit_status": "", "boards": 0, "previous_boards": 0},
+            ],
+        }
+        with patch.object(services, "_session_mode", return_value={"mode": "postmarket", "phase": "收盘", "label": "盘后复盘", "hint": "", "beijing_time": "2026-12-14 15:58:00"}), \
+             patch.object(services.live_mod, "read_file", return_value=fake_live):
+            ck = services.get_cockpit([])
+            t = ck["thermometer"]
+            self.assertFalse(t["is_live"])
+            self.assertTrue(t["is_closing_snapshot"])
+            self.assertEqual(t["trade_date"], "2026-12-14")
+            self.assertEqual(t["up_count"], 3743)
+            self.assertEqual(t["down_count"], 1673)
+            self.assertEqual(t["limit_up"], 51)
+            self.assertEqual(t["max_height"], 6)
+            self.assertAlmostEqual(t["median_pct"], 1.82, places=2)
+            self.assertEqual(ck["short_term"]["today_date"], "2026-12-14")
+            self.assertEqual(ck["short_term"]["today_leaders"][0]["code"], "000721.SZ")
+            self.assertEqual(ck["short_term"]["today_leaders"][0]["limit_times"], 6)
+
 
 if __name__ == "__main__":
     unittest.main()

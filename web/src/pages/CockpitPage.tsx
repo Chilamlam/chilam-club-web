@@ -23,15 +23,24 @@ export function CockpitPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [trendTab, setTrendTab] = useState<'rps' | 'breakout' | 'etf'>('rps')
+  const [ladderView, setLadderView] = useState<'today' | 'prev'>('today')
   const [showMethod, setShowMethod] = useState(false)
 
-  const load = async () => {
+  const load = async (forceRefresh = false) => {
     setLoading(true)
     setError('')
     try {
-      const qs = watchlist.length ? `?watchlist=${encodeURIComponent(watchlist.join(','))}` : ''
+      const sp = new URLSearchParams()
+      if (watchlist.length) sp.set('watchlist', watchlist.join(','))
+      if (forceRefresh) sp.set('refresh', '1')
+      const qs = sp.toString() ? `?${sp.toString()}` : ''
       const res = await apiGet(`/api/v2/cockpit${qs}`)
       setData(res)
+      if (res?.thermometer?.is_live) {
+        setLadderView('prev')
+      } else if (res?.short_term?.today_leaders?.length) {
+        setLadderView('today')
+      }
     } catch (e: any) {
       setError(e.message || '加载失败')
     } finally {
@@ -40,7 +49,7 @@ export function CockpitPage() {
   }
 
   useEffect(() => {
-    load()
+    load(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchlist.join(',')])
 
@@ -63,7 +72,7 @@ export function CockpitPage() {
     return (
       <div className="card p-8 text-center space-y-3">
         <div className="text-sm text-up font-medium">{error}</div>
-        <button onClick={load} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-white text-xs font-semibold">
+        <button onClick={() => load(true)} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-white text-xs font-semibold">
           重试加载
         </button>
       </div>
@@ -100,8 +109,18 @@ export function CockpitPage() {
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight">今日投资驾驶舱</h1>
             <span className="text-xs sm:text-sm text-[var(--text-muted)] inline-flex items-center gap-1 tabular-nums">
               <Clock className="w-3.5 h-3.5" />
-              数据口径 {t.is_live ? `盘中 ${t.quote_time}` : `收盘 ${pub.asof || '最新'}`}
+              数据口径{' '}
+              {t.is_live
+                ? `盘中 ${t.quote_time}`
+                : t.is_closing_snapshot
+                  ? `今日收盘快报 ${t.quote_time}`
+                  : `收盘 ${pub.asof || '最新'}`}
             </span>
+            {t.is_closing_snapshot && (
+              <span className="text-[11px] px-2 py-0.5 rounded-md badge-signal font-medium">
+                全市场收盘行情与接力已更新 · 深度榜/RPS 18:37 跑批补齐
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -112,7 +131,7 @@ export function CockpitPage() {
               {showMethod ? '收起数据日期' : '核对各模块日期'}
             </button>
             <button
-              onClick={load}
+              onClick={() => load(true)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-semibold"
             >
@@ -308,20 +327,41 @@ export function CockpitPage() {
       <section className="grid lg:grid-cols-2 gap-4">
         {/* Left: Short-Term Desk */}
         <div className="card p-4 sm:p-5 flex flex-col gap-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="flex items-center gap-2 flex-wrap">
               <Flame className="w-4 h-4 text-up" />
               <h2 className="font-bold text-base">短线焦点 · 连板梯队与主线题材</h2>
-              <span className="text-[11px] text-[var(--text-muted)]">
-                {st.live_relay?.is_live ? `昨日 ${st.date} 梯队 · 今日盘中实时追踪` : `数据日 ${st.date || '—'}`}
-              </span>
+              {st.today_leaders?.length > 0 ? (
+                <div className="inline-flex gap-1 p-0.5 rounded-lg bg-[var(--bg-muted)] text-[11px] font-semibold">
+                  <button
+                    onClick={() => setLadderView('today')}
+                    className={`px-2 py-0.5 rounded-md transition-colors ${
+                      ladderView === 'today' ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    今日涨停 ({st.today_date?.slice(5)} · {t.limit_up}家)
+                  </button>
+                  <button
+                    onClick={() => setLadderView('prev')}
+                    className={`px-2 py-0.5 rounded-md transition-colors ${
+                      ladderView === 'prev' ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    昨板接力 ({st.date?.slice(5)}→今日)
+                  </button>
+                </div>
+              ) : (
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {st.live_relay?.is_live ? `昨日 ${st.date} 梯队 · 今日实时追踪` : `数据日 ${st.date || '—'}`}
+                </span>
+              )}
             </div>
             <Link to="/stocks?tab=ladder" className="text-xs font-semibold text-[var(--accent)] hover:underline inline-flex items-center gap-0.5 shrink-0">
               全部梯队 <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          {/* Live Intraday Relay Pulse Strip (shows whether yesterday's leaders are promoting or nuking!) */}
+          {/* Live Intraday / Closing Relay Pulse Strip */}
           {st.live_relay?.is_live && (
             <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2 tabular-nums">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -337,7 +377,7 @@ export function CockpitPage() {
                   </span>
                 </div>
                 <span className="text-[10px] text-[var(--text-faint)] font-mono">
-                  实时 {st.live_relay.quote_time?.slice(11, 16) || ''}
+                  {st.live_relay.is_closing_snapshot ? `收盘 ${st.live_relay.quote_time?.slice(11, 16) || '15:05'}` : `实时 ${st.live_relay.quote_time?.slice(11, 16) || ''}`}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11px] text-[var(--text-secondary)]">
@@ -355,17 +395,17 @@ export function CockpitPage() {
                 </span>
                 {st.live_relay.first_rate != null && (
                   <span>
-                    首板1进2实时：<strong>{fmtPct(st.live_relay.first_rate, 1, false)}</strong> ({st.live_relay.first_promoted}/{st.live_relay.first_total})
+                    首板1进2：<strong>{fmtPct(st.live_relay.first_rate, 1, false)}</strong> ({st.live_relay.first_promoted}/{st.live_relay.first_total})
                   </span>
                 )}
               </div>
             </div>
           )}
 
-          {/* Hot Limit-Up Themes */}
-          {st.hot_limit_themes?.length > 0 && (
+          {/* Hot Limit-Up Themes / Today's Limit-Up Industries */}
+          {((ladderView === 'today' && st.today_hot_industries?.length > 0) ? st.today_hot_industries : st.hot_limit_themes)?.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {st.hot_limit_themes.map((item: any) => (
+              {((ladderView === 'today' && st.today_hot_industries?.length > 0) ? st.today_hot_industries : st.hot_limit_themes).map((item: any) => (
                 <Link
                   key={item.theme}
                   to={`/market?tab=themes&concept=${encodeURIComponent(item.theme)}`}
@@ -379,15 +419,70 @@ export function CockpitPage() {
             </div>
           )}
 
-          {/* Top Ladder Stocks */}
+          {/* Top Ladder Stocks (Today's 15:05 Closing Ladder OR Yesterday's Relay Tracking) */}
           <div className="overflow-x-auto -mx-2 px-2">
+            {ladderView === 'today' && st.today_leaders?.length > 0 ? (
+              <table className="w-full text-[13px] sm:text-sm tabular-nums">
+                <thead>
+                  <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
+                    <th className="py-2 font-medium">标的（今日 {st.today_date} 涨停）</th>
+                    <th className="py-2 font-medium">今日高度</th>
+                    <th className="py-2 font-medium">收盘 / 涨幅</th>
+                    <th className="py-2 font-medium">行业 / 成交</th>
+                    <th className="py-2 text-right font-medium">自选</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)]">
+                  {st.today_leaders.map((row: any) => {
+                    const watched = isWatched(row.code)
+                    return (
+                      <tr
+                        key={row.code}
+                        onClick={() => openStock(row.code)}
+                        className="hover:bg-[var(--bg-subtle)] cursor-pointer transition-colors"
+                      >
+                        <td className="py-2.5 pr-2 whitespace-nowrap">
+                          <div className="font-semibold text-[var(--text-primary)]">{row.name}</div>
+                          <div className="text-xs font-mono text-[var(--text-muted)]">{row.code}</div>
+                        </td>
+                        <td className="py-2.5 pr-2 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded-md text-xs font-bold tabular-nums ${row.limit_times >= 3 ? 'badge-up' : 'badge-neutral'}`}>
+                            {row.limit_times}板
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-2 whitespace-nowrap">
+                          <span className="font-semibold text-[var(--text-primary)] mr-1.5">{fmtNum(row.price, 2)}</span>
+                          <span className="font-bold text-up">{fmtPct(row.pct_chg)}</span>
+                        </td>
+                        <td className="py-2.5 pr-2 max-w-[220px] truncate text-xs sm:text-[13px] text-[var(--text-secondary)]">
+                          {row.industry || '—'}
+                          {row.amount_yi ? <span className="text-[var(--text-muted)] ml-1.5">· {fmtNum(row.amount_yi, 1)}亿</span> : null}
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              toggleWatchlist(row.code)
+                            }}
+                            className="p-1 rounded-md hover:bg-[var(--bg-muted)]"
+                            title={watched ? '移出自选' : '加自选'}
+                          >
+                            <Star className={`w-4 h-4 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            ) : (
             <table className="w-full text-[13px] sm:text-sm tabular-nums">
               <thead>
                 <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
                   <th className="py-2 font-medium">标的</th>
                   <th className="py-2 font-medium">{st.live_relay?.is_live ? '昨高度' : '高度'}</th>
                   {st.live_relay?.is_live ? (
-                    <th className="py-2 font-medium">今日盘中 / 晋级</th>
+                    <th className="py-2 font-medium">{st.live_relay.is_closing_snapshot ? '今日收盘 / 晋级' : '今日盘中 / 晋级'}</th>
                   ) : (
                     <th className="py-2 font-medium">首封</th>
                   )}
@@ -447,6 +542,7 @@ export function CockpitPage() {
                 })}
               </tbody>
             </table>
+            )}
           </div>
         </div>
 
