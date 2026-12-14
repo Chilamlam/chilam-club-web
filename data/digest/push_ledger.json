@@ -1,11 +1,4 @@
 {
-  "20261102": {
-    "delivered": {
-      "t_6d324ed61b31c32c": "30297b1a53c74f8a",
-      "t_967f9f584a52ace0": "5df34b8124e4a8e7"
-    },
-    "last_push_at": "2026-11-03 07:16:34"
-  },
   "20261103": {
     "delivered": {
       "t_6d324ed61b31c32c": "ecbdfa1caa4e63f0",
@@ -208,5 +201,54 @@
       "t_967f9f584a52ace0": "608a6ce111f84891"
     },
     "last_push_at": "2026-12-11 18:48:23"
+  },
+  "20261214": {
+    "delivered": {
+      "t_6d324ed61b31c32c": "d5c68161c825bdda",
+      "t_3c7f194cc7aeedc4": "6f93a31b8888baf4",
+      "t_82845123a0902bb2": "4642ebd50f377ca1",
+      "t_1585612695a1aad1": "4642ebd50f377ca1",
+      "t_891023891b3b819e": "4642ebd50f377ca1",
+      "t_efd728cbc6342cc4": "4642ebd50f377ca1",
+      "t_967f9f584a52ace0": "4642ebd50f377ca1",
+      "t_074776ffea9427f5": "d5c68161c825bdda",
+      "t_a9f16ff1dc0c91fe": "c02e058e481dc188",
+      "t_03bd471f2ef98217": "4642ebd50f377ca1",
+      "t_889f32e31eb67597": "4642ebd50f377ca1",
+      "t_9ebc5b526887e715": "4642ebd50f377ca1",
+      "t_b9785856eac3d3c8": "4ac3f3f896cd2464",
+      "t_140587035dce4de9": "4642ebd50f377ca1",
+      "t_2a74b088e110e6b1": "4642ebd50f377ca1",
+      "t_a51f87406d3d71ec": "4642ebd50f377ca1",
+      "t_5a48d2447f3de0c7": "4642ebd50f377ca1",
+      "t_d879656f9de8c1b7": "3ea3fda1fd1640ec",
+      "t_a90b4e78372ce33a": "4642ebd50f377ca1",
+      "t_f6ee45c236b46d65": "4642ebd50f377ca1",
+      "t_fade7af721ba4afc": "4642ebd50f377ca1",
+      "t_9ac070dba567cac0": "09caf13666d8ef39",
+      "t_02e58c3e07b3fbc9": "e6de83be0c0ead76",
+      "t_cd685cb1c48aa54d": "4642ebd50f377ca1",
+      "t_81da7c3b4aabd1df": "efea023fc7ef0c77",
+      "t_f29c4dff35c04587": "4642ebd50f377ca1",
+      "t_dd2d520fc7c647aa": "4642ebd50f377ca1",
+      "t_b07c8ddd37cf1629": "4642ebd50f377ca1",
+      "t_baa8fc727ede679f": "4642ebd50f377ca1",
+      "t_08a9566c1d0bbad1": "4642ebd50f377ca1",
+      "t_6233ddc7e1621fdd": "4642ebd50f377ca1",
+      "t_e2c35ccffeb9f418": "4642ebd50f377ca1",
+      "t_3e342f3c92c91ed3": "4642ebd50f377ca1",
+      "t_5db99efe58324825": "4642ebd50f377ca1",
+      "t_e3af32b42accdd53": "4642ebd50f377ca1",
+      "t_d6bb75cd2ac3a680": "4642ebd50f377ca1",
+      "t_fab88c7e6b5a9453": "6f93a31b8888baf4",
+      "t_8a8717dcc16de0d8": "4642ebd50f377ca1",
+      "t_0b91d7c3a9d83664": "4642ebd50f377ca1",
+      "t_05ce1227b82afd9e": "4642ebd50f377ca1",
+      "t_66689a1c443ddcbe": "68a75e119bd568ea",
+      "t_74e6e453a7e48f25": "4642ebd50f377ca1",
+      "t_c98c1d758d185b0e": "4642ebd50f377ca1",
+      "t_db3bc16e9fbbb9bc": "4642ebd50f377ca1"
+    },
+    "last_push_at": "2026-12-14 18:52:44"
   }
 }
