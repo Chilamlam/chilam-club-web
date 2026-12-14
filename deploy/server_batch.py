@@ -275,7 +275,15 @@ def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=Fal
         shutil.copyfile(refreshed_calendar, work / "data/trading_calendar.json")
     env = environment(secrets, root, dry_run=True, expected=expected)
     if dry_run or data_only:
-        for key in ("SUPABASE_URL", "SUPABASE_KEY", "WXPUSHER_APP_TOKEN", "DIGEST_SERVERCHAN_KEY"):
+        for key in (
+            "SUPABASE_URL",
+            "SUPABASE_KEY",
+            "WXPUSHER_APP_TOKEN",
+            "DIGEST_SERVERCHAN_KEY",
+            "RESEND_API_KEY",
+            "DIGEST_SMTP_HOST",
+            "DIGEST_SMTP_PASS",
+        ):
             env.pop(key, None)
     report = {"run_id": run_id, "date": expected, "mode": mode,
               "started_at": now.isoformat(), "workspace": str(work),

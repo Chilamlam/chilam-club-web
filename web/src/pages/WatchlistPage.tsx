@@ -17,6 +17,7 @@ import {
   Shield,
   RefreshCw,
   Copy,
+  Mail,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet, apiSend } from '../lib/api'
@@ -26,6 +27,11 @@ interface MemberStatus {
   wx_configured: boolean
   wx_bound: boolean
   wx_uid_tail: string
+  email_configured?: boolean
+  email_provider?: string
+  email_push_enabled?: boolean
+  email_push_custom?: string
+  email_push_target?: string
   prefs: Record<string, boolean>
   payment_guide: {
     contact: string
@@ -74,6 +80,10 @@ export function WatchlistPage() {
   const [qrData, setQrData] = useState<{ url: string; code: string } | null>(null)
   const [wxBusy, setWxBusy] = useState(false)
   const [wxMsg, setWxMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null)
+  const [emailEnabled, setEmailEnabled] = useState(true)
+  const [emailCustomDraft, setEmailCustomDraft] = useState('')
+  const [emailBusy, setEmailBusy] = useState(false)
+  const [emailMsg, setEmailMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null)
   const [prefsDraft, setPrefsDraft] = useState<Record<string, boolean>>({
     watchlist: true,
     watchlist_notices: true,
@@ -119,6 +129,8 @@ export function WatchlistPage() {
       const res = await apiGet<MemberStatus>('/api/v2/member/status')
       setMemberStatus(res)
       if (res.prefs) setPrefsDraft(res.prefs)
+      if (typeof res.email_push_enabled === 'boolean') setEmailEnabled(res.email_push_enabled)
+      if (typeof res.email_push_custom === 'string') setEmailCustomDraft(res.email_push_custom)
     } catch {
       // keep existing state
     } finally {
@@ -215,6 +227,45 @@ export function WatchlistPage() {
     }
   }
 
+  const handleSaveEmailPush = async (nextEnabled?: boolean) => {
+    setEmailBusy(true)
+    setEmailMsg(null)
+    const targetEnabled = typeof nextEnabled === 'boolean' ? nextEnabled : emailEnabled
+    try {
+      const res = await apiSend<{
+        ok: boolean
+        email_push_enabled: boolean
+        email_push_custom: string
+        email_push_target: string
+        message?: string
+      }>('/api/v2/member/push/email', 'PUT', {
+        enabled: targetEnabled,
+        email: emailCustomDraft.trim(),
+      })
+      setEmailEnabled(res.email_push_enabled)
+      setEmailCustomDraft(res.email_push_custom || '')
+      setEmailMsg({ tone: 'ok', text: res.message || '邮件提醒设置已保存' })
+      await loadMemberStatus()
+    } catch (e: any) {
+      setEmailMsg({ tone: 'err', text: e?.message || '保存失败' })
+    } finally {
+      setEmailBusy(false)
+    }
+  }
+
+  const handleSendTestEmail = async () => {
+    setEmailBusy(true)
+    setEmailMsg(null)
+    try {
+      const res = await apiSend<{ ok: boolean; message?: string }>('/api/v2/member/push/email-test', 'POST', {})
+      setEmailMsg({ tone: 'ok', text: res.message || '测试简报已发送到你的邮箱！' })
+    } catch (e: any) {
+      setEmailMsg({ tone: 'err', text: e?.message || '测试邮件发送失败' })
+    } finally {
+      setEmailBusy(false)
+    }
+  }
+
   const handleSavePrefs = async () => {
     setPrefsSaving(true)
     setWxMsg(null)
@@ -282,6 +333,12 @@ export function WatchlistPage() {
   const allPlans = memberStatus?.plans || user?.plans || DEFAULT_PLANS
   const wxBound = memberStatus ? memberStatus.wx_bound : Boolean(user?.wx_bound)
   const wxTail = memberStatus?.wx_uid_tail || user?.wx_uid_tail || ''
+  const emailConfigured = memberStatus ? Boolean(memberStatus.email_configured) : true
+  const emailPushActive = Boolean(
+    (memberStatus ? memberStatus.email_push_enabled !== false : emailEnabled) &&
+      (memberStatus?.email_push_target || emailCustomDraft.trim() || user?.email)
+  )
+  const emailTargetDisplay = memberStatus?.email_push_target || emailCustomDraft.trim() || user?.email || ''
   const visiblePlanEntries = Object.entries(allPlans).filter(([key, plan]) => {
     const t = plan.tier || (key.startsWith('pro_') ? 'pro' : 'basic')
     return t === planTierTab
@@ -316,7 +373,7 @@ export function WatchlistPage() {
           {([
             ['pool', `我的自选 (${watchlist.length})`, Star],
             ['notes', `研究档案 (${notes.length})`, BookMarked],
-            ['membership', '会员与微信推送', Crown],
+            ['membership', '会员与收盘推送', Crown],
           ] as const).map(([k, lbl, Icon]) => (
             <button
               key={k}
@@ -485,11 +542,11 @@ export function WatchlistPage() {
           <div className="card p-5 grid md:grid-cols-3 gap-5 items-center">
             <div className="md:col-span-2 space-y-2">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full badge-signal text-xs font-semibold">
-                <Crown className="w-3.5 h-3.5" /> AI 催化挖掘配额 + 每日收盘微信决策简报
+                <Crown className="w-3.5 h-3.5" /> AI 催化挖掘配额 + 每日收盘决策简报（邮件 / 微信）
               </div>
-              <h2 className="text-lg font-bold">全站客观行情永久免费 · 会员解锁高额度 AI 挖掘与个性化微信推送</h2>
+              <h2 className="text-lg font-bold">全站客观行情永久免费 · 会员解锁高额度 AI 挖掘与个性化收盘推送</h2>
               <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                每个交易日收盘后，微信自动推送 6 段式复盘简报：<strong>你的自选体检与公告防雷、四维短线接力温度、全市场严重异动监管红线、主线延续度与去噪战法池</strong>。严守客观事实口径，绝不荐股。
+                每个交易日收盘后，自动通过<strong>邮件（默认开启、免装 App）</strong>或可选 WxPusher 推送 6 段式复盘简报：<strong>你的自选体检与公告防雷、四维短线接力温度、全市场严重异动监管红线、主线延续度与去噪战法池</strong>。严守客观事实口径，绝不荐股。
               </p>
             </div>
             <div className="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2 text-xs">
@@ -512,11 +569,19 @@ export function WatchlistPage() {
                       ? `👑 ${tierLabel}${(user.vip_remaining_days ?? 0) > 0 ? `（剩余 ${user.vip_remaining_days} 天）` : ''}`
                       : '免费注册账号（每日 5 次快讯挖掘 / 3 次个股深挖）'}
                   </div>
-                  <div className="flex items-center gap-1.5 pt-1 border-t border-[var(--border-subtle)]">
-                    <Bell className="w-3.5 h-3.5 text-[var(--text-muted)]" />
-                    <span className={wxBound ? 'text-down font-semibold' : 'text-signal font-semibold'}>
-                      {wxBound ? `微信推送已绑定（…${wxTail}）` : '微信推送未绑定'}
-                    </span>
+                  <div className="space-y-1 pt-1 border-t border-[var(--border-subtle)]">
+                    <div className="flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                      <span className={emailPushActive ? 'text-down font-semibold truncate' : 'text-[var(--text-muted)]'}>
+                        {emailPushActive ? `邮件提醒已开启（${emailTargetDisplay}）` : '邮件提醒已关闭'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Bell className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                      <span className={wxBound ? 'text-down font-semibold' : 'text-[var(--text-muted)]'}>
+                        {wxBound ? `WxPusher 已绑定（…${wxTail}）` : 'WxPusher 未绑定（可选）'}
+                      </span>
+                    </div>
                   </div>
                 </>
               ) : (
@@ -527,41 +592,147 @@ export function WatchlistPage() {
             </div>
           </div>
 
-          {/* Warning if VIP hasn't bound WeChat yet */}
-          {user?.logged_in && user.is_vip && !wxBound && (
+          {/* Warning if VIP disabled email AND hasn't bound WxPusher */}
+          {user?.logged_in && user.is_vip && !emailPushActive && !wxBound && (
             <div className="rounded-xl border border-amber-400/50 bg-amber-500/10 p-3.5 flex items-start gap-2.5 text-xs text-amber-700 dark:text-amber-300">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
-                <strong>提醒：你的 VIP 权益已生效，但尚未扫码绑定微信推送。</strong>
-                请在下方点击「生成微信绑定二维码」完成绑定，否则交易日收盘简报无法送达你的微信。
+                <strong>提醒：你的 VIP 权益已生效，但目前未开启任何收盘推送通道。</strong>
+                请在下方开启「每日收盘邮件提醒」（免下载 App，推荐）或绑定 WxPusher，否则交易日收盘简报不会主动送达。
               </div>
             </div>
           )}
 
-          {/* WeChat Push Binding & Preferences (Self-Service) */}
+          {/* Push Channels & Preferences (Self-Service) */}
           <div className="grid lg:grid-cols-12 gap-4">
-            {/* Left: WxPusher Binding */}
-            <div className="lg:col-span-5 card p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="font-bold text-sm flex items-center gap-1.5">
-                    <QrCode className="w-4 h-4 text-[var(--accent)]" /> 微信推送绑定（WxPusher）
+            {/* Left: Email Push (Primary, Zero-App) + WxPusher (Optional) */}
+            <div className="lg:col-span-5 space-y-4">
+              {/* Primary Card: Email Push */}
+              <div className="card p-5 space-y-3.5 border-[var(--accent)]/35">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-sm flex items-center gap-1.5">
+                      <Mail className="w-4 h-4 text-[var(--accent)]" /> 每日收盘邮件提醒
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full badge-accent font-bold">推荐 · 免装 App</span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      VIP 默认开启，每个交易日收盘后自动发送适配手机阅读的完整简报。
+                    </p>
                   </div>
-                  <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                    仅通过微信服务号推送（无广告、不建群），交易日约 18:10 自动送达。
-                  </p>
+                  {user?.logged_in && (
+                    <button
+                      onClick={loadMemberStatus}
+                      disabled={memberLoading}
+                      className="p-1.5 rounded-lg hover:bg-[var(--bg-muted)] text-[var(--text-muted)]"
+                      title="刷新状态"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${memberLoading ? 'animate-spin' : ''}`} />
+                    </button>
+                  )}
                 </div>
-                {user?.logged_in && (
-                  <button
-                    onClick={loadMemberStatus}
-                    disabled={memberLoading}
-                    className="p-1.5 rounded-lg hover:bg-[var(--bg-muted)] text-[var(--text-muted)]"
-                    title="刷新状态"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${memberLoading ? 'animate-spin' : ''}`} />
-                  </button>
+
+                {!user?.logged_in ? (
+                  <div className="p-4 rounded-xl bg-[var(--bg-subtle)] text-center space-y-2.5 text-xs">
+                    <div className="text-[var(--text-secondary)]">登录后即可配置接收邮箱（默认使用注册邮箱）并发送测试简报</div>
+                    <button onClick={() => setAuthOpen(true)} className="px-4 py-2 rounded-xl bg-[var(--accent)] text-white font-semibold">
+                      立即登录设置
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3 text-xs">
+                    <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] cursor-pointer">
+                      <div>
+                        <div className="font-semibold text-[var(--text-primary)]">开启每日收盘邮件推送</div>
+                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                          {emailEnabled
+                            ? `当前收件箱：${emailTargetDisplay || '未填写'}`
+                            : '已暂停发送，随时可重新开启'}
+                        </div>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={emailEnabled}
+                        disabled={emailBusy}
+                        onChange={(e) => {
+                          const next = e.target.checked
+                          setEmailEnabled(next)
+                          handleSaveEmailPush(next)
+                        }}
+                        className="w-4 h-4 rounded accent-[var(--accent)]"
+                      />
+                    </label>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] text-[var(--text-muted)] block">
+                        自定义接收邮箱（留空则默认发往账号邮箱 <span className="font-mono">{user.email}</span>）
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          type="email"
+                          value={emailCustomDraft}
+                          onChange={(e) => setEmailCustomDraft(e.target.value)}
+                          placeholder={user.email || '例如 123456@qq.com'}
+                          className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs outline-none focus:border-[var(--accent)]"
+                        />
+                        <button
+                          onClick={() => handleSaveEmailPush()}
+                          disabled={emailBusy}
+                          className="px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white font-semibold shrink-0 disabled:opacity-60"
+                        >
+                          {emailBusy ? '保存中...' : '保存'}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-[var(--accent-soft)]/25 border border-[var(--accent)]/20 text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                      💡 <strong>微信直接收提醒小技巧：</strong>填写你的 <strong>QQ 邮箱</strong>，并在微信里打开「设置 → 通用 → 辅助功能 → QQ邮箱提醒」，不用装任何新 App 就能在微信里秒弹盘后简报。
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={handleSendTestEmail}
+                        disabled={emailBusy || !emailConfigured}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white font-semibold transition-colors disabled:opacity-50"
+                      >
+                        <Send className="w-3.5 h-3.5" />{' '}
+                        {emailBusy
+                          ? '发送中...'
+                          : emailConfigured
+                            ? `发送一封测试简报到 ${emailTargetDisplay || '我邮箱'}`
+                            : '站点邮件通道待站长启用'}
+                      </button>
+                    </div>
+
+                    {emailMsg && (
+                      <div
+                        className={`p-2.5 rounded-lg text-xs ${
+                          emailMsg.tone === 'ok'
+                            ? 'bg-[var(--down-soft)] text-down'
+                            : emailMsg.tone === 'warn'
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              : 'bg-[var(--up-soft)] text-up'
+                        }`}
+                      >
+                        {emailMsg.text}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
+
+              {/* Secondary Card: WxPusher Binding (Optional) */}
+              <div className="card p-5 space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <div className="font-bold text-sm flex items-center gap-1.5">
+                      <QrCode className="w-4 h-4 text-[var(--text-muted)]" /> WxPusher 推送绑定
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-muted)] font-medium">可选</span>
+                    </div>
+                    <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                      适合已安装 WxPusher 客户端的用户；如不想装额外 App，用上方邮件提醒即可。
+                    </p>
+                  </div>
+                </div>
 
               {!user?.logged_in ? (
                 <div className="p-4 rounded-xl bg-[var(--bg-subtle)] text-center space-y-2.5 text-xs">
@@ -660,6 +831,7 @@ export function WatchlistPage() {
                   {wxMsg.text}
                 </div>
               )}
+              </div>
             </div>
 
             {/* Right: 7 Push Module Preferences */}
@@ -717,7 +889,7 @@ export function WatchlistPage() {
           {/* Tiered AI Quota & Push Comparison */}
           <div className="card p-5 overflow-x-auto">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div className="font-bold text-sm">AI 催化挖掘与微信推送分级权益对照</div>
+              <div className="font-bold text-sm">AI 催化挖掘与收盘推送分级权益对照</div>
               <span className="text-[11px] text-[var(--text-muted)]">全站客观行情永久免费 · 推送仅提供客观事实与风险红线，绝不荐股</span>
             </div>
             <table className="w-full text-xs">
@@ -755,7 +927,7 @@ export function WatchlistPage() {
                   <td className="py-2.5 pl-3 font-semibold">Flash + MiniMax-M4 深度推理</td>
                 </tr>
                 <tr>
-                  <td className="py-2.5 pr-3 font-medium">交易日收盘微信 6 段式决策简报</td>
+                  <td className="py-2.5 pr-3 font-medium">交易日收盘 6 段式决策简报（邮件 + 可选微信）</td>
                   <td className="py-2.5 px-3 text-[var(--text-faint)]">网页免费看公开版</td>
                   <td className="py-2.5 px-3 text-down font-semibold">包含（含自选体检 + 公告防雷 + 偏好定制）</td>
                   <td className="py-2.5 pl-3 text-down font-semibold">包含（全模块 + 深度模型权益）</td>
@@ -776,7 +948,7 @@ export function WatchlistPage() {
                       : 'text-[var(--text-secondary)]'
                   }`}
                 >
-                  基础会员（Flash + 每日微信推送）
+                  基础会员（Flash + 每日收盘推送）
                 </button>
                 <button
                   onClick={() => setPlanTierTab('pro')}
@@ -786,7 +958,7 @@ export function WatchlistPage() {
                       : 'text-[var(--text-secondary)]'
                   }`}
                 >
-                  <Sparkles className="w-3.5 h-3.5" /> 进阶专业版（含 M4 高额度 + 微信推送）
+                  <Sparkles className="w-3.5 h-3.5" /> 进阶专业版（含 M4 高额度 + 收盘推送）
                 </button>
               </div>
 
@@ -848,7 +1020,7 @@ export function WatchlistPage() {
                       <ul className="pt-2 space-y-1.5 text-xs text-[var(--text-secondary)]">
                         <li className="flex items-center gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5 text-down shrink-0" />
-                          交易日收盘 6 段式微信决策简报
+                          交易日收盘 6 段式决策简报（邮件免装 App + 可选微信）
                         </li>
                         <li className="flex items-center gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5 text-down shrink-0" />
@@ -932,7 +1104,7 @@ export function WatchlistPage() {
                       </div>
                       <div className="leading-relaxed">{paymentGuide.note}</div>
                       <div className="text-[11px] text-[var(--text-muted)]">
-                        提示：若你在上方已绑定微信推送，站长点击确认收款后，微信会自动收到「👑 会员已开通」回执。
+                        提示：站长点击确认收款后，系统将自动向你的邮箱（及已绑定的 WxPusher）发送「👑 会员已开通」回执。
                       </div>
                     </div>
                     {qrSrc && (

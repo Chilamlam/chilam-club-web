@@ -11,6 +11,7 @@ import admin_notify
 import auth
 import database
 import digest as dg
+import mailer
 import wxpusher as wx
 
 CST = timezone(timedelta(hours=8))
@@ -117,28 +118,116 @@ def _notify_admin_new_order(order: dict[str, Any], user_email: str) -> tuple[boo
         return False, f"{type(exc).__name__}: {exc}"
 
 
-def _notify_user_vip_activated(user_id: int, plan_name: str, expires_at: str) -> bool:
-    """Send a WeChat activation receipt to the member if they already bound WxPusher."""
-    if not wx.app_token() or not auth_web.is_supabase_configured():
-        return False
-    try:
-        wx_uid = database.get_user_wxpusher_uid(user_id)
-        if not wx_uid:
-            return False
-        plan_disp = auth.get_plan_display_name(plan_name)
-        exp_day = str(expires_at or "")[:10] or "详见会员中心"
-        title = f"👑 会员已开通：{plan_disp}（至 {exp_day}）"
-        md = (
-            f"### 👑 你的 Chilam Club 会员已生效\n\n"
-            f"- **生效套餐**：{plan_disp}\n"
-            f"- **有效期至**：`{exp_day}`\n"
-            f"- **微信推送**：已绑定，每个交易日收盘后将自动向你推送 6 段式盘后决策简报。\n\n"
-            f"👉 [前往个人自选与推送偏好](https://chilam.club/watchlist?tab=membership)"
+def get_user_email_push_setting(user_id: int, account_email: str = "") -> dict[str, Any]:
+    raw = None
+    if auth_web.is_supabase_configured():
+        try:
+            got, err = database.get_site_setting(f"user_email_push:{user_id}", None)
+            if not err:
+                raw = got
+        except Exception:
+            raw = None
+    return mailer.resolve_email_push_setting(account_email, raw)
+
+
+def save_user_email_push_setting(
+    user_ctx: dict[str, Any],
+    enabled: bool,
+    custom_email: str = "",
+) -> tuple[dict[str, Any], int]:
+    uid = int(user_ctx["user_id"])
+    acct_email = str(user_ctx.get("email") or "").strip()
+    raw_custom = str(custom_email or "").strip()
+    if raw_custom and not mailer.is_valid_email(raw_custom):
+        return {
+            "ok": False,
+            "error": "邮箱格式不正确，请输入有效邮箱（例如 123456@qq.com），或留空以使用账号邮箱。",
+        }, 400
+    clean_custom = mailer.normalize_email(raw_custom) if raw_custom else ""
+    payload = {"enabled": bool(enabled), "email": clean_custom}
+    resolved = mailer.resolve_email_push_setting(acct_email, payload)
+    if resolved["enabled"] and not resolved["target_email"]:
+        return {
+            "ok": False,
+            "error": "当前账号没有可用邮箱，请填写一个接收邮箱后再开启邮件提醒。",
+        }, 400
+    if auth_web.is_supabase_configured():
+        ok, err = database.set_site_setting(
+            f"user_email_push:{uid}",
+            json.dumps(payload, ensure_ascii=False),
+            updated_by=f"user:{uid}",
         )
-        ok_uids, _ = wx.send_to_uids([wx_uid], md, title)
-        return bool(ok_uids)
-    except Exception:
+        if not ok:
+            return {"ok": False, "error": f"保存失败：{err}"}, 500
+    msg = (
+        f"邮件提醒已开启，收盘简报将发送至 {resolved['target_email']}"
+        if resolved["enabled"]
+        else "已关闭每日收盘邮件提醒（随时可重新开启）。"
+    )
+    return {
+        "ok": True,
+        "email_push_enabled": resolved["enabled"],
+        "email_push_custom": resolved["custom_email"],
+        "email_push_target": resolved["target_email"],
+        "message": msg,
+    }, 200
+
+
+def _notify_user_vip_activated(user_id: int, plan_name: str, expires_at: str) -> bool:
+    """Send an activation receipt via WxPusher and/or Email when configured."""
+    if not auth_web.is_supabase_configured():
         return False
+    plan_disp = auth.get_plan_display_name(plan_name)
+    exp_day = str(expires_at or "")[:10] or "详见会员中心"
+    title = f"👑 会员已开通：{plan_disp}（至 {exp_day}）"
+    delivered = False
+
+    if wx.app_token():
+        try:
+            wx_uid = database.get_user_wxpusher_uid(user_id)
+            if wx_uid:
+                md = (
+                    f"### 👑 你的 Chilam Club 会员已生效\n\n"
+                    f"- **生效套餐**：{plan_disp}\n"
+                    f"- **有效期至**：`{exp_day}`\n"
+                    f"- **推送通道**：已就绪，每个交易日收盘后将自动向你推送 6 段式盘后决策简报。\n\n"
+                    f"👉 [前往个人自选与推送设置](https://chilam.club/watchlist?tab=membership)"
+                )
+                ok_uids, _ = wx.send_to_uids([wx_uid], md, title)
+                delivered = delivered or bool(ok_uids)
+        except Exception:
+            pass
+
+    if mailer.is_configured():
+        try:
+            user_row = database.get_user_by_id(user_id) if hasattr(database, "get_user_by_id") else None
+            acct_email = str((user_row or {}).get("email") or "")
+            if not acct_email:
+                for u in (database.get_all_users() or []):
+                    if int(u.get("id") or 0) == int(user_id):
+                        acct_email = str(u.get("email") or "")
+                        break
+            ecfg = get_user_email_push_setting(user_id, acct_email)
+            if ecfg["enabled"] and ecfg["target_email"]:
+                md = (
+                    f"### 👑 你的 Chilam Club 会员已生效\n\n"
+                    f"- **生效套餐**：{plan_disp}\n"
+                    f"- **有效期至**：`{exp_day}`\n"
+                    f"- **每日收盘简报**：邮件提醒已默认为你开启，每个交易日收盘后将自动发往 `{ecfg['target_email']}`。\n"
+                    f"- **微信内接收技巧**：使用 QQ 邮箱并在微信开启「QQ邮箱提醒」，无需装任何 App 即可实时弹窗。\n\n"
+                    f"👉 [前往会员中心定制推送模块或更换接收邮箱](https://chilam.club/watchlist?tab=membership)"
+                )
+                html_body = mailer.render_digest_html(
+                    md,
+                    title=title,
+                    plain=f"{plan_disp}已生效，有效期至 {exp_day}，每日收盘简报已自动开启。",
+                )
+                ok_mail, _ = mailer.send_mail(ecfg["target_email"], title, md, html=html_body)
+                delivered = delivered or bool(ok_mail)
+        except Exception:
+            pass
+
+    return delivered
 
 
 def get_user_push_prefs(user_id: int) -> dict[str, bool]:
@@ -223,11 +312,17 @@ def get_member_status(user_ctx: dict[str, Any]) -> dict[str, Any]:
             orders = database.get_user_payments(uid) or []
         except Exception:
             orders = []
+    ecfg = get_user_email_push_setting(uid, str(user_ctx.get("email") or ""))
     return store.sanitize({
         "ok": True,
         "wx_configured": bool(wx.app_token()),
         "wx_bound": bool(wx_uid),
         "wx_uid_tail": str(wx_uid)[-6:] if wx_uid else "",
+        "email_configured": mailer.is_configured(),
+        "email_provider": mailer.active_provider() or "",
+        "email_push_enabled": ecfg["enabled"],
+        "email_push_custom": ecfg["custom_email"],
+        "email_push_target": ecfg["target_email"],
         "prefs": get_user_push_prefs(uid),
         "payment_guide": get_payment_guide(),
         "plans": auth.get_all_plans(),
@@ -295,6 +390,37 @@ def send_member_test_push(user_ctx: dict[str, Any]) -> tuple[dict[str, Any], int
     return {
         "ok": True,
         "message": "测试推送已发往你的微信，请在「WxPusher 消息推送服务」公众号查收！",
+        "plain": payload["plain"],
+    }, 200
+
+
+def send_member_test_email(user_ctx: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    if not mailer.is_configured():
+        return {"ok": False, "error": "站点尚未配置邮件发送通道（RESEND_API_KEY 或 SMTP），请联系站长开启。"}, 503
+    uid = int(user_ctx["user_id"])
+    ecfg = get_user_email_push_setting(uid, str(user_ctx.get("email") or ""))
+    target = ecfg["target_email"]
+    if not target:
+        return {"ok": False, "error": "未找到有效收件邮箱，请先在下方填写你的接收邮箱并保存。"}, 400
+    wl = (database.get_user_watchlist(uid) or []) if auth_web.is_supabase_configured() else []
+    prefs = get_user_push_prefs(uid)
+    pct_map, notices_map = _build_live_pct_map_and_notices(wl, include_notices=prefs.get("watchlist_notices", True))
+    payload = dg.build_markdown(watchlist=wl, pct_map=pct_map, prefs=prefs, notices_map=notices_map)
+    if not payload.get("has_content"):
+        return {"ok": False, "error": "今日摘要内容尚未生成，请稍后再试。"}, 503
+    subject = f"[测试预览] {payload['title']}"
+    html_body = mailer.render_digest_html(
+        payload["markdown"],
+        title=subject,
+        plain=payload["plain"],
+    )
+    ok, note = mailer.send_mail(target, subject, payload["markdown"], html=html_body)
+    if not ok:
+        return {"ok": False, "error": f"测试邮件发送失败：{note}"}, 502
+    return {
+        "ok": True,
+        "target_email": target,
+        "message": f"测试简报已发往 {target}！若 1 分钟内未见请检查垃圾箱并标记为非垃圾邮件。",
         "plain": payload["plain"],
     }, 200
 
@@ -440,9 +566,23 @@ def get_admin_overview() -> dict[str, Any]:
     day = ai_mining._today_str()
     ai_ledger = ai_mining._read_quota_day(day)
 
+    # Batch-read per-user email push settings
+    email_cfg_raw: dict[int, Any] = {}
+    all_uids = [int(u["id"]) for u in users_raw if u.get("id")]
+    if all_uids:
+        try:
+            vals, err = database.get_site_settings([f"user_email_push:{uid}" for uid in all_uids])
+            if not err and isinstance(vals, dict):
+                for uid in all_uids:
+                    raw = vals.get(f"user_email_push:{uid}")
+                    if raw is not None:
+                        email_cfg_raw[uid] = raw
+        except Exception:
+            email_cfg_raw = {}
+
     email_by_uid: dict[int, str] = {}
     users_out = []
-    vip_count = wx_count = pro_count = 0
+    vip_count = wx_count = pro_count = email_vip_count = 0
     for u in users_raw:
         uid = int(u["id"])
         email = str(u.get("email") or "")
@@ -452,12 +592,15 @@ def get_admin_overview() -> dict[str, Any]:
         is_vip = bool(sub or is_admin)
         tier = "pro" if is_admin else (sub["tier"] if sub else "free")
         wx_uid = str(u.get("wxpusher_uid") or "")
+        ecfg = mailer.resolve_email_push_setting(email, email_cfg_raw.get(uid))
         wl = u.get("watchlist")
         if isinstance(wl, str):
             wl = _parse_json_setting(wl, [])
         wl_len = len(wl) if isinstance(wl, list) else 0
         if is_vip and not is_admin:
             vip_count += 1
+            if ecfg["enabled"] and ecfg["target_email"]:
+                email_vip_count += 1
         if tier == "pro" and not is_admin:
             pro_count += 1
         if wx_uid:
@@ -474,6 +617,8 @@ def get_admin_overview() -> dict[str, Any]:
             "remaining_days": sub["remaining_days"] if sub else 0,
             "wx_bound": bool(wx_uid),
             "wx_uid_tail": wx_uid[-6:] if wx_uid else "",
+            "email_push_enabled": ecfg["enabled"],
+            "email_push_target": ecfg["target_email"],
             "watchlist_count": wl_len,
             "ai_news_used": int(q_rec.get("news", 0)),
             "ai_stock_used": int(q_rec.get("stock", 0)),
@@ -500,6 +645,7 @@ def get_admin_overview() -> dict[str, Any]:
             "vip_users": vip_count,
             "pro_users": pro_count,
             "wx_bound_users": wx_count,
+            "email_enabled_vip_users": email_vip_count,
             "pending_payments": len(pending_raw),
             "unhandled_feedback": sum(1 for f in fb_raw if not f.get("handled")),
         },
@@ -510,6 +656,8 @@ def get_admin_overview() -> dict[str, Any]:
         "plans": auth.get_all_plans(),
         "payment_guide": get_payment_guide(),
         "wx_configured": bool(wx.app_token()),
+        "email_configured": mailer.is_configured(),
+        "email_provider": mailer.active_provider() or "",
     })
 
 
@@ -529,7 +677,7 @@ def admin_grant_vip(
     if not sub:
         return {"ok": False, "error": "开通 VIP 失败，请检查用户 ID 是否存在。"}, 500
     notified = _notify_user_vip_activated(user_id, plan_key, str(sub.get("expires_at") or ""))
-    suffix = "（已向用户发送微信开通回执）" if notified else ""
+    suffix = "（已向用户发送开通回执）" if notified else ""
     return {
         "ok": True,
         "subscription": sub,
@@ -554,7 +702,7 @@ def admin_confirm_payment(payment_id: int, admin_id: int) -> tuple[dict[str, Any
             str(res.get("expires_at") or ""),
         )
     exp_day = str(res.get("expires_at") or "")[:10]
-    suffix = "，并已向用户发送微信回执" if notified else ""
+    suffix = "，并已向用户发送开通回执" if notified else ""
     return {
         "ok": True,
         "result": res,
@@ -606,6 +754,7 @@ def admin_preview_or_send_push(
     watchlist: list[str] | None = None,
     prefs: dict[str, bool] | None = None,
     send_to_me: bool = False,
+    channel: str = "wx",
 ) -> tuple[dict[str, Any], int]:
     wl = [str(c).strip() for c in (watchlist or []) if str(c).strip()]
     if not wl and auth_web.is_supabase_configured():
@@ -619,15 +768,29 @@ def admin_preview_or_send_push(
 
     sent_msg = ""
     if send_to_me:
-        if not wx.app_token():
-            return {"ok": False, "error": "站点未配置 WXPUSHER_APP_TOKEN。"}, 503
-        wx_uid = database.get_user_wxpusher_uid(admin_ctx["user_id"]) if auth_web.is_supabase_configured() else None
-        if not wx_uid:
-            return {"ok": False, "error": "管理员账号尚未绑定微信推送，请先在「会员与推送」页扫码绑定。"}, 400
-        ok_uids, bad = wx.send_to_uids([wx_uid], payload["markdown"], f"[站长预览] {payload['plain']}")
-        if not ok_uids:
-            return {"ok": False, "error": f"微信推送失败：{'; '.join(bad)}"}, 502
-        sent_msg = "已成功发送到你的微信！"
+        if channel == "email":
+            if not mailer.is_configured():
+                return {"ok": False, "error": "站点未配置邮件通道（RESEND_API_KEY 或 SMTP）。"}, 503
+            ecfg = get_user_email_push_setting(int(admin_ctx["user_id"]), str(admin_ctx.get("email") or ""))
+            target = ecfg["target_email"]
+            if not target:
+                return {"ok": False, "error": "管理员账号未配置有效邮箱。"}, 400
+            subject = f"[站长预览] {payload['title']}"
+            html_body = mailer.render_digest_html(payload["markdown"], title=subject, plain=payload["plain"])
+            ok_mail, note = mailer.send_mail(target, subject, payload["markdown"], html=html_body)
+            if not ok_mail:
+                return {"ok": False, "error": f"邮件推送失败：{note}"}, 502
+            sent_msg = f"已成功发送到你的邮箱（{target}）！"
+        else:
+            if not wx.app_token():
+                return {"ok": False, "error": "站点未配置 WXPUSHER_APP_TOKEN。"}, 503
+            wx_uid = database.get_user_wxpusher_uid(admin_ctx["user_id"]) if auth_web.is_supabase_configured() else None
+            if not wx_uid:
+                return {"ok": False, "error": "管理员账号尚未绑定微信推送，请先在「会员与推送」页扫码绑定。"}, 400
+            ok_uids, bad = wx.send_to_uids([wx_uid], payload["markdown"], f"[站长预览] {payload['plain']}")
+            if not ok_uids:
+                return {"ok": False, "error": f"微信推送失败：{'; '.join(bad)}"}, 502
+            sent_msg = "已成功发送到你的微信！"
 
     return store.sanitize({
         "ok": True,

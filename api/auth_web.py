@@ -54,20 +54,68 @@ def load_secrets_into_env() -> None:
         if isinstance(wx_cfg, dict):
             if wx_cfg.get("app_token") and not os.environ.get("WXPUSHER_APP_TOKEN"):
                 os.environ["WXPUSHER_APP_TOKEN"] = str(wx_cfg["app_token"])
-        # Top-level secrets keys (e.g. WXPUSHER_APP_TOKEN, DIGEST_SERVERCHAN_KEY)
-        for top_key in ("WXPUSHER_APP_TOKEN", "DIGEST_SERVERCHAN_KEY"):
+        # Optional [mail] / [resend] / [smtp] sections in secrets.toml
+        resend_cfg = data.get("resend") or {}
+        if isinstance(resend_cfg, dict):
+            for s_key, env_key in (
+                ("api_key", "RESEND_API_KEY"),
+                ("from", "RESEND_FROM"),
+                ("reply_to", "RESEND_REPLY_TO"),
+            ):
+                if resend_cfg.get(s_key) and not os.environ.get(env_key):
+                    os.environ[env_key] = str(resend_cfg[s_key])
+        smtp_cfg = data.get("smtp") or {}
+        if isinstance(smtp_cfg, dict):
+            for s_key, env_key in (
+                ("host", "DIGEST_SMTP_HOST"),
+                ("port", "DIGEST_SMTP_PORT"),
+                ("user", "DIGEST_SMTP_USER"),
+                ("pass", "DIGEST_SMTP_PASS"),
+                ("password", "DIGEST_SMTP_PASS"),
+                ("from", "DIGEST_SMTP_FROM"),
+            ):
+                if smtp_cfg.get(s_key) and not os.environ.get(env_key):
+                    os.environ[env_key] = str(smtp_cfg[s_key])
+        # Top-level secrets keys (e.g. WXPUSHER_APP_TOKEN, RESEND_API_KEY, DIGEST_SMTP_*)
+        for top_key in (
+            "WXPUSHER_APP_TOKEN",
+            "DIGEST_SERVERCHAN_KEY",
+            "RESEND_API_KEY",
+            "RESEND_FROM",
+            "RESEND_REPLY_TO",
+            "DIGEST_SMTP_HOST",
+            "DIGEST_SMTP_PORT",
+            "DIGEST_SMTP_USER",
+            "DIGEST_SMTP_PASS",
+            "DIGEST_SMTP_FROM",
+        ):
             if data.get(top_key) and not os.environ.get(top_key):
                 os.environ[top_key] = str(data[top_key])
         break
 
-    # Also read server batch-secrets.json for LLM keys (MiniMax / DeepSeek) when present
+    # Also read server batch-secrets.json for LLM & delivery keys when present
     batch_secrets = Path(os.environ.get("CHILAM_BATCH_SECRETS") or "/etc/chilam/batch-secrets.json")
     if batch_secrets.is_file():
         try:
             import json
             bdata = json.loads(batch_secrets.read_text(encoding="utf-8"))
             if isinstance(bdata, dict):
-                for key in ("MINIMAX_API_KEY", "MINIMAX_API_BASE", "DEEPSEEK_API_KEY", "REVIEW_AI_PROVIDER", "WXPUSHER_APP_TOKEN", "DIGEST_SERVERCHAN_KEY"):
+                for key in (
+                    "MINIMAX_API_KEY",
+                    "MINIMAX_API_BASE",
+                    "DEEPSEEK_API_KEY",
+                    "REVIEW_AI_PROVIDER",
+                    "WXPUSHER_APP_TOKEN",
+                    "DIGEST_SERVERCHAN_KEY",
+                    "RESEND_API_KEY",
+                    "RESEND_FROM",
+                    "RESEND_REPLY_TO",
+                    "DIGEST_SMTP_HOST",
+                    "DIGEST_SMTP_PORT",
+                    "DIGEST_SMTP_USER",
+                    "DIGEST_SMTP_PASS",
+                    "DIGEST_SMTP_FROM",
+                ):
                     if bdata.get(key) and not os.environ.get(key):
                         os.environ[key] = str(bdata[key])
         except Exception:

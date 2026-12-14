@@ -198,16 +198,16 @@ export function ReviewPage() {
             <div className="card p-5 space-y-3 border-[var(--accent)]/30">
               <div className="flex items-center gap-2 font-bold text-sm">
                 <Crown className="w-4 h-4 text-amber-500" />
-                每天收盘自动推送到微信
+                每天收盘自动推送到邮箱 / 微信
               </div>
               <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                站内摘要免费开放；开通 VIP 后每个交易日收盘自动推到微信，并附带基于你自选池计算的「你的池子今日体检」专属段落。
+                站内摘要免费开放；开通 VIP 后默认自动推送到你的邮箱（支持填 QQ 邮箱开启微信内弹窗提醒，免装 App），并附带基于你自选池计算的「你的池子今日体检」与官方公告防雷。
               </p>
               <Link
                 to="/watchlist?tab=membership"
                 className="block text-center py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white text-xs font-semibold"
               >
-                了解订阅与微信绑定 →
+                了解订阅与推送设置 →
               </Link>
             </div>
           </div>

@@ -476,6 +476,27 @@ async def api_member_push_test(request: Request) -> JSONResponse:
     return _json(res, status_code=code)
 
 
+async def api_member_email_push_save(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    body = await request.json()
+    if not isinstance(body, dict):
+        body = {}
+    enabled = bool(body.get("enabled", True))
+    custom_email = str(body.get("email") or "")
+    res, code = await asyncio.to_thread(portal.save_user_email_push_setting, u, enabled, custom_email)
+    return _json(res, status_code=code)
+
+
+async def api_member_email_push_test(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    res, code = await asyncio.to_thread(portal.send_member_test_email, u)
+    return _json(res, status_code=code)
+
+
 async def api_member_create_order(request: Request) -> JSONResponse:
     u, err = _require_login(request)
     if err:
@@ -592,7 +613,8 @@ async def api_admin_push_preview(request: Request) -> JSONResponse:
     wl = body.get("watchlist") if isinstance(body.get("watchlist"), list) else []
     prefs = body.get("prefs") if isinstance(body.get("prefs"), dict) else None
     send_to_me = bool(body.get("send_to_me"))
-    res, code = await asyncio.to_thread(portal.admin_preview_or_send_push, admin_u, wl, prefs, send_to_me)
+    channel = str(body.get("channel") or "wx").strip().lower()
+    res, code = await asyncio.to_thread(portal.admin_preview_or_send_push, admin_u, wl, prefs, send_to_me, channel)
     return _json(res, status_code=code)
 
 
@@ -647,6 +669,8 @@ routes = [
     Route("/api/v2/member/push/unbind", api_member_wx_unbind, methods=["POST"]),
     Route("/api/v2/member/push/prefs", api_member_push_prefs, methods=["PUT"]),
     Route("/api/v2/member/push/test", api_member_push_test, methods=["POST"]),
+    Route("/api/v2/member/push/email", api_member_email_push_save, methods=["PUT"]),
+    Route("/api/v2/member/push/email-test", api_member_email_push_test, methods=["POST"]),
     Route("/api/v2/member/orders", api_member_create_order, methods=["POST"]),
     Route("/api/v2/member/orders/{payment_id:int}/cancel", api_member_cancel_order, methods=["POST"]),
     Route("/api/v2/admin/overview", api_admin_overview, methods=["GET"]),

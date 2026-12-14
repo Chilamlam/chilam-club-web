@@ -296,7 +296,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white/6 hover:bg-white/10 text-xs font-medium text-[#e2e8f0] border border-white/10 transition-colors"
           >
             <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>会员与微信推送</span>
+            <span>会员与收盘推送</span>
           </NavLink>
 
           <button

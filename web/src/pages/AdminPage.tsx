@@ -157,11 +157,15 @@ export function AdminPage() {
     }
   }
 
-  const runPushPreview = async (sendToMe: boolean) => {
+  const runPushPreview = async (sendToMe: boolean, channel: 'wx' | 'email' = 'wx') => {
     setPreviewLoading(true)
     try {
       const wl = previewWl.split(/[,\s，]+/).map((s) => s.trim()).filter(Boolean)
-      const res: any = await apiSend('/api/v2/admin/push/preview', 'POST', { watchlist: wl, send_to_me: sendToMe })
+      const res: any = await apiSend('/api/v2/admin/push/preview', 'POST', {
+        watchlist: wl,
+        send_to_me: sendToMe,
+        channel,
+      })
       setPreviewData(res)
       if (sendToMe && res?.sent_message) showToast(res.sent_message)
     } catch (ex: any) {
@@ -291,7 +295,7 @@ export function AdminPage() {
                 <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
                   <th className="py-2">ID / 邮箱</th>
                   <th className="py-2">会员档位 & 到期</th>
-                  <th className="py-2">微信推送</th>
+                  <th className="py-2">推送通道</th>
                   <th className="py-2 text-right">自选数</th>
                   <th className="py-2 text-right">今日 AI（快讯/个股）</th>
                   <th className="py-2">注册时间</th>
@@ -325,11 +329,24 @@ export function AdminPage() {
                         </span>
                       )}
                     </td>
-                    <td className="py-2.5 pr-2">
-                      {u.wx_bound ? (
-                        <span className="text-down font-semibold">已绑 (…{u.wx_uid_tail})</span>
-                      ) : (
-                        <span className="text-[var(--text-faint)]">未绑定</span>
+                    <td className="py-2.5 pr-2 space-y-0.5">
+                      <div>
+                        {u.email_push_enabled !== false && u.email_push_target ? (
+                          <span className="text-down font-semibold">邮件开</span>
+                        ) : (
+                          <span className="text-[var(--text-faint)]">邮件关</span>
+                        )}
+                        <span className="mx-1 text-[var(--text-faint)]">·</span>
+                        {u.wx_bound ? (
+                          <span className="text-down font-semibold">微信已绑 (…{u.wx_uid_tail})</span>
+                        ) : (
+                          <span className="text-[var(--text-faint)]">微信未绑</span>
+                        )}
+                      </div>
+                      {u.email_push_target && u.email_push_target !== u.email && (
+                        <div className="text-[10px] text-[var(--text-muted)] font-mono truncate max-w-[170px]">
+                          → {u.email_push_target}
+                        </div>
                       )}
                     </td>
                     <td className="py-2.5 pr-2 text-right">{u.watchlist_count}</td>
@@ -498,8 +515,16 @@ export function AdminPage() {
                 {previewLoading ? '生成中…' : '生成预览'}
               </button>
               <button
+                disabled={previewLoading || !data?.email_configured}
+                onClick={() => runPushPreview(true, 'email')}
+                title={data?.email_configured ? `通过 ${data.email_provider || 'email'} 发送到管理员邮箱` : '尚未配置 RESEND_API_KEY 或 SMTP'}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" /> 发到我邮箱
+              </button>
+              <button
                 disabled={previewLoading || !data?.wx_configured}
-                onClick={() => runPushPreview(true)}
+                onClick={() => runPushPreview(true, 'wx')}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" /> 发到我微信

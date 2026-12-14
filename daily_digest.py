@@ -79,6 +79,7 @@ import urllib.request
 from email.header import Header
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from typing import Any
 
 import admin_notify as an
 import digest as dg
@@ -237,8 +238,29 @@ def recipients() -> tuple[list[dict] | None, str]:
         return None, f"订阅名单取数异常：{type(e).__name__}: {e}"
     if rec is None:
         return None, "订阅名单取数失败（凭据、网络或 subscriptions 表结构不符）"
+    import mailer
     bound = sum(1 for r in rec if r.get("wxpusher_uid"))
     with_wl = sum(1 for r in rec if r.get("watchlist"))
+    mail_ready = mailer.is_configured()
+    if mail_ready:
+        email_cfg_map = _load_user_email_settings(rec)
+        email_on = 0
+        unreachable = 0
+        for r in rec:
+            uid = int(r["user_id"]) if r.get("user_id") else 0
+            ecfg = mailer.resolve_email_push_setting(r.get("email"), email_cfg_map.get(uid))
+            has_email = bool(ecfg["enabled"] and ecfg["target_email"])
+            if has_email:
+                email_on += 1
+            if not has_email and not r.get("wxpusher_uid"):
+                unreachable += 1
+        msg = (f"有效订阅 {len(rec)} 位｜邮件开启 {email_on} 位｜已绑微信 {bound} 位｜有自选股 {with_wl} 位")
+        print(f"📇 {msg}")
+        if unreachable > 0:
+            msg += f"｜⚠️ 无可用推送通道 {unreachable} 位（既未开邮件也未绑微信）"
+            print(f"   ⚠️ {unreachable} 位有效订阅既关闭了邮件又未绑定微信，今天不会收到投递")
+        return rec, msg
+
     unbound = len(rec) - bound
     msg = (f"有效订阅 {len(rec)} 位｜已绑微信 {bound} 位｜有自选股 {with_wl} 位")
     print(f"📇 {msg}")
@@ -319,7 +341,7 @@ def _ledger_salt() -> str:
     即会员规模的下限。要连这个都藏起来只能把账本移出仓库（存 Supabase），
     代价是建表 + 改取数层，暂不做。
     """
-    for k in ("DIGEST_LEDGER_SALT", "SUPABASE_KEY", "WXPUSHER_APP_TOKEN"):
+    for k in ("DIGEST_LEDGER_SALT", "SUPABASE_KEY", "WXPUSHER_APP_TOKEN", "RESEND_API_KEY"):
         v = _env(k)
         if v:
             return v
@@ -489,6 +511,9 @@ def _post_json(url: str, body: dict, timeout: int = 15) -> tuple[bool, str]:
         return False, str(e)
 
 
+_NOTICE_CACHE: dict[tuple, dict[str, list[dict]]] = {}
+
+
 def _gather_watchlist_notices(rec: list[dict], target_date: str = "") -> dict[str, list[dict]]:
     """Fetch recent official exchange notices for unique VIP watchlist stocks (max 30 codes)."""
     unique_codes: list[str] = []
@@ -499,6 +524,9 @@ def _gather_watchlist_notices(rec: list[dict], target_date: str = "") -> dict[st
                 unique_codes.append(b)
     if not unique_codes:
         return {}
+    cache_key = (tuple(unique_codes[:30]), str(target_date or ""))
+    if cache_key in _NOTICE_CACHE:
+        return _NOTICE_CACHE[cache_key]
     try:
         from api.resilient_feeds import fetch_stock_notices
     except Exception:
@@ -520,6 +548,7 @@ def _gather_watchlist_notices(rec: list[dict], target_date: str = "") -> dict[st
                 out[code6] = recent[:3]
         except Exception:
             continue
+    _NOTICE_CACHE[cache_key] = out
     return out
 
 
@@ -546,9 +575,32 @@ def _load_user_push_prefs(rec: list[dict]) -> dict[int, dict[str, bool]]:
         return {}
 
 
+def _load_user_email_settings(rec: list[dict]) -> dict[int, Any]:
+    """Batch-read per-user email push settings from Supabase site_settings (zero schema migration)."""
+    uids = sorted({int(r["user_id"]) for r in (rec or []) if r.get("user_id")})
+    if not uids:
+        return {}
+    try:
+        import database
+        keys = [f"user_email_push:{u}" for u in uids]
+        vals, err = database.get_site_settings(keys)
+        if err or not isinstance(vals, dict):
+            return {}
+        out: dict[int, Any] = {}
+        for u in uids:
+            raw = vals.get(f"user_email_push:{u}")
+            if raw is not None:
+                out[u] = raw
+        return out
+    except Exception:
+        return {}
+
+
 def send_wxpusher(rec: list[dict], pct_map: dict, base: dict,
-                  done: dict | None = None) -> tuple[str | None, list]:
-    """用户投递主通道。返回 (失败说明或 None, [(uid, 内容指纹), ...] 成功清单)。
+                  done: dict | None = None, *,
+                  prefs_by_uid: dict[int, dict[str, bool]] | None = None,
+                  notices_map: dict[str, list[dict]] | None = None) -> tuple[str | None, list]:
+    """用户投递通道（WxPusher）。返回 (失败说明或 None, [(uid, 内容指纹), ...] 成功清单)。
 
     支持：
       · 有自选股或自定义推送偏好的用户 → 一人一份个性化渲染（含自选异动红线 + 站内信号 + 当日公告防雷）
@@ -559,8 +611,10 @@ def send_wxpusher(rec: list[dict], pct_map: dict, base: dict,
         return None, []                               # 未配置 = 跳过，不算失败
 
     done = done or {}
-    prefs_by_uid = _load_user_push_prefs(rec)
-    notices_map = _gather_watchlist_notices(rec, target_date=str(base.get("date") or ""))
+    if prefs_by_uid is None:
+        prefs_by_uid = _load_user_push_prefs(rec)
+    if notices_map is None:
+        notices_map = _gather_watchlist_notices(rec, target_date=str(base.get("date") or ""))
 
     extra = [u.strip() for u in _env("WXPUSHER_TEST_UID").split(",") if u.strip()]
     targets = [
@@ -677,61 +731,72 @@ def _smtp_conf() -> dict | None:
     return mailer.smtp_conf()
 
 
-def _md_to_html(md: str) -> str:
-    """极简 markdown → HTML（只处理标题/粗体/列表/分隔线，不引第三方依赖）。"""
-    import html as _h
-    import re
-    out = []
-    for line in md.split("\n"):
-        s = _h.escape(line.rstrip())
-        s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
-        s = re.sub(r"`(.+?)`", r"<code style='background:#f3f3f3;padding:1px 4px;"
-                              r"border-radius:3px;'>\1</code>", s)
-        s = re.sub(r"_(.+?)_", r"<em>\1</em>", s)
-        if s.startswith("### "):
-            out.append(f"<h3 style='margin:18px 0 8px;'>{s[4:]}</h3>")
-        elif s.startswith("# "):
-            out.append(f"<h2 style='margin:0 0 12px;'>{s[2:]}</h2>")
-        elif s.strip() == "---":
-            out.append("<hr style='border:none;border-top:1px solid #e5e5e5;margin:16px 0;'>")
-        elif s.startswith("- "):
-            out.append(f"<div style='margin:4px 0 4px 10px;'>• {s[2:]}</div>")
-        elif s.strip() == "":
-            out.append("<div style='height:6px;'></div>")
-        else:
-            out.append(f"<div style='margin:3px 0;'>{s.replace('　', '&nbsp;&nbsp;')}</div>")
-    return ("<div style=\"font-family:-apple-system,'PingFang SC','Microsoft YaHei',"
-            "sans-serif;font-size:15px;line-height:1.7;color:#222;max-width:680px;\">"
-            + "\n".join(out) + "</div>")
+def _md_to_html(md: str, *, title: str = "", plain: str = "") -> str:
+    """将盘后简报 Markdown 渲染为适配手机竖屏与 QQ 邮箱/微信内阅读的卡片 HTML。"""
+    import mailer
+    return mailer.render_digest_html(
+        md,
+        title=title,
+        plain=plain,
+        site_url=_env("SITE_URL") or dg.SITE_URL,
+    )
 
 
 def send_email(rec: list[dict], pct_map: dict, base: dict,
-               done: dict | None = None) -> tuple[str | None, list]:
-    """邮件兜底通道。返回 (失败说明或 None, [(email, 指纹), ...] 成功清单)。
+               done: dict | None = None, *,
+               prefs_by_uid: dict[int, dict[str, bool]] | None = None,
+               notices_map: dict[str, list[dict]] | None = None,
+               email_cfg_by_uid: dict[int, Any] | None = None) -> tuple[str | None, list]:
+    """邮件提醒通道（支持 Resend API 与 SMTP，VIP 默认开启，可自定义收件邮箱或关闭）。
 
-    只发给「有效订阅但**没绑微信**」的用户 + 调试收件人。已绑微信的走 WxPusher，
-    不重复轰炸——同一条摘要收两遍会让人直接退订。
-
-    `done` 同 send_wxpusher：今天已收到过相同内容的收件人跳过。
+    返回 (失败说明或 None, [(email, 指纹), ...] 成功清单)。
+    与 WxPusher 对齐同一套个性化渲染（自选体检 + 7 项推送偏好 + 当日公告防雷），
+    并通过账本按目标邮箱 + 内容指纹幂等去重。
     """
-    conf = _smtp_conf()
-    if not conf:
-        return None, []
-    done = done or {}
-    extra = [e.strip() for e in _env("DIGEST_TEST_TO").split(",") if e.strip()]
-    targets = [(r["email"], r.get("watchlist") or [])
-               for r in (rec or [])
-               if r.get("email") and not r.get("wxpusher_uid")]
-    targets += [(e, []) for e in extra]
-    if not targets:
-        print("ℹ️ 邮件渠道已配置但无收件人（订阅用户都已绑微信，且未设 DIGEST_TEST_TO）")
+    import mailer
+    provider = mailer.active_provider()
+    if not provider:
         return None, []
 
-    # 先算指纹再决定要不要连 SMTP：全员都已收到时不该白连一次服务器
+    done = done or {}
+    if prefs_by_uid is None:
+        prefs_by_uid = _load_user_push_prefs(rec)
+    if notices_map is None:
+        notices_map = _gather_watchlist_notices(rec, target_date=str(base.get("date") or ""))
+    if email_cfg_by_uid is None:
+        email_cfg_by_uid = _load_user_email_settings(rec)
+
+    extra = [mailer.normalize_email(e) for e in _env("DIGEST_TEST_TO").split(",") if mailer.normalize_email(e)]
+    raw_targets: list[tuple[str, list, dict[str, bool] | None]] = []
+    for r in (rec or []):
+        uid = int(r["user_id"]) if r.get("user_id") else 0
+        ecfg = mailer.resolve_email_push_setting(r.get("email"), email_cfg_by_uid.get(uid))
+        if not ecfg["enabled"] or not ecfg["target_email"]:
+            continue
+        raw_targets.append((
+            ecfg["target_email"],
+            r.get("watchlist") or [],
+            prefs_by_uid.get(uid) if uid else None,
+        ))
+    raw_targets += [(e, [], None) for e in extra]
+
+    # 同一收件邮箱只发一次（调试邮箱或不同账号共用同一接收邮箱时去重）
+    seen_emails: set[str] = set()
+    targets: list[tuple[str, list, dict[str, bool] | None]] = []
+    for email, wl, pr in raw_targets:
+        if email in seen_emails:
+            continue
+        seen_emails.add(email)
+        targets.append((email, wl, pr))
+
+    if not targets:
+        print(f"ℹ️ 邮件渠道（{provider}）已配置但无收件人（无已开启邮件的 VIP，且未设 DIGEST_TEST_TO）")
+        return None, []
+
     plan = []
     skipped = 0
-    for email, wl in targets:
-        p = dg.build_markdown(watchlist=wl, pct_map=pct_map) if wl else base
+    for email, wl, pr in targets:
+        p = dg.build_markdown(watchlist=wl, pct_map=pct_map, prefs=pr, notices_map=notices_map) if (wl or pr) else base
         fp = _fingerprint(p["markdown"])
         if ledger_seen(done, email) == fp:
             skipped += 1
@@ -742,44 +807,23 @@ def send_email(rec: list[dict], pct_map: dict, base: dict,
         return None, []
 
     sent, failed, marks = 0, [], []
-    try:
-        srv = (smtplib.SMTP_SSL(conf["host"], conf["port"], timeout=25)
-               if conf["port"] == 465 else
-               smtplib.SMTP(conf["host"], conf["port"], timeout=25))
-        if conf["port"] != 465:
-            srv.starttls()
-        srv.login(conf["user"], conf["pwd"])
-    except Exception as e:
-        print(f"❌ SMTP 登录失败：{e}")
-        return f"smtp-login: {e}", []
-
     for email, p, fp in plan:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = Header(p["title"], "utf-8")
-        msg["From"] = conf["sender"]
-        msg["To"] = email
-        msg.attach(MIMEText(p["markdown"], "plain", "utf-8"))
-        msg.attach(MIMEText(_md_to_html(p["markdown"]), "html", "utf-8"))
-        try:
-            srv.sendmail(conf["sender"], [email], msg.as_string())
-        except Exception as e:
-            failed.append(f"{email}: {e}")
+        html_body = _md_to_html(p["markdown"], title=p["title"], plain=p["plain"])
+        ok, note = mailer.send_mail(email, p["title"], p["markdown"], html=html_body)
+        if not ok:
+            failed.append(f"{email}: {note}")
             continue
         sent += 1
         marks.append((email, fp))
         # Persistence errors must stop delivery before another recipient is sent.
         checkpoint_delivery([(email, fp)])
-    try:
-        srv.quit()
-    except Exception:
-        pass
 
-    print(f"✅ 邮件发送 {sent}/{len(plan)} 成功"
+    print(f"{'✅' if not failed else '⚠️'} 邮件发送（{provider}）{sent}/{len(plan)} 成功"
           + (f"（跳过 {skipped} 位已收到相同内容）" if skipped else ""))
     if failed:
         for f in failed[:5]:
             print(f"   ❌ {f}")
-        return f"smtp: {len(failed)} 封失败", marks
+        return f"email({provider}): {len(failed)} 封失败", marks
     return None, marks
 
 
@@ -797,8 +841,10 @@ def _admin_alert(date_key: str, failures: list[str], rec_msg: str,
         problems.append(f"数据缺失 {len(base['missing'])} 项：{'；'.join(base['missing'][:3])}")
     if "有效订阅 0 位" in rec_msg or "无法取订阅名单" in rec_msg or "取数失败" in rec_msg:
         problems.append(rec_msg)
-    # 付费未绑微信也是"问题"：收了钱、渠道全成功、但这个人什么都没收到。
-    if "付费未绑微信" in rec_msg:
+    # 付费无可用投递通道也是"问题"：收了钱、渠道全成功、但这个人什么都没收到。
+    if "无可用推送通道" in rec_msg:
+        problems.append("有付费用户既关闭了邮件又未绑定微信，权益未实际交付（详见名单状态）")
+    elif "付费未绑微信" in rec_msg:
         problems.append("有付费用户未绑定微信，权益未实际交付（详见名单状态）")
     if not problems:
         return
@@ -861,7 +907,7 @@ def main() -> None:
               f"内容指纹一致者本次跳过")
 
     failures, marks = [], []
-    # WxPusher 是用户投递主通道，放在最前面；企业微信是可选的内部群播报
+    # WxPusher 与 邮件 各自独立投递、共享偏好与公告数据；企业微信是可选的内部群播报
     f_wx, m_wx = send_wxpusher(rec, pct_map, base, done)
     f_mail, m_mail = send_email(rec, pct_map, base, done)
     marks += m_wx + m_mail
@@ -892,10 +938,10 @@ def main() -> None:
     _admin_alert(date_key, failures, rec_msg, base)
 
     configured = any(_env(k) for k in ("WXPUSHER_APP_TOKEN", "DIGEST_WECOM_WEBHOOK",
-                                       "DIGEST_SMTP_HOST"))
+                                       "DIGEST_SMTP_HOST", "RESEND_API_KEY"))
     if not configured:
         print("ℹ️ 未配置任何用户投递渠道，摘要已归档可在站内查看。"
-              "配置 WXPUSHER_APP_TOKEN（推荐）或 DIGEST_SMTP_* 后自动启用。")
+              "配置 RESEND_API_KEY（推荐）、DIGEST_SMTP_* 或 WXPUSHER_APP_TOKEN 后自动启用。")
         return
 
     if failures:
