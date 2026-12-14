@@ -269,3 +269,39 @@ def handle_register(email: str, password: str) -> tuple[dict | None, str | None]
     uid = int(created["id"])
     token = auth.create_jwt_token(uid, email, False)
     return {"token": token, "user": {"user_id": uid, "email": email, "is_admin": False}}, None
+
+
+def handle_change_password(
+    user_ctx: dict[str, Any],
+    current_password: str,
+    new_password: str,
+    confirm_password: str,
+) -> tuple[bool, str]:
+    """Logged-in user password change (verifies current password first)."""
+    if not is_supabase_configured():
+        return False, "当前为本地预览环境，暂不支持修改密码。"
+    email_val = str(user_ctx.get("email") or "").strip().lower()
+    if not email_val:
+        return False, "登录状态异常，请重新登录后再试。"
+    try:
+        row = database.get_user_by_email(email_val)
+    except RuntimeError:
+        row = None
+    if not row:
+        return False, "读取账号信息失败，请稍后重试；持续失败请联系站长。"
+    if not database.verify_password(row, current_password or ""):
+        return False, "当前密码不正确。"
+    err = auth.validate_new_password(new_password or "", confirm_password or "")
+    if err:
+        return False, err
+    if database.verify_password(row, new_password or ""):
+        return False, "新密码不能与当前密码相同。"
+    ok, werr = database.update_user_password(int(row["id"]), new_password)
+    if not ok:
+        detail = (werr or {}).get("message") or "未知原因"
+        return False, f"密码写入失败：{detail}"
+    try:
+        database.invalidate_reset_codes(int(row["id"]))
+    except Exception:
+        pass
+    return True, "密码修改成功！下次登录请使用新密码（当前会话保持登录）。"

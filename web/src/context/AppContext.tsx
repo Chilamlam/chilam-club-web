@@ -99,6 +99,8 @@ interface AppContextValue {
   setSearchOpen: (v: boolean) => void
   authOpen: boolean
   setAuthOpen: (v: boolean) => void
+  passwordOpen: boolean
+  setPasswordOpen: (v: boolean) => void
   feedbackOpen: boolean
   setFeedbackOpen: (v: boolean) => void
   theme: 'light' | 'dark'
@@ -119,6 +121,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [drawerSymbol, setDrawerSymbol] = useState<string | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [authOpen, setAuthOpen] = useState(false)
+  const [passwordOpen, setPasswordOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme())
   const [toast, setToast] = useState<string | null>(null)
@@ -334,6 +337,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSearchOpen,
         authOpen,
         setAuthOpen,
+        passwordOpen,
+        setPasswordOpen,
         feedbackOpen,
         setFeedbackOpen,
         theme,

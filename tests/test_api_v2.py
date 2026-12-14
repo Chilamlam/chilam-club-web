@@ -431,6 +431,38 @@ class TestApiV2(unittest.TestCase):
         st_bad, _ = call_json("GET", "/api/v2/payment-qr/secrets")
         self.assertEqual(st_bad, 404)
 
+    def test_password_change_and_reset_guards(self):
+        from unittest.mock import patch
+        from api import auth_web
+        import database
+
+        # Guest cannot change password or issue admin reset code
+        st_unauth, _ = call_json("POST", "/api/v2/auth/change-password", {
+            "current_password": "old", "new_password": "newpassword1", "confirm_password": "newpassword1",
+        })
+        self.assertEqual(st_unauth, 401)
+        st_admin_unauth, _ = call_json("POST", "/api/v2/admin/users/reset-code", {"email": "a@b.com"})
+        self.assertEqual(st_admin_unauth, 401)
+
+        # Logged-in handle_change_password validates current password, mismatch, and updates cleanly
+        user_ctx = {"user_id": 72, "email": "vip@example.com", "is_admin": False}
+        fake_row = {"id": 72, "email": "vip@example.com", "password_hash": "dummy"}
+        with patch.object(auth_web, "is_supabase_configured", return_value=True), \
+             patch.object(database, "get_user_by_email", return_value=fake_row):
+            with patch.object(database, "verify_password", return_value=False):
+                ok_bad, msg_bad = auth_web.handle_change_password(user_ctx, "wrong", "newpass123", "newpass123")
+                self.assertFalse(ok_bad)
+                self.assertIn("当前密码不正确", msg_bad)
+
+            with patch.object(database, "verify_password", side_effect=[True, False]), \
+                 patch.object(database, "update_user_password", return_value=(True, None)) as mock_upd, \
+                 patch.object(database, "invalidate_reset_codes", return_value=True) as mock_inv:
+                ok_good, msg_good = auth_web.handle_change_password(user_ctx, "oldpass", "newpass123", "newpass123")
+                self.assertTrue(ok_good)
+                self.assertIn("修改成功", msg_good)
+                self.assertTrue(mock_upd.called)
+                self.assertTrue(mock_inv.called)
+
 
 if __name__ == "__main__":
     unittest.main()

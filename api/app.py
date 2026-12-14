@@ -303,6 +303,46 @@ async def api_auth_logout(request: Request) -> JSONResponse:
     return auth_web.clear_auth_cookie(resp)
 
 
+async def api_auth_change_password(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    body = await request.json()
+    ok, msg = await asyncio.to_thread(
+        auth_web.handle_change_password,
+        u,
+        str(body.get("current_password") or ""),
+        str(body.get("new_password") or ""),
+        str(body.get("confirm_password") or ""),
+    )
+    return _json({"ok": ok, "message": msg if ok else "", "error": "" if ok else msg}, status_code=200 if ok else 400)
+
+
+async def api_auth_forgot_password(request: Request) -> JSONResponse:
+    if not auth_web.is_supabase_configured():
+        return _json({"ok": False, "error": "本地预览环境未连接账号库。"}, status_code=503)
+    body = await request.json()
+    email = str(body.get("email") or "").strip().lower()
+    status, msg = await asyncio.to_thread(auth.request_password_reset, email)
+    if status == "failed":
+        return _json({"ok": False, "status": status, "error": msg}, status_code=400)
+    return _json({"ok": True, "status": status, "message": msg}, status_code=200)
+
+
+async def api_auth_reset_password(request: Request) -> JSONResponse:
+    if not auth_web.is_supabase_configured():
+        return _json({"ok": False, "error": "本地预览环境未连接账号库。"}, status_code=503)
+    body = await request.json()
+    ok, msg = await asyncio.to_thread(
+        auth.reset_password_with_code,
+        str(body.get("email") or ""),
+        str(body.get("code") or ""),
+        str(body.get("new_password") or ""),
+        str(body.get("confirm_password") or ""),
+    )
+    return _json({"ok": ok, "message": msg if ok else "", "error": "" if ok else msg}, status_code=200 if ok else 400)
+
+
 async def api_watchlist_health(request: Request) -> JSONResponse:
     body = await request.json()
     codes = body.get("codes") if isinstance(body, dict) else []
@@ -558,6 +598,20 @@ async def api_admin_grant_vip(request: Request) -> JSONResponse:
     return _json(res, status_code=code)
 
 
+async def api_admin_issue_reset_code(request: Request) -> JSONResponse:
+    _, err = _require_admin(request)
+    if err:
+        return err
+    body = await request.json()
+    email = str(body.get("email") or "").strip().lower()
+    if not email:
+        return _json({"ok": False, "error": "缺少目标邮箱。"}, status_code=400)
+    ok, code_plain, note = await asyncio.to_thread(auth.admin_issue_reset_code, email)
+    if not ok:
+        return _json({"ok": False, "error": note}, status_code=400)
+    return _json({"ok": True, "email": email, "code": code_plain, "note": note}, status_code=200)
+
+
 def api_admin_confirm_payment(request: Request) -> JSONResponse:
     admin_u, err = _require_admin(request)
     if err:
@@ -655,6 +709,9 @@ routes = [
     Route("/api/v2/auth/login", api_auth_login, methods=["POST"]),
     Route("/api/v2/auth/register", api_auth_register, methods=["POST"]),
     Route("/api/v2/auth/logout", api_auth_logout, methods=["POST"]),
+    Route("/api/v2/auth/change-password", api_auth_change_password, methods=["POST"]),
+    Route("/api/v2/auth/forgot-password", api_auth_forgot_password, methods=["POST"]),
+    Route("/api/v2/auth/reset-password", api_auth_reset_password, methods=["POST"]),
     Route("/api/v2/watchlist/health", api_watchlist_health, methods=["POST"]),
     Route("/api/v2/watchlist", api_watchlist_save, methods=["PUT"]),
     Route("/api/v2/ai/quota", api_ai_quota, methods=["GET"]),
@@ -675,6 +732,7 @@ routes = [
     Route("/api/v2/member/orders/{payment_id:int}/cancel", api_member_cancel_order, methods=["POST"]),
     Route("/api/v2/admin/overview", api_admin_overview, methods=["GET"]),
     Route("/api/v2/admin/users/{user_id:int}/grant-vip", api_admin_grant_vip, methods=["POST"]),
+    Route("/api/v2/admin/users/reset-code", api_admin_issue_reset_code, methods=["POST"]),
     Route("/api/v2/admin/payments/{payment_id:int}/confirm", api_admin_confirm_payment, methods=["POST"]),
     Route("/api/v2/admin/payments/{payment_id:int}/cancel", api_admin_cancel_payment, methods=["POST"]),
     Route("/api/v2/admin/payments/{payment_id:int}/restore", api_admin_restore_payment, methods=["POST"]),

@@ -11,6 +11,8 @@ import {
   XCircle,
   RotateCcw,
   Crown,
+  KeyRound,
+  Copy,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet, apiSend } from '../lib/api'
@@ -30,6 +32,7 @@ export function AdminPage() {
   const [grantPlan, setGrantPlan] = useState('quarterly')
   const [grantMonths, setGrantMonths] = useState('')
   const [grantMode, setGrantMode] = useState<'auto' | 'extend_keep_expiry' | 'replace'>('auto')
+  const [resetResult, setResetResult] = useState<{ email: string; code: string; note: string } | null>(null)
   const [busy, setBusy] = useState(false)
 
   // Push preview state
@@ -111,6 +114,21 @@ export function AdminPage() {
         <p className="text-xs text-[var(--text-muted)]">当前账号 {user.email} 非管理员，仅站长可访问此页面。</p>
       </div>
     )
+  }
+
+  const handleIssueResetCode = async (email: string) => {
+    setBusy(true)
+    try {
+      const res: any = await apiSend('/api/v2/admin/users/reset-code', 'POST', { email })
+      if (res?.ok && res?.code) {
+        setResetResult({ email: res.email || email, code: res.code, note: res.note || '' })
+        showToast(`已为 ${email} 生成 15 分钟有效重置码`)
+      }
+    } catch (ex: any) {
+      showToast(ex?.message || '生成重置码失败')
+    } finally {
+      setBusy(false)
+    }
   }
 
   const handleGrantVip = async () => {
@@ -354,7 +372,7 @@ export function AdminPage() {
                       {u.ai_news_used} / {u.ai_stock_used}
                     </td>
                     <td className="py-2.5 pr-2 text-[var(--text-muted)]">{u.created_at}</td>
-                    <td className="py-2.5 text-right">
+                    <td className="py-2.5 text-right whitespace-nowrap space-x-1.5">
                       <button
                         onClick={() => {
                           setGrantUser(u)
@@ -364,6 +382,14 @@ export function AdminPage() {
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white font-semibold transition-colors"
                       >
                         <Crown className="w-3 h-3" /> 开通/调档
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => handleIssueResetCode(u.email)}
+                        title="生成 15 分钟一次性密码重置码发给用户"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-strong)] text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--accent)] font-medium transition-colors disabled:opacity-50"
+                      >
+                        <KeyRound className="w-3 h-3" /> 发重置码
                       </button>
                     </td>
                   </tr>
@@ -622,6 +648,40 @@ export function AdminPage() {
                 className="w-full py-2.5 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white font-semibold disabled:opacity-50"
               >
                 {busy ? '保存中…' : '保存定价与收款配置'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Issued Reset Code Modal */}
+      {resetResult && (
+        <div className="fixed inset-0 z-[121] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => setResetResult(null)}>
+          <div className="w-full max-w-md rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-2xl p-5 space-y-4" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-bold text-base flex items-center gap-1.5">
+              <KeyRound className="w-4 h-4 text-[var(--accent)]" /> 一次性密码重置码
+            </h3>
+            <div className="space-y-2 text-xs text-[var(--text-secondary)]">
+              <div>目标账号：<strong className="text-[var(--text-primary)]">{resetResult.email}</strong></div>
+              <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-strong)] flex items-center justify-between gap-2">
+                <span className="font-mono text-lg font-bold tracking-widest text-[var(--accent)]">{resetResult.code}</span>
+                <button
+                  onClick={() => {
+                    navigator.clipboard?.writeText(resetResult.code).catch(() => {})
+                    showToast('重置码已复制')
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold"
+                >
+                  <Copy className="w-3.5 h-3.5" /> 复制
+                </button>
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                {resetResult.note}。请将此码发给用户，让对方在登录弹窗点击「忘记密码」填入邮箱、重置码和新密码即可。
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button onClick={() => setResetResult(null)} className="px-4 py-1.5 rounded-lg bg-[var(--bg-muted)] text-xs font-semibold">
+                关闭
               </button>
             </div>
           </div>

@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Copy,
   Mail,
+  KeyRound,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet, apiSend } from '../lib/api'
@@ -66,7 +67,7 @@ const DEFAULT_PLANS: Record<string, { name: string; tier: string; months: number
 
 export function WatchlistPage() {
   const [params, setParams] = useSearchParams()
-  const { user, refreshUser, watchlist, toggleWatchlist, openStock, notes, updateNoteStatus, deleteNote, setSearchOpen, setAuthOpen } = useApp()
+  const { user, refreshUser, watchlist, toggleWatchlist, openStock, notes, updateNoteStatus, deleteNote, setSearchOpen, setAuthOpen, setPasswordOpen } = useApp()
   const initTab = params.get('tab') || 'pool'
   const [tab, setTab] = useState<'pool' | 'notes' | 'membership'>(
     ['pool', 'notes', 'membership'].includes(initTab) ? (initTab as any) : 'pool'
@@ -583,6 +584,12 @@ export function WatchlistPage() {
                       </span>
                     </div>
                   </div>
+                  <button
+                    onClick={() => setPasswordOpen(true)}
+                    className="w-full mt-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-xs font-semibold transition-colors"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" /> 修改登录密码
+                  </button>
                 </>
               ) : (
                 <button onClick={() => setAuthOpen(true)} className="w-full py-2 rounded-lg bg-[var(--accent)] text-white font-semibold">
