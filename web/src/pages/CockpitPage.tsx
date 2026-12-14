@@ -16,6 +16,7 @@ import {
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 
 export function CockpitPage() {
   const { watchlist, isWatched, toggleWatchlist, openStock, setSearchOpen } = useApp()
@@ -25,9 +26,10 @@ export function CockpitPage() {
   const [trendTab, setTrendTab] = useState<'rps' | 'breakout' | 'etf'>('rps')
   const [ladderView, setLadderView] = useState<'today' | 'prev'>('today')
   const [showMethod, setShowMethod] = useState(false)
+  const [autoRefresh, setAutoRefresh] = useState(true)
 
-  const load = async (forceRefresh = false) => {
-    setLoading(true)
+  const load = async (forceRefresh = false, silent = false) => {
+    if (!silent) setLoading(true)
     setError('')
     try {
       const sp = new URLSearchParams()
@@ -36,22 +38,27 @@ export function CockpitPage() {
       const qs = sp.toString() ? `?${sp.toString()}` : ''
       const res = await apiGet(`/api/v2/cockpit${qs}`)
       setData(res)
-      if (res?.thermometer?.is_live) {
-        setLadderView('prev')
-      } else if (res?.short_term?.today_leaders?.length) {
-        setLadderView('today')
+      if (!silent) {
+        if (res?.thermometer?.is_live) {
+          setLadderView('prev')
+        } else if (res?.short_term?.today_leaders?.length) {
+          setLadderView('today')
+        }
       }
     } catch (e: any) {
-      setError(e.message || '加载失败')
+      if (!silent) setError(e.message || '加载失败')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
   }
 
   useEffect(() => {
-    load(false)
+    load(false, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [watchlist.join(',')])
+
+  const isLiveSession = data?.session?.mode === 'intraday' || data?.session?.mode === 'auction'
+  useAutoRefresh(() => load(false, true), 30_000, autoRefresh && isLiveSession)
 
   if (loading && !data) {
     return (
@@ -98,23 +105,27 @@ export function CockpitPage() {
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
                 session.mode === 'intraday'
                   ? 'badge-up'
+                  : session.mode === 'auction'
+                  ? 'badge-signal'
                   : session.mode === 'premarket'
                   ? 'badge-signal'
                   : 'badge-accent'
               }`}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-current" />
+              <span className={`w-1.5 h-1.5 rounded-full bg-current ${isLiveSession ? 'animate-pulse' : ''}`} />
               {session.label || '盘后复盘'}
             </span>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight">今日投资驾驶舱</h1>
             <span className="text-xs sm:text-sm text-[var(--text-muted)] inline-flex items-center gap-1 tabular-nums">
               <Clock className="w-3.5 h-3.5" />
               数据口径{' '}
-              {t.is_live
-                ? `盘中 ${t.quote_time}`
-                : t.is_closing_snapshot
-                  ? `今日收盘快报 ${t.quote_time}`
-                  : `收盘 ${pub.asof || '最新'}`}
+              {t.is_auction
+                ? `竞价快照 ${t.quote_time}`
+                : t.is_live
+                  ? `盘中 30s ${t.quote_time}`
+                  : t.is_closing_snapshot
+                    ? `今日收盘快报 ${t.quote_time}`
+                    : `收盘 ${pub.asof || '最新'}`}
             </span>
             {t.is_closing_snapshot && (
               <span className="text-[11px] px-2 py-0.5 rounded-md badge-signal font-medium">
@@ -123,7 +134,21 @@ export function CockpitPage() {
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {isLiveSession && (
+              <button
+                onClick={() => setAutoRefresh((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
+                  autoRefresh
+                    ? 'border-[var(--down)]/40 bg-[var(--down-soft)] text-down'
+                    : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
+                }`}
+                title="盘中全站 30 秒静默自动同步（切后台自动暂停）"
+              >
+                <span className={`w-1.5 h-1.5 rounded-full bg-current ${autoRefresh ? 'animate-pulse' : ''}`} />
+                {autoRefresh ? '30秒自动同步中' : '已暂停自动同步'}
+              </button>
+            )}
             <button
               onClick={() => setShowMethod((v) => !v)}
               className="px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
@@ -131,7 +156,7 @@ export function CockpitPage() {
               {showMethod ? '收起数据日期' : '核对各模块日期'}
             </button>
             <button
-              onClick={() => load(true)}
+              onClick={() => load(true, false)}
               disabled={loading}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-semibold"
             >

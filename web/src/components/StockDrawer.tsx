@@ -2,18 +2,20 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Star, X, ExternalLink, BookmarkPlus, Activity, Sparkles, Zap, Newspaper } from 'lucide-react'
 import { useApp } from '../context/AppContext'
-import { apiGet } from '../lib/api'
+import { apiGet, apiSend } from '../lib/api'
 import { fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { EChart } from './EChart'
 import { StockNewsModal } from './StockNewsModal'
 import { StockAiPanel } from './StockAiPanel'
 
 export function StockDrawer() {
-  const { drawerSymbol, closeStock, isWatched, toggleWatchlist, addNote, getStockAi, runStockAi } = useApp()
+  const { user, drawerSymbol, closeStock, isWatched, toggleWatchlist, addNote, getStockAi, runStockAi } = useApp()
   const navigate = useNavigate()
   const [period, setPeriod] = useState<'day' | 'week' | 'm30'>('day')
   const [showChan, setShowChan] = useState(true)
   const [data, setData] = useState<any>(null)
+  const [liveTick, setLiveTick] = useState<{ price?: number; pct_chg?: number; quote_time?: string } | null>(null)
   const [loading, setLoading] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [thesis, setThesis] = useState('')
@@ -26,6 +28,7 @@ export function StockDrawer() {
     if (!drawerSymbol) return
     let cancelled = false
     setLoading(true)
+    setLiveTick(null)
     setNoteOpen(false)
     apiGet(`/api/v2/stocks/${encodeURIComponent(drawerSymbol)}?period=${period}&tech=1`)
       .then((res) => {
@@ -41,6 +44,37 @@ export function StockDrawer() {
       cancelled = true
     }
   }, [drawerSymbol, period])
+
+  // VIP-exclusive 10s live quote refresh while inspecting a stock in the drawer
+  const refreshVipDrawerQuote = async () => {
+    if (!drawerSymbol || !user?.is_vip) return
+    try {
+      const res = await apiSend<{ ok: boolean; items?: Record<string, any> }>('/api/v2/live/quotes', 'POST', {
+        codes: [drawerSymbol],
+      })
+      const q = res.items?.[drawerSymbol.toUpperCase()] || (res.items ? Object.values(res.items)[0] : null)
+      if (q && q.price !== undefined) {
+        setLiveTick({ price: q.price, pct_chg: q.pct_chg, quote_time: q.quote_time })
+      }
+    } catch {}
+  }
+
+  // Only poll during China A-share auction/trading hours (09:25~11:31, 13:00~15:02 CST)
+  const isChinaMarketHours = () => {
+    const now = new Date()
+    const cstMin = ((now.getUTCHours() + 8) % 24) * 60 + now.getUTCMinutes()
+    const day = new Date(now.getTime() + 8 * 3600_000).getUTCDay()
+    if (day === 0 || day === 6) return false
+    return (cstMin >= 9 * 60 + 25 && cstMin <= 11 * 60 + 31) || (cstMin >= 13 * 60 && cstMin <= 15 * 60 + 2)
+  }
+
+  useAutoRefresh(
+    () => {
+      if (isChinaMarketHours()) return refreshVipDrawerQuote()
+    },
+    10_000,
+    Boolean(drawerSymbol && user?.is_vip)
+  )
 
   const klineOption = useMemo(() => {
     const bars: any[] = data?.kline?.bars || []
@@ -109,8 +143,9 @@ export function StockDrawer() {
   const q = data?.quote || {}
   const snap = data?.local_snapshot || {}
   const hits = data?.hits || {}
-  const price = q.status === 'ok' ? q.price : snap.close
-  const pct = q.status === 'ok' ? q.pct_chg : snap.pct_chg
+  const price = liveTick?.price ?? (q.status === 'ok' ? q.price : snap.close)
+  const pct = liveTick?.pct_chg ?? (q.status === 'ok' ? q.pct_chg : snap.pct_chg)
+  const quoteTimeDisplay = liveTick?.quote_time || q.quote_time || ''
   const watched = isWatched(code)
   const aiTask = getStockAi(code)
   const aiLoading = Boolean(aiTask?.loading)
@@ -136,7 +171,11 @@ export function StockDrawer() {
               <span className={`text-2xl font-bold ${pctColorClass(pct)}`}>{fmtNum(price, 2)}</span>
               <span className={`text-sm font-semibold ${pctColorClass(pct)}`}>{fmtPct(pct)}</span>
               <span className="text-[11px] text-[var(--text-muted)]">
-                {q.status === 'ok' ? `实时 ${q.quote_time || ''}` : `本地快照 ${snap.date || ''}`}
+                {liveTick
+                  ? `⚡ VIP 10s ${quoteTimeDisplay}`
+                  : q.status === 'ok'
+                    ? `实时 ${quoteTimeDisplay}`
+                    : `本地快照 ${snap.date || ''}`}
               </span>
             </div>
           </div>

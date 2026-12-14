@@ -503,6 +503,77 @@ class TestApiV2(unittest.TestCase):
             self.assertEqual(ck["short_term"]["today_leaders"][0]["code"], "000721.SZ")
             self.assertEqual(ck["short_term"]["today_leaders"][0]["limit_times"], 6)
 
+    def test_auction_phase_and_vip_live_quotes_gate(self):
+        import datetime as dt
+        from unittest.mock import patch
+        import auth
+        from api import auth_web, resilient_feeds
+        from quantplay.server import intraday_data as I
+
+        cal = {"start_date": "20261201", "end_date": "20261231", "open_dates": ["20261214"]}
+        t_pre = dt.datetime(2026, 12, 14, 9, 20, tzinfo=I.CST)
+        t_auc = dt.datetime(2026, 12, 14, 9, 26, tzinfo=I.CST)
+        t_trd = dt.datetime(2026, 12, 14, 10, 15, tzinfo=I.CST)
+        t_cls = dt.datetime(2026, 12, 14, 15, 4, tzinfo=I.CST)
+        self.assertEqual(I.phase(t_pre, cal), "开盘前")
+        self.assertFalse(I.should_collect(t_pre, cal))
+        self.assertEqual(I.phase(t_auc, cal), "集合竞价")
+        self.assertTrue(I.should_collect(t_auc, cal))
+        self.assertEqual(I.phase(t_trd, cal), "交易中")
+        self.assertTrue(I.should_collect(t_trd, cal))
+        self.assertEqual(I.phase(t_cls, cal), "收盘")
+        self.assertTrue(I.should_collect(t_cls, cal))
+
+        # Guest must receive 401
+        st_g, data_g = call_json("POST", "/api/v2/live/quotes", {"codes": ["600519.SH"]})
+        self.assertEqual(st_g, 401)
+        self.assertTrue(data_g["vip_required"])
+
+        # Free logged-in user must receive 403
+        free_tok = auth.create_jwt_token(501, "free@example.com", is_admin=False)
+        async def _call_with_tok(tok):
+            raw = json.dumps({"codes": ["600519.SH"]}).encode("utf-8")
+            scope = {
+                "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+                "method": "POST", "scheme": "http", "path": "/api/v2/live/quotes",
+                "raw_path": b"/api/v2/live/quotes", "query_string": b"",
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"authorization", f"Bearer {tok}".encode("utf-8")),
+                ],
+                "server": ("127.0.0.1", 8000), "client": ("127.0.0.1", 12345),
+            }
+            sent = False
+            st_box = [0]
+            chunks = []
+            async def receive():
+                nonlocal sent
+                if not sent:
+                    sent = True
+                    return {"type": "http.request", "body": raw, "more_body": False}
+                await asyncio.Future()
+                return {"type": "http.disconnect"}
+            async def send(msg):
+                if msg["type"] == "http.response.start":
+                    st_box[0] = msg["status"]
+                elif msg["type"] == "http.response.body":
+                    chunks.append(msg.get("body", b""))
+            await app(scope, receive, send)
+            return st_box[0], json.loads(b"".join(chunks).decode("utf-8"))
+
+        with patch.object(auth_web, "build_user_profile", return_value={"logged_in": True, "user_id": 501, "is_vip": False, "is_admin": False}):
+            st_free, data_free = asyncio.run(_call_with_tok(free_tok))
+            self.assertEqual(st_free, 403)
+            self.assertTrue(data_free["vip_required"])
+
+        # VIP user receives 200 fast quotes
+        with patch.object(auth_web, "build_user_profile", return_value={"logged_in": True, "user_id": 502, "is_vip": True, "vip_tier": "pro", "is_admin": False}), \
+             patch.object(resilient_feeds, "fetch_batch_quotes", return_value={"600519.SH": {"price": 1520.0, "pct_chg": 2.15, "quote_time": "20261214101500"}}):
+            st_vip, data_vip = asyncio.run(_call_with_tok(free_tok))
+            self.assertEqual(st_vip, 200)
+            self.assertTrue(data_vip["ok"])
+            self.assertEqual(data_vip["items"]["600519.SH"]["price"], 1520.0)
+
 
 if __name__ == "__main__":
     unittest.main()

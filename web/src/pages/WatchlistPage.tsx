@@ -19,10 +19,12 @@ import {
   Copy,
   Mail,
   KeyRound,
+  Zap,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet, apiSend } from '../lib/api'
 import { fmtNum, fmtPct, pctColorClass, toneClass } from '../lib/format'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 
 interface MemberStatus {
   wx_configured: boolean
@@ -73,6 +75,9 @@ export function WatchlistPage() {
     ['pool', 'notes', 'membership'].includes(initTab) ? (initTab as any) : 'pool'
   )
   const [health, setHealth] = useState<any[]>([])
+  const [wlSession, setWlSession] = useState<any>(null)
+  const [vipQuoteTime, setVipQuoteTime] = useState<string>('')
+  const [wlAutoRefresh, setWlAutoRefresh] = useState(true)
   const [loading, setLoading] = useState(false)
 
   // Membership & WeChat push state
@@ -108,17 +113,67 @@ export function WatchlistPage() {
     if (t && ['pool', 'notes', 'membership'].includes(t)) setTab(t as any)
   }, [params])
 
-  useEffect(() => {
+  const fetchWatchlistHealth = useCallback(async (silent = false) => {
     if (!watchlist.length) {
       setHealth([])
       return
     }
-    setLoading(true)
-    apiSend<{ items: any[] }>('/api/v2/watchlist/health', 'POST', { codes: watchlist })
-      .then((res) => setHealth(res.items || []))
-      .catch(() => setHealth([]))
-      .finally(() => setLoading(false))
+    if (!silent) setLoading(true)
+    try {
+      const res = await apiSend<{ session?: any; items: any[] }>('/api/v2/watchlist/health', 'POST', { codes: watchlist })
+      setHealth(res.items || [])
+      if (res.session) setWlSession(res.session)
+    } catch {
+      if (!silent) setHealth([])
+    } finally {
+      if (!silent) setLoading(false)
+    }
   }, [watchlist])
+
+  const fetchVipFastQuotes = useCallback(async () => {
+    if (!watchlist.length || !user?.is_vip) return
+    try {
+      const res = await apiSend<{ ok: boolean; quote_time?: string; items?: Record<string, any> }>(
+        '/api/v2/live/quotes',
+        'POST',
+        { codes: watchlist.slice(0, 30) }
+      )
+      if (res.ok && res.items) {
+        if (res.quote_time) setVipQuoteTime(res.quote_time)
+        setHealth((prev) =>
+          prev.map((row) => {
+            const q = res.items?.[row.code]
+            if (!q) return row
+            return {
+              ...row,
+              close: q.price ?? row.close,
+              pct_chg: q.pct_chg ?? row.pct_chg,
+              is_live: true,
+            }
+          })
+        )
+      }
+    } catch {
+      // fallback silently to existing 30s snapshot
+    }
+  }, [watchlist, user?.is_vip])
+
+  useEffect(() => {
+    fetchWatchlistHealth(false)
+  }, [fetchWatchlistHealth])
+
+  const isWlLiveSession = wlSession?.mode === 'intraday' || wlSession?.mode === 'auction'
+  // VIP: 10s fast quote polling; Free/Guest: 30s global snapshot sync
+  useAutoRefresh(
+    fetchVipFastQuotes,
+    10_000,
+    tab === 'pool' && wlAutoRefresh && Boolean(user?.is_vip) && isWlLiveSession && watchlist.length > 0
+  )
+  useAutoRefresh(
+    () => fetchWatchlistHealth(true),
+    30_000,
+    tab === 'pool' && wlAutoRefresh && !user?.is_vip && isWlLiveSession && watchlist.length > 0
+  )
 
   const loadMemberStatus = useCallback(async () => {
     if (!user?.logged_in) {
@@ -394,8 +449,41 @@ export function WatchlistPage() {
       {tab === 'pool' && (
         <div className="space-y-4">
           <div className="card p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-[var(--text-secondary)]">
-              自选标的每日自动比对站内 <strong>涨停梯队、RPS强势榜、阶段新高、六大战法池</strong>，第一时间发现异动与共振。
+            <div className="space-y-1">
+              <div className="text-xs text-[var(--text-secondary)]">
+                自选标的每日自动比对站内 <strong>涨停梯队、RPS强势榜、阶段新高、六大战法池</strong>，第一时间发现异动与共振。
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                {user?.is_vip ? (
+                  <button
+                    onClick={() => setWlAutoRefresh((v) => !v)}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold border ${
+                      wlAutoRefresh && isWlLiveSession
+                        ? 'border-amber-400/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    <Zap className="w-3 h-3" />
+                    {isWlLiveSession
+                      ? wlAutoRefresh
+                        ? `VIP 10秒极速刷新中${vipQuoteTime ? ` · ${vipQuoteTime.slice(-6, -4)}:${vipQuoteTime.slice(-4, -2)}:${vipQuoteTime.slice(-2)}` : ''}`
+                        : '已暂停 VIP 10秒极速刷新（点此恢复）'
+                      : 'VIP 权益已就绪：盘中 / 09:25 竞价自动开启 10 秒极速刷新'}
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
+                    <span className="px-2 py-0.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-subtle)]">
+                      {isWlLiveSession ? '盘中跟随全站 30 秒同步' : '免费档：盘中 30 秒同步'}
+                    </span>
+                    <button
+                      onClick={() => switchTab('membership')}
+                      className="text-[var(--accent)] hover:underline font-semibold"
+                    >
+                      升级 VIP 解锁 10 秒极速 →
+                    </button>
+                  </span>
+                )}
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -914,6 +1002,12 @@ export function WatchlistPage() {
                   <td className="py-2.5 px-3">完整免费</td>
                   <td className="py-2.5 px-3">完整免费</td>
                   <td className="py-2.5 pl-3">完整免费</td>
+                </tr>
+                <tr>
+                  <td className="py-2.5 pr-3 font-medium">盘中行情刷新节奏（含 09:25 集合竞价）</td>
+                  <td className="py-2.5 px-3">全站 30 秒半实时</td>
+                  <td className="py-2.5 px-3 font-semibold text-[var(--accent)]">自选 &amp; 个股 10 秒极速 + 全站 30 秒</td>
+                  <td className="py-2.5 pl-3 font-semibold text-signal">自选 &amp; 个股 10 秒极速 + 全站 30 秒</td>
                 </tr>
                 <tr>
                   <td className="py-2.5 pr-3 font-medium">7×24 快讯 & 公告一键催化挖掘</td>

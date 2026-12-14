@@ -47,6 +47,8 @@ def phase(now, calendar):
     if day not in calendar.get('open_dates',[]):
         return '休市'
     clock = now.strftime('%H:%M')
+    if '09:25' <= clock < '09:30':
+        return '集合竞价'
     if '09:30' <= clock <= '11:30' or '13:00' <= clock < '15:00':
         return '交易中'
     if '11:30' < clock < '13:00':
@@ -55,8 +57,9 @@ def phase(now, calendar):
 
 
 def should_collect(now, calendar):
-    return phase(now, calendar) == '交易中' or (
-        phase(now, calendar) == '收盘' and now.strftime('%H:%M') <= '15:05')
+    p = phase(now, calendar)
+    return p in ('集合竞价', '交易中') or (
+        p == '收盘' and now.strftime('%H:%M') <= '15:05')
 
 
 def read_file(name):
@@ -179,54 +182,64 @@ def parse_quotes(text, requested):
     return result
 
 
+_HTTP_SESSION = requests.Session()
+_HTTP_SESSION.headers.update({'User-Agent': 'Mozilla/5.0'})
+
+
 def quote_batch(codes):
     for attempt in range(2):
         try:
-            response=requests.get('https://qt.gtimg.cn/q='+','.join(codes),timeout=(3,8),headers={'User-Agent':'Mozilla/5.0'})
-            response.raise_for_status();response.encoding='gbk'
-            result=parse_quotes(response.text,set(codes))
-            if not result:raise ValueError('行情批次为空')
+            response = _HTTP_SESSION.get('https://qt.gtimg.cn/q=' + ','.join(codes), timeout=(3, 8))
+            response.raise_for_status(); response.encoding = 'gbk'
+            result = parse_quotes(response.text, set(codes))
+            if not result: raise ValueError('行情批次为空')
             return result
-        except (requests.RequestException,ValueError):
-            if attempt:raise ValueError('批量行情读取失败') from None
+        except (requests.RequestException, ValueError):
+            if attempt: raise ValueError('批量行情读取失败') from None
             time.sleep(.25)
 
 
 def collect_quotes(ref):
-    codes=[r['ts_code'][-2:].lower()+r['ts_code'][:6] for r in ref['stocks']]+list(INDEXES)
-    groups=[codes[i:i+200] for i in range(0,len(codes),200)]
-    result={}
+    codes = [r['ts_code'][-2:].lower() + r['ts_code'][:6] for r in ref['stocks']] + list(INDEXES)
+    groups = [codes[i:i + 200] for i in range(0, len(codes), 200)]
+    result = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        for part in pool.map(quote_batch,groups):result.update(part)
-    return result,len(groups)
+        for part in pool.map(quote_batch, groups): result.update(part)
+    return result, len(groups)
 
 
 def build_snapshot(ref, quotes, cal, now, old=None):
-    day=now.strftime('%Y%m%d');date=now.strftime('%Y-%m-%d')
-    if ref.get('trade_date')!=day:raise ValueError('基础数据日期不一致')
+    day = now.strftime('%Y%m%d'); date = now.strftime('%Y-%m-%d')
+    if ref.get('trade_date') != day: raise ValueError('基础数据日期不一致')
+    cur_phase = phase(now, cal)
+    is_auction = (cur_phase == '集合竞价')
+
     def fresh(row):
-        try:stamp=dt.datetime.fromisoformat(row['quote_time'])
-        except (ValueError,KeyError):return False
-        # A latest tick can remain at 11:30 throughout lunch.
-        expected=now
-        if phase(now,cal)=='午间休市':expected=now.replace(hour=11,minute=30,second=0,microsecond=0)
-        if phase(now,cal)=='收盘':expected=now.replace(hour=15,minute=0,second=0,microsecond=0)
-        return stamp.strftime('%Y%m%d')==day and -120<=(now-stamp).total_seconds() and (expected-stamp).total_seconds()<=600
-    stock_map={r['ts_code']:r for r in ref['stocks']}
-    limits={r['ts_code']:r for r in ref['limits']}
-    prior={r['ts_code']:r for r in ref['previous']}
-    received=[r for r in quotes.values() if r['ts_code'] in stock_map]
-    rows=[dict(r) for r in received if fresh(r) and r.get('amount_yi') is not None and r['amount_yi']>=0]
-    if len(rows)<len(stock_map)*.98:
-        raise ValueError('同日新鲜报价覆盖不足98%，保留上一有效快照')
-    scope=0;matched=0;excluded=0
+        try: stamp = dt.datetime.fromisoformat(row['quote_time'])
+        except (ValueError, KeyError): return False
+        # A latest tick can remain at 11:30 throughout lunch, or 09:25 during auction.
+        expected = now
+        if cur_phase == '集合竞价': expected = now.replace(hour=9, minute=25, second=0, microsecond=0)
+        elif cur_phase == '午间休市': expected = now.replace(hour=11, minute=30, second=0, microsecond=0)
+        elif cur_phase == '收盘': expected = now.replace(hour=15, minute=0, second=0, microsecond=0)
+        return stamp.strftime('%Y%m%d') == day and -120 <= (now - stamp).total_seconds() and (expected - stamp).total_seconds() <= 600
+
+    stock_map = {r['ts_code']: r for r in ref['stocks']}
+    limits = {r['ts_code']: r for r in ref['limits']}
+    prior = {r['ts_code']: r for r in ref['previous']}
+    received = [r for r in quotes.values() if r['ts_code'] in stock_map]
+    rows = [dict(r) for r in received if fresh(r) and r.get('amount_yi') is not None and r['amount_yi'] >= 0]
+    min_coverage = 0.85 if is_auction else 0.98
+    if len(rows) < len(stock_map) * min_coverage:
+        raise ValueError(f'同日新鲜报价覆盖不足{int(min_coverage * 100)}%，保留上一有效快照')
+    scope = 0; matched = 0; excluded = 0
     for row in rows:
-        code=row['ts_code'];basic=stock_map[code];lim=limits.get(code,{})
-        row['industry']=basic.get('industry') or '未分类'
-        row['limit_status']=None;row['boards']=None
-        row['trading']=row['amount_yi']>0
-        row['previous_boards']=prior.get(code,{}).get('limit_times') if prior.get(code,{}).get('limit')=='U' else (0 if ref['previous_known'] else None)
-        if not row['trading']:continue
+        code = row['ts_code']; basic = stock_map[code]; lim = limits.get(code, {})
+        row['industry'] = basic.get('industry') or '未分类'
+        row['limit_status'] = None; row['boards'] = None
+        row['trading'] = (row['amount_yi'] > 0) or (is_auction and row.get('open') is not None and row['open'] > 0)
+        row['previous_boards'] = prior.get(code, {}).get('limit_times') if prior.get(code, {}).get('limit') == 'U' else (0 if ref['previous_known'] else None)
+        if not row['trading']: continue
         # First five sessions of SH/SZ IPOs have no ordinary daily limit.
         listing=basic.get('list_date') or ''
         listing_days=sum(listing<=d<=day for d in cal['open_dates']) if listing else 99
@@ -269,18 +282,19 @@ def build_snapshot(ref, quotes, cal, now, old=None):
     if len(indexes)<len(INDEXES):errors.append('部分指数报价未就绪')
     if not known:errors.append('涨跌停价格未完全匹配：%d/%d，数量暂不汇总'%(matched,scope))
     if not ref['previous_known']:errors.append('上一交易日涨停清单未就绪，连板高度待核验')
-    return dict(version=1,trade_date=date,collected_at=now.isoformat(),quote_time=min(r['quote_time'] for r in indexes),
+    return dict(version=1,trade_date=date,phase=cur_phase,is_auction=is_auction,collected_at=now.isoformat(),quote_time=min(r['quote_time'] for r in indexes),
         quote_time_range=[min(r['quote_time'] for r in rows),max(r['quote_time'] for r in rows)],
         calendar=cal,summary=summary,stocks=rows,indexes=indexes,
-        sectors=sorted(sectors,key=lambda r:r['pct_chg'],reverse=True),series=series[-55:],
+        sectors=sorted(sectors,key=lambda r:r['pct_chg'],reverse=True),series=series[-260:],
         coverage=dict(expected=len(stock_map),received=len(received),fresh=len(rows),active=len(active),inactive=len(rows)-len(active),excluded_from_limits=excluded,
                       limit_scope=scope,limit_matched=matched,missing_quotes=len(stock_map)-len(rows)),
         previous_date=ref['previous_date'],errors=errors,source=SOURCE)
 
 
-def collect(T, force=False, now=None):
+def collect(T, force=False, now=None, min_interval_sec=None):
     fixed_time=now
     now=now or now_cst()
+    min_gap = int(min_interval_sec if min_interval_sec is not None else (os.environ.get('INTRADAY_MIN_INTERVAL_SEC') or 25))
     with collector_lock() as locked:
         if not locked:return dict(status='skipped',reason='已有采集任务运行')
         attempt=read_file('market-live-status.json')
@@ -289,7 +303,7 @@ def collect(T, force=False, now=None):
             if not should_collect(now,cal) and not (force and now.strftime('%Y%m%d') in cal['open_dates']):
                 return dict(status='skipped',reason=phase(now,cal))
             old=read_file('market-live.json')
-            if not force and old.get('collected_at') and (now-dt.datetime.fromisoformat(old['collected_at'])).total_seconds()<240:
+            if not force and old.get('collected_at') and (now-dt.datetime.fromisoformat(old['collected_at'])).total_seconds()<min_gap:
                 return dict(status='skipped',reason='本轮快照已生成')
             if not force and attempt.get('next_retry_at') and now<dt.datetime.fromisoformat(attempt['next_retry_at']):
                 return dict(status='skipped',reason='数据源失败退避中')
@@ -299,7 +313,7 @@ def collect(T, force=False, now=None):
             result['collection_seconds']=round(time.monotonic()-begin,3)
             result['quote_requests']=calls
             write_file('market-live.json',result)
-            state=dict(status='ok' if not result['errors'] else 'partial',attempted_at=now.isoformat(),failures=0,
+            state=dict(status='ok' if not result['errors'] else 'partial',phase=result.get('phase'),attempted_at=now.isoformat(),failures=0,
                        collected_at=result['collected_at'],seconds=result['collection_seconds'],coverage=result['coverage'],summary=result['summary'])
             write_file('market-live-status.json',state)
             # Keep only today's and recent reference files, never unbounded daily growth.
@@ -309,7 +323,7 @@ def collect(T, force=False, now=None):
             failures=int(attempt.get('failures') or 0)+1
             reason=str(exc) if isinstance(exc,ValueError) else type(exc).__name__+'：数据源读取失败'
             state=dict(status='failed',attempted_at=now.isoformat(),failures=failures,error=reason,
-                       next_retry_at=(now+dt.timedelta(seconds=min(900,300*2**min(failures-1,2)))).isoformat())
+                       next_retry_at=(now+dt.timedelta(seconds=min(180,30*2**min(failures-1,2)))).isoformat())
             write_file('market-live-status.json',state)
             return state
 
@@ -322,10 +336,11 @@ def freshness(data, now=None):
     except (KeyError,ValueError):return dict(status='unavailable',session=session,stale=True)
     age=max(0,int((now-collected).total_seconds()))
     expected=now
-    if session=='午间休市':expected=now.replace(hour=11,minute=30,second=0,microsecond=0)
+    if session=='集合竞价':expected=now.replace(hour=9,minute=25,second=0,microsecond=0)
+    elif session=='午间休市':expected=now.replace(hour=11,minute=30,second=0,microsecond=0)
     elif session=='收盘':expected=now.replace(hour=15,minute=0,second=0,microsecond=0)
-    active=session in ('交易中','午间休市','收盘')
-    stale=(active and (data['trade_date']!=now.strftime('%Y-%m-%d') or (expected-quote).total_seconds()>600)) or (session=='交易中' and age>600)
+    active=session in ('集合竞价','交易中','午间休市','收盘')
+    stale=(active and (data['trade_date']!=now.strftime('%Y-%m-%d') or (expected-quote).total_seconds()>600)) or (session in ('集合竞价','交易中') and age>180)
     return dict(status='stale' if stale else 'partial' if data.get('errors') else 'real',session=session,stale=stale,age_seconds=age)
 
 
@@ -345,7 +360,7 @@ def packet(T, q):
         chosen=list({r['ts_code']:r for r in movers[:30]+movers[-30:]+active}.values())
     else:chosen=[]
     note='广度为沪深京当日有成交的新鲜报价样本，未成交/停牌报价不计入平盘；涨跌停为沪深非ST，剔除无常规涨跌幅限制的新股。最新价对当日涨跌停价逐股比对；炸板=今日曾触及涨停但当前未封板。连板为昨日已封板高度+今日仍封板，仅盘中观察。'
-    result=T.packet(chosen,data['trade_date'].replace('-',''),status=state['status'],source=SOURCE,frequency='交易时段每5分钟',note=note,
+    result=T.packet(chosen,data['trade_date'].replace('-',''),status=state['status'],source=SOURCE,frequency='盘中每30秒（含09:25竞价）',note=note,
         intraday=True,summary=data['summary'],indexes=data['indexes'],sectors=data['sectors'],series=data['series'],
         coverage=data['coverage'],session=state['session'],stale=state['stale'],age_seconds=state.get('age_seconds'),
         quote_time=data['quote_time'],collected_at=data['collected_at'],previous_date=data['previous_date'],

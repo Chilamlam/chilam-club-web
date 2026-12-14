@@ -144,12 +144,12 @@ def api_cockpit(request: Request) -> Response:
     if not codes:
         if force_refresh:
             return _json(services.get_cockpit([]), cache_max_age=0)
-        return _cached_json_response("cockpit:base_bytes", 10.0, lambda: services.get_cockpit([]), cache_max_age=10)
-    # Reuse 10s cached base cockpit dict and only evaluate the user's short watchlist (<1ms)
+        return _cached_json_response("cockpit:base_bytes", 5.0, lambda: services.get_cockpit([]), cache_max_age=5)
+    # Reuse 5s cached base cockpit dict and only evaluate the user's short watchlist (<1ms)
     base = (
         services.get_cockpit([])
         if force_refresh
-        else _RESP_CACHE.get_or_compute("cockpit:base_dict", 10.0, lambda: services.get_cockpit([]))
+        else _RESP_CACHE.get_or_compute("cockpit:base_dict", 5.0, lambda: services.get_cockpit([]))
     )
     live_snap = services.live_mod.read_file("market-live.json")
     live_td, _, live_map = services._live_stock_map(live_snap)
@@ -182,7 +182,7 @@ def api_search(request: Request) -> JSONResponse:
 def api_market(request: Request) -> Response:
     if request.query_params.get("refresh") == "1":
         return _json(services.get_market_overview(), cache_max_age=0)
-    return _cached_json_response("market:overview", 10.0, services.get_market_overview, cache_max_age=15)
+    return _cached_json_response("market:overview", 5.0, services.get_market_overview, cache_max_age=5)
 
 
 def api_themes(request: Request) -> Response:
@@ -356,13 +356,67 @@ async def api_auth_reset_password(request: Request) -> JSONResponse:
     return _json({"ok": ok, "message": msg if ok else "", "error": "" if ok else msg}, status_code=200 if ok else 400)
 
 
+_VIP_QUOTE_LOCK = threading.Lock()
+_VIP_QUOTE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
+
+
+async def api_vip_live_quotes(request: Request) -> JSONResponse:
+    """VIP-exclusive 10-second fast quotes for watchlist / stock drawer (5s per-symbol dedup cache)."""
+    profile = _optional_profile(request)
+    if not profile or not profile.get("logged_in"):
+        return _json({"ok": False, "vip_required": True, "error": "请先登录 VIP 账号以启用 10 秒极速刷新。"}, status_code=401)
+    if not profile.get("is_vip"):
+        return _json({
+            "ok": False,
+            "vip_required": True,
+            "error": "自选与个股 10 秒极速刷新为会员专属权益，免费用户跟随全站 30 秒同步。",
+        }, status_code=403)
+
+    body = await request.json()
+    raw_codes = body.get("codes") if isinstance(body, dict) else []
+    if not isinstance(raw_codes, list):
+        raw_codes = []
+    codes = list(dict.fromkeys(store.norm_symbol(str(c)) for c in raw_codes if store.norm_symbol(str(c))))[:30]
+    if not codes:
+        return _json({"ok": True, "items": {}, "quote_time": ""})
+
+    now_m = time.monotonic()
+    items: dict[str, dict[str, Any]] = {}
+    missing: list[str] = []
+    with _VIP_QUOTE_LOCK:
+        for c in codes:
+            hit = _VIP_QUOTE_CACHE.get(c)
+            if hit and hit[0] > now_m:
+                items[c] = hit[1]
+            else:
+                missing.append(c)
+
+    if missing:
+        fetched = await asyncio.to_thread(resilient_feeds.fetch_batch_quotes, missing, 5.0)
+        exp = time.monotonic() + 5.0
+        with _VIP_QUOTE_LOCK:
+            if len(_VIP_QUOTE_CACHE) > 2000:
+                _VIP_QUOTE_CACHE.clear()
+            for c, q in (fetched or {}).items():
+                if isinstance(q, dict):
+                    _VIP_QUOTE_CACHE[c] = (exp, q)
+                    items[c] = q
+
+    qt = next((str(v.get("quote_time") or "") for v in items.values() if v.get("quote_time")), "")
+    return _json(store.sanitize({"ok": True, "quote_time": qt, "items": items}), cache_max_age=0)
+
+
 async def api_watchlist_health(request: Request) -> JSONResponse:
     body = await request.json()
     codes = body.get("codes") if isinstance(body, dict) else []
     if not isinstance(codes, list):
         codes = []
     _, _, live_map = services._live_stock_map(services.live_mod.read_file("market-live.json"))
-    return _json({"items": services._evaluate_watchlist([str(c) for c in codes], live_map or None)})
+    session = services._session_mode()
+    return _json({
+        "session": session,
+        "items": services._evaluate_watchlist([str(c) for c in codes], live_map or None),
+    }, cache_max_age=0)
 
 
 async def api_watchlist_save(request: Request) -> JSONResponse:
@@ -725,6 +779,7 @@ routes = [
     Route("/api/v2/auth/change-password", api_auth_change_password, methods=["POST"]),
     Route("/api/v2/auth/forgot-password", api_auth_forgot_password, methods=["POST"]),
     Route("/api/v2/auth/reset-password", api_auth_reset_password, methods=["POST"]),
+    Route("/api/v2/live/quotes", api_vip_live_quotes, methods=["POST"]),
     Route("/api/v2/watchlist/health", api_watchlist_health, methods=["POST"]),
     Route("/api/v2/watchlist", api_watchlist_save, methods=["PUT"]),
     Route("/api/v2/ai/quota", api_ai_quota, methods=["GET"]),

@@ -6,6 +6,7 @@ import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { EChart } from '../components/EChart'
 import { StockAiPanel } from '../components/StockAiPanel'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 
 const QUICK_SYMBOLS = [
   { code: '600519.SH', name: '贵州茅台' },
@@ -56,15 +57,33 @@ export function StocksPage() {
     }
   }, [params])
 
-  useEffect(() => {
-    setLoading(true)
-    apiGet('/api/v2/stocks')
+  const loadStocksHub = (silent = false) => {
+    if (!silent) setLoading(true)
+    return apiGet('/api/v2/stocks')
       .then((res) => {
         setData(res)
-        if (res?.strategy_pools?.[0]?.key) setActivePool(res.strategy_pools[0].key)
+        if (!silent && res?.strategy_pools?.[0]?.key) setActivePool(res.strategy_pools[0].key)
       })
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (!silent) setLoading(false)
+      })
+  }
+
+  useEffect(() => {
+    loadStocksHub(false)
   }, [])
+
+  const isChinaTradingNow = () => {
+    const now = new Date()
+    const cstMin = ((now.getUTCHours() + 8) % 24) * 60 + now.getUTCMinutes()
+    const day = new Date(now.getTime() + 8 * 3600_000).getUTCDay()
+    if (day === 0 || day === 6) return false
+    return (cstMin >= 9 * 60 + 25 && cstMin <= 11 * 60 + 31) || (cstMin >= 13 * 60 && cstMin <= 15 * 60 + 5)
+  }
+
+  useAutoRefresh(() => {
+    if (tab !== 'tech' && isChinaTradingNow()) return loadStocksHub(true)
+  }, 30_000, tab !== 'tech')
 
   useEffect(() => {
     if (tab !== 'tech') return

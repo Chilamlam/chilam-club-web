@@ -45,12 +45,15 @@ def _session_mode(now: datetime | None = None) -> dict[str, Any]:
     cal = load_json("data/trading_calendar.json", {})
     phase = live_mod.phase(now, cal)
     hm = now.strftime("%H:%M")
-    if phase == "开盘前" or ("07:00" <= hm < "09:30" and phase != "休市"):
+    if phase == "集合竞价":
+        mode, label = "auction", "集合竞价"
+        hint = "09:25 集合竞价快照已出炉，重点观察高标开盘承接、核按钮与资金抢筹方向。"
+    elif phase == "开盘前" or ("07:00" <= hm < "09:25" and phase != "休市"):
         mode, label = "premarket", "盘前准备"
-        hint = "先看隔夜外盘、A50 与昨夜次日预案，9:25 观察竞价强弱。"
+        hint = "先看隔夜外盘、A50 与昨夜次日预案，09:25 自动抓取集合竞价快照。"
     elif phase in ("交易中", "午间休市"):
         mode, label = "intraday", ("交易中" if phase == "交易中" else "午间休市")
-        hint = "实时跟踪涨跌广度、全市场成交进度与连板炸板变化。"
+        hint = "全市场 30 秒级半实时跟踪涨跌广度、成交额与连板炸板变化（VIP 自选享 10 秒极速）。"
     else:
         mode, label = "postmarket", ("盘后复盘" if phase == "收盘" else "休市复盘")
         hint = "对照今日收盘事实、主线强度、龙虎榜与自选股变化，制定次日计划。"
@@ -461,13 +464,15 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
     df_etf = load_csv("data/strong_etfs.csv")
     digest_meta = load_json("data/digest/latest.json", {})
 
-    # Check 5-min intraday / 15:05 closing snapshot
+    # Check 30s intraday / 09:25 auction / 15:05 closing snapshot
     live_snap = live_mod.read_file("market-live.json")
     live_td = norm_date((live_snap or {}).get("trade_date"))
     eod_td = norm_date(pub.get("asof_raw"))
+    is_active_session = session["mode"] in ("intraday", "auction")
     has_newer_live = bool(live_snap and live_snap.get("summary") and live_td and (not eod_td or live_td > eod_td))
-    use_live = bool(live_snap and live_snap.get("summary") and (session["mode"] == "intraday" or has_newer_live))
-    is_closing_snapshot = bool(use_live and session["mode"] != "intraday")
+    use_live = bool(live_snap and live_snap.get("summary") and (is_active_session or has_newer_live))
+    is_closing_snapshot = bool(use_live and not is_active_session)
+    is_auction_snap = bool(use_live and (session["mode"] == "auction" or live_snap.get("is_auction")))
 
     # EOD sentiment metrics
     up_count = down_count = None
@@ -696,7 +701,9 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
         "publication": pub,
         "thermometer": {
             "is_live": bool(use_live and not is_closing_snapshot),
+            "is_auction": is_auction_snap,
             "is_closing_snapshot": is_closing_snapshot,
+            "refresh_interval_sec": 30 if is_active_session else 0,
             "trade_date": _fmt_date(live_td) if use_live else pub["asof"],
             "quote_time": (live_snap.get("quote_time", "")[:19].replace("T", " ")) if use_live else pub["asof"],
             "up_count": up_count,
@@ -853,9 +860,10 @@ def get_market_overview() -> dict[str, Any]:
     session = _session_mode()
     live_td = norm_date((live_snap or {}).get("trade_date"))
     eod_td = norm_date(pub.get("asof_raw"))
+    is_active_session = session["mode"] in ("intraday", "auction")
     has_newer_live = bool(live_snap and live_snap.get("summary") and live_td and (not eod_td or live_td > eod_td))
-    use_live = bool(live_snap and live_snap.get("summary") and (session["mode"] == "intraday" or has_newer_live))
-    is_closing_snapshot = bool(use_live and session["mode"] != "intraday")
+    use_live = bool(live_snap and live_snap.get("summary") and (is_active_session or has_newer_live))
+    is_closing_snapshot = bool(use_live and not is_active_session)
 
     if has_newer_live and isinstance(live_snap, dict):
         s_live = live_snap.get("summary") or {}
@@ -883,6 +891,7 @@ def get_market_overview() -> dict[str, Any]:
     )
 
     return sanitize({
+        "session": session,
         "publication": pub,
         "live": live_snap if live_snap else None,
         "derived": derived,

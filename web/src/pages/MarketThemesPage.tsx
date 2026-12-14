@@ -7,6 +7,7 @@ import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/
 import { EChart } from '../components/EChart'
 import { CatalystWorkbench } from '../components/CatalystWorkbench'
 import { StockNewsModal } from '../components/StockNewsModal'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 
 export function MarketThemesPage() {
   const [params, setParams] = useSearchParams()
@@ -89,17 +90,28 @@ export function MarketThemesPage() {
     }
   }, [params])
 
-  useEffect(() => {
-    setLoading(true)
-    Promise.all([apiGet('/api/v2/market'), apiGet('/api/v2/themes')])
+  const loadMarketAndThemes = (silent = false) => {
+    if (!silent) setLoading(true)
+    return Promise.all([apiGet('/api/v2/market'), apiGet('/api/v2/themes')])
       .then(([m, th]) => {
         setMarket(m)
         setThemes(th)
-        const firstGroup = th?.limit_themes?.groups?.[0]?.theme
-        if (firstGroup) setExpandedTheme(firstGroup)
+        if (!silent) {
+          const firstGroup = th?.limit_themes?.groups?.[0]?.theme
+          if (firstGroup) setExpandedTheme(firstGroup)
+        }
       })
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (!silent) setLoading(false)
+      })
+  }
+
+  useEffect(() => {
+    loadMarketAndThemes(false)
   }, [])
+
+  const isMarketLive = market?.session?.mode === 'intraday' || market?.session?.mode === 'auction'
+  useAutoRefresh(() => loadMarketAndThemes(true), 30_000, isMarketLive)
 
   useEffect(() => {
     if (tab !== 'cross' || crossOptions.length > 0) return
