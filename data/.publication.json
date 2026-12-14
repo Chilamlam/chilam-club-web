@@ -1,8 +1,8 @@
 {
   "producer": "seoul",
-  "run_id": "20261214T183700-9a9271e3",
+  "run_id": "20261214T193500-abb2f6df",
   "date": "20261214",
-  "published_at": "2026-12-14T18:51:31.091004+08:00",
+  "published_at": "2026-12-14T19:38:21.656070+08:00",
   "degraded_steps": [
     "etf_flows"
   ]
