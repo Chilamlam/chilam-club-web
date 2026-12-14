@@ -565,12 +565,14 @@ def api_admin_restore_payment(request: Request) -> JSONResponse:
 
 
 def api_admin_handle_feedback(request: Request) -> JSONResponse:
-    _, err = _require_admin(request)
+    admin_u, err = _require_admin(request)
     if err:
         return err
     fb_id = int(request.path_params["fb_id"])
-    ok = database.mark_site_feedback_handled(fb_id)
-    return _json({"ok": ok, "message": "已标记处理" if ok else "更新失败"}, status_code=200 if ok else 400)
+    res = database.mark_site_feedback_handled(fb_id, handled_by=admin_u.get("email"))
+    ok = bool(res[0]) if isinstance(res, tuple) else bool(res)
+    err_msg = (res[1].get("message") if isinstance(res, tuple) and isinstance(res[1], dict) else "") if not ok else ""
+    return _json({"ok": ok, "message": "已标记处理" if ok else (err_msg or "更新失败")}, status_code=200 if ok else 400)
 
 
 async def api_admin_save_settings(request: Request) -> JSONResponse:

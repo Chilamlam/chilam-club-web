@@ -404,6 +404,22 @@ class TestApiV2(unittest.TestCase):
             self.assertIsNotNone(rem)
             self.assertGreater(rem, 300)
 
+        # 4c. Admin overview must unpack get_site_feedback tuple (rows, err) cleanly without 500
+        with patch.object(auth_web, "is_supabase_configured", return_value=True), \
+             patch.object(database, "get_all_users", return_value=[{"id": 1, "email": "a@b.com", "is_admin": False}]), \
+             patch.object(database, "get_all_subscriptions", return_value=[]), \
+             patch.object(database, "get_pending_payments", return_value=[]), \
+             patch.object(database, "get_expired_payments", return_value=[]), \
+             patch.object(database, "get_site_feedback", return_value=([{"id": 1, "status": "new", "message": "hi"}, {"id": 2, "status": "handled", "message": "ok"}], None)), \
+             patch.object(database, "get_site_setting", return_value=(None, None)), \
+             patch.object(database, "get_site_settings", return_value=({}, None)):
+            ov = portal.get_admin_overview()
+            self.assertTrue(ov["ok"])
+            self.assertEqual(ov["summary"]["total_users"], 1)
+            self.assertEqual(ov["summary"]["unhandled_feedback"], 1)
+            self.assertFalse(ov["feedback"][0]["handled"])
+            self.assertTrue(ov["feedback"][1]["handled"])
+
         # 5. P0 #2: Allowlisted QR image endpoint serves wechat/alipay and rejects unknown
         st_wx, hdr_wx, body_wx = asyncio.run(_asgi_request("GET", "/api/v2/payment-qr/wechat"))
         self.assertEqual(st_wx, 200)

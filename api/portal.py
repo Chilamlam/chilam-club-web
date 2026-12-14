@@ -402,7 +402,13 @@ def get_admin_overview() -> dict[str, Any]:
     subs_raw = database.get_all_subscriptions() or []
     pending_raw = database.get_pending_payments() or []
     expired_raw = database.get_expired_payments(days=14, limit=20) or []
-    fb_raw = database.get_site_feedback(limit=50) or []
+    fb_res = database.get_site_feedback(limit=50)
+    fb_rows = fb_res[0] if isinstance(fb_res, tuple) else fb_res
+    fb_raw = [
+        {**f, "handled": (str(f.get("status") or "").lower() == "handled") or bool(f.get("handled"))}
+        for f in (fb_rows or [])
+        if isinstance(f, dict)
+    ]
 
     # Index latest active subscription per user
     now_utc = datetime.now(timezone.utc)
