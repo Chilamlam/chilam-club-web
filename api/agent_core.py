@@ -2560,7 +2560,67 @@ TOOL_SPECS: list[dict[str, Any]] = [
             reset_session=bool(args.get("reset_session", False)),
         ),
     },
+    {
+        "name": "get_news_and_catalysts",
+        "description": (
+            "实时快讯、7日滚动新闻检索、交易所官方个股公告与零幻觉「快讯→盘面行情」催化剂联动工具。"
+            "支持拉取最新快讯流、按关键词查近7日新闻脉络、查单股官方公告（业绩/合同/增减持/问询函），"
+            "并自动把行业/概念/关键词零幻觉映射到站内申万二级行业、概念轮动、涨停梯队、RPS、突破池和ETF，用于验证消息面是否得到盘面资金认可。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "可选，搜索关键词或催化主题（如 '半导体'、'机器人'、'回购'），留空返回最新实时快讯。"},
+                "keywords": {"type": "array", "items": {"type": "string"}, "description": "可选，多关键词列表，用于检索7日滚动快讯并做行情接地。"},
+                "symbol": {"type": "string", "description": "可选，股票代码或名称；传入时同步抓取该股近7日新闻与交易所官方公告。"},
+                "ground_industries": {"type": "array", "items": {"type": "string"}, "description": "可选，Agent 从快讯提炼出的申万行业名列表，用于精确联动盘面。"},
+                "ground_concepts": {"type": "array", "items": {"type": "string"}, "description": "可选，Agent 从快讯提炼出的概念主题列表，用于精确联动盘面。"},
+                "auto_ground": {"type": "boolean", "description": "有关键词时是否自动做零幻觉盘面行情接地，默认 true。", "default": True},
+                "limit": {"type": "integer", "description": "最多返回条数（1-40，默认 15）。", "default": 15},
+            },
+        },
+        "handler": lambda args: _call_research(
+            "get_news_and_catalysts",
+            query=args.get("query"),
+            keywords=args.get("keywords"),
+            symbol=args.get("symbol"),
+            ground_industries=args.get("ground_industries"),
+            ground_concepts=args.get("ground_concepts"),
+            auto_ground=bool(args.get("auto_ground", True)),
+            limit=int(args.get("limit", 15) or 15),
+        ),
+    },
+    {
+        "name": "get_fundamental_valuation",
+        "description": (
+            "基本面与估值研究工具：整合个股近8季核心财报三表指标（营收/归母/扣非同比、ROE、毛利率、资产负债率、经营现金流、自由现金流估算、净现比与自动红旗体检）、"
+            "业绩预告、实时PE/PB/PS/股息率、近3-5年历史PE(TTM)估值带与分位、交易所官方公告，以及沪深300股债性价比ERP、全球资产、申万行业拥挤度与大师13F持仓。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "symbol": {"type": "string", "description": "可选，股票代码或中文名称；留空时返回宏观股债性价比ERP、全球资产与低拥挤行业信号。"},
+                "pe_years": {"type": "integer", "description": "历史 PE(TTM) 估值带回看年数（1-10，默认 3）。", "default": 3},
+                "include_macro": {"type": "boolean", "description": "是否同时返回宏观ERP与全球资产坐标，默认 true。", "default": True},
+                "include_notices": {"type": "boolean", "description": "传入 symbol 时是否附带最新交易所官方公告，默认 true。", "default": True},
+                "include_gurus": {"type": "boolean", "description": "是否附带顶级价值投资大师13F持仓摘要，默认 false。", "default": False},
+            },
+        },
+        "handler": lambda args: _call_research(
+            "get_fundamental_valuation",
+            symbol=args.get("symbol"),
+            pe_years=int(args.get("pe_years", 3) or 3),
+            include_macro=bool(args.get("include_macro", True)),
+            include_notices=bool(args.get("include_notices", True)),
+            include_gurus=bool(args.get("include_gurus", False)),
+        ),
+    },
 ]
+
+
+def _call_research(fn_name: str, **kwargs: Any) -> dict[str, Any]:
+    from api import agent_research
+    return getattr(agent_research, fn_name)(**kwargs)
 
 TOOL_MAP: dict[str, dict[str, Any]] = {t["name"]: t for t in TOOL_SPECS}
 

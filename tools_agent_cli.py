@@ -111,6 +111,18 @@ def main(argv: list[str] | None = None) -> int:
     p_watch.add_argument("--loop", type=int, default=0, help="Poll interval in seconds (e.g. 300 for 5-min watch)")
     p_watch.add_argument("--exit-on-alert", action="store_true", help="Exit immediately once should_wake_agent is true")
 
+    p_news = sub.add_parser("news", help="Live fast news, 7d archive, official notices & catalyst-to-market grounding")
+    p_news.add_argument("--query", default=None)
+    p_news.add_argument("--symbol", default=None)
+    p_news.add_argument("--no-ground", action="store_true")
+    p_news.add_argument("--limit", type=int, default=15)
+
+    p_fund = sub.add_parser("fundamental", help="Tushare quarterly financials, PE band, notices & macro ERP")
+    p_fund.add_argument("--symbol", default=None)
+    p_fund.add_argument("--pe-years", type=int, default=3)
+    p_fund.add_argument("--no-macro", action="store_true")
+    p_fund.add_argument("--gurus", action="store_true")
+
     ns = parser.parse_args(argv)
     base_url = ns.base_url.strip() or None
     api_key = ns.api_key.strip() or None
@@ -177,6 +189,10 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     print(f"[watch] {data.get('heartbeat') or '静默正常'}", file=sys.stderr, flush=True)
                 time.sleep(max(ns.loop, 15))
+    elif ns.cmd == "news":
+        out = _dispatch("get_news_and_catalysts", {"query": ns.query, "symbol": ns.symbol, "auto_ground": not ns.no_ground, "limit": ns.limit}, base_url, api_key)
+    elif ns.cmd == "fundamental":
+        out = _dispatch("get_fundamental_valuation", {"symbol": ns.symbol, "pe_years": ns.pe_years, "include_macro": not ns.no_macro, "include_gurus": ns.gurus}, base_url, api_key)
     else:
         raise SystemExit(2)
 

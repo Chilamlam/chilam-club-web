@@ -100,6 +100,20 @@ MCP_PROMPTS: list[dict[str, Any]] = [
             {"name": "rules", "description": "分号分隔的触发/失效规则，如 300703:above=19.5,below=17.2。", "required": False},
         ],
     },
+    {
+        "name": "news_catalyst_link",
+        "description": "快讯与行情联动研判：拉取最新快讯/官方公告，将核心催化关键词零幻觉映射到站内行业、概念与梯队，检验消息面是否获盘面资金认可。",
+        "arguments": [
+            {"name": "query", "description": "可选，关注的新闻主题或股票，留空扫最新实时快讯。", "required": False},
+        ],
+    },
+    {
+        "name": "fundamental_deep_dive",
+        "description": "基本面与估值深度体检：核查近8季营收/扣非/ROE/经营现金流与自由现金流、历史PE估值分位带、官方公告与宏观ERP坐标。",
+        "arguments": [
+            {"name": "symbol", "description": "股票代码或中文名称，如 002242 或 贵州茅台。", "required": True},
+        ],
+    },
 ]
 
 
@@ -117,7 +131,7 @@ def _render_llms_txt(base_url: str = "https://chilam.club") -> str:
         f"- **OpenAI / DeepSeek Function-Calling Tool Schema**: `{base}/api/agent/v1/tools.json`",
         f"- **Unified Tool Call Endpoint**: `POST {base}/api/agent/v1/call/{{tool_name}}`",
         "",
-        "## 核心工具清单（7 个高信噪比工具）",
+        "## 核心工具清单（9 个高信噪比工具）",
     ]
     for spec in agent_core.TOOL_SPECS:
         lines.append(f"- `{spec['name']}`: {spec['description']}")
@@ -129,7 +143,8 @@ def _render_llms_txt(base_url: str = "https://chilam.club") -> str:
         "2. **严格防未来函数（Point-in-Time）**：传入历史 `trade_date` 时，工具仅读取当日及以前归档，绝不前填缺失值或偷看未来；`null` 表示缺失而非 `0`。",
         "3. **硬规则禁止心算**：凡涉及 10 日 100% / 30 日 200% / 3 日偏离异动边界，必须调用 `calc_abnormal_boundary`，严禁模型自行心算。",
         "4. **反幸存者偏差**：汇报 `run_pool_event_study` 结果时，必须同时报告样本覆盖率、缺失价数量、交易成本假设以及 `worst_5` 最差亏损案例。",
-        "5. **输出前强制纪律质检**：形成正式个股研讨或策略方案后，建议调用 `get_methodology_and_lint(action='lint')` 检查是否遗漏失效条件、流动性边界或夹带主观资金臆测词。",
+        "5. **快讯↔行情联动与基本面事实核验**：遇到突发消息或问盘面催化原因时，调用 `get_news_and_catalysts` 做新闻+公告+盘面零幻觉接地，交叉检验消息是否获资金认可；基本面研究调用 `get_fundamental_valuation` 核对近8季现金流收现质量、历史PE分位与官方公告。",
+        "6. **输出前强制纪律质检**：形成正式个股研讨或策略方案后，建议调用 `get_methodology_and_lint(action='lint')` 检查是否遗漏失效条件、流动性边界或夹带主观资金臆测词。",
         "",
         "## 免责声明",
         agent_core.DISCLAIMER,
@@ -198,9 +213,29 @@ def _build_mcp_prompt(name: str, args: dict[str, Any]) -> dict[str, Any]:
             f"请作为我的半实时盘中哨兵，调用 `get_intraday_watch(watchlist={wl!r}, rules={rl!r})` 检查当前盘面：\n"
             f"1. 若 `should_wake_agent=false`，仅用一句话简短报平安（写明当前时段、最新快照时间与接力温度）；\n"
             f"2. 若 `should_wake_agent=true`，逐条用大白话列出高优先级告警（情绪/炸板率突变、高标核按钮、异动贴线、自选触发或失效位），"
-            f"并对触警标的补查 `get_stock_dossier` 给出客观核对要点（严禁给出买卖建议）。"
+            f"并对触警标的补查 `get_stock_dossier` 与 `get_news_and_catalysts` 核对催化事实与公告（严禁给出买卖建议）。"
         )
         return {"description": "半实时盘中哨兵巡检", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+
+    if name == "news_catalyst_link":
+        q = str(args.get("query") or "").strip()
+        text = (
+            f"请基于 Chilam Club 完成一次「快讯 ↔ 行情」联动研判（主题：{q or '最新全市场快讯'}）：\n"
+            f"1. 调用 `get_news_and_catalysts(query={q!r}, auto_ground=True)` 拉取站内快讯流/7日滚动新闻与盘面接地结果；\n"
+            f"2. 从快讯中筛出真正具备行业或个股催化价值的 2~3 条核心事实，再把提炼出的申万行业/概念传入 `get_news_and_catalysts(ground_industries=..., ground_concepts=...)` 核对站内真实行业涨跌、拥挤度、涨停梯队与 RPS 表现；\n"
+            f"3. 明确区分「消息催化+盘面资金共振」与「消息利好但盘面无承接/高估拥挤」两类情况，严禁编造股票代码或给出买卖指令。"
+        )
+        return {"description": "快讯与行情联动研判", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+
+    if name == "fundamental_deep_dive":
+        sym = str(args.get("symbol") or "").strip() or "002242"
+        text = (
+            f"请作为严谨的基本面与估值研究员，对 `{sym}` 做一次事实体检：\n"
+            f"1. 调用 `get_fundamental_valuation(symbol={sym!r}, pe_years=3, include_macro=True, include_notices=True)` 获取近8季财务三表核心指标、现金流收现质量、业绩预告、3年PE估值分位带、交易所公告与宏观ERP；\n"
+            f"2. 调用 `get_news_and_catalysts(symbol={sym!r})` 与 `get_stock_dossier(symbol={sym!r})` 核对近7日事实进展与二级市场筹码/行业位置；\n"
+            f"3. 按「经营增长与现金流核验 → 估值历史分位与红旗风险 → 最新公告/事实发展 → 待证伪假设与失效条件」四段汇报；对站内未收录的财报附注（如客户集中度/应收账龄）如实标明需核对财报原文，严禁编造数字。"
+        )
+        return {"description": "基本面与估值深度体检", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
 
     raise KeyError(f"Unknown prompt: {name}")
 
@@ -628,6 +663,42 @@ async def endpoint_web_agent_revoke_key(request: Request) -> JSONResponse:
     return _json_resp({"ok": ok, "message": msg}, status_code=200 if ok else 400)
 
 
+async def endpoint_rest_news_catalysts(request: Request) -> JSONResponse:
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    if auth_err:
+        return auth_err
+    qp = request.query_params
+    args = {
+        "query": qp.get("q") or qp.get("query"),
+        "keywords": qp.get("keywords"),
+        "symbol": qp.get("symbol"),
+        "auto_ground": qp.get("ground", "1") != "0",
+        "limit": int(qp.get("limit", "15") or 15),
+    }
+    t0 = time.monotonic()
+    res = await asyncio.to_thread(agent_core.dispatch_tool, "get_news_and_catalysts", args)
+    agent_auth.record_agent_call(channel="rest", tool="get_news_and_catalysts", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args=args)
+    return _json_resp(res)
+
+
+async def endpoint_rest_fundamental(request: Request) -> JSONResponse:
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    if auth_err:
+        return auth_err
+    qp = request.query_params
+    args = {
+        "symbol": qp.get("symbol"),
+        "pe_years": int(qp.get("pe_years", "3") or 3),
+        "include_macro": qp.get("macro", "1") != "0",
+        "include_notices": qp.get("notices", "1") != "0",
+        "include_gurus": qp.get("gurus", "0") == "1",
+    }
+    t0 = time.monotonic()
+    res = await asyncio.to_thread(agent_core.dispatch_tool, "get_fundamental_valuation", args)
+    agent_auth.record_agent_call(channel="rest", tool="get_fundamental_valuation", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args=args)
+    return _json_resp(res)
+
+
 async def endpoint_admin_agent_telemetry(request: Request) -> JSONResponse:
     user = auth_web.current_user(request)
     if not user or not user.get("is_admin"):
@@ -652,6 +723,8 @@ def get_agent_routes() -> list[Route]:
         Route("/api/agent/v1/backtest/event-study", endpoint_rest_event_study, methods=["POST"]),
         Route("/api/agent/v1/methodology", endpoint_rest_methodology, methods=["GET", "POST"]),
         Route("/api/agent/v1/intraday/watch", endpoint_rest_intraday_watch, methods=["GET", "POST"]),
+        Route("/api/agent/v1/news-catalysts", endpoint_rest_news_catalysts, methods=["GET"]),
+        Route("/api/agent/v1/fundamental", endpoint_rest_fundamental, methods=["GET"]),
         Route("/api/v2/agent/status", endpoint_web_agent_status, methods=["GET"]),
         Route("/api/v2/agent/keys", endpoint_web_agent_create_key, methods=["POST"]),
         Route("/api/v2/agent/keys/{key_id:str}", endpoint_web_agent_revoke_key, methods=["DELETE"]),

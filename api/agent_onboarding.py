@@ -61,6 +61,8 @@ python chilam_agent.py ping
 - `python chilam_agent.py dossier --symbol 002242`（个股全息研报包）
 - `python chilam_agent.py backtest --pool rps --up-min 45 --horizons 1,3,5`（分体制事件研究回测）
 - `python chilam_agent.py watch --watchlist 300703,002242 --rule "300703:above=19.5,below=17.2"`（半实时盘中看盘哨兵；加 `--loop 300 --exit-on-alert` 可后台零 Token 盯盘，仅触警时退出唤醒你！）
+- `python chilam_agent.py news --query "半导体"` 或 `--symbol 002242`（实时快讯 + 7日滚动新闻 + 官方公告 + 零幻觉行情联动接地）
+- `python chilam_agent.py fundamental --symbol 002242`（近8季财报三表/现金流 + 业绩预告 + 3年PE分位带 + 宏观ERP与行业拥挤度）
 - `python chilam_agent.py lint --text "你的研报草稿"`（反幻觉与纪律质检）
 
 > 若你是 OpenAI / DeepSeek Function-Calling Harness，也可以直接拉取 `{base}/api/agent/v1/tools.json`（取 `openai_tools` 字段），并把所有工具调用 POST 到 `{base}/api/agent/v1/call/{{tool_name}}`。
@@ -73,6 +75,8 @@ python chilam_agent.py ping
 - 个股异动红线与 5 日滚动表：`{base}/api/agent/v1/abnormal/{{代码或名称}}.md`（可选 `?index_chg=0&daily_chg=10`）
 - 战法池分体制回测：`{base}/api/agent/v1/backtest.md?pool=rps&up_min=45&horizons=1,3,5`
 - 半实时盘中看盘哨兵：`{base}/api/agent/v1/watch.md?watchlist=300703,002242&rules=300703:above=19.5,below=17.2`
+- 实时快讯、公告与盘面联动：`{base}/api/agent/v1/news.md`（支持 `?q=半导体` 或 `?symbol=002242`）
+- 基本面财报、PE分位带与宏观估值：`{base}/api/agent/v1/fundamental/{{代码或名称}}.md`（例：`{base}/api/agent/v1/fundamental/002242.md`）
 
 ---
 
@@ -81,7 +85,9 @@ python chilam_agent.py ping
 1. **先定体制再谈个股**：每次复盘或研讨个股前，先读市场体制与四维接力温度。
 2. **禁止心算异动红线**：凡涉及 10 日 100% / 30 日 200% / 3 日偏离阈值，必须调用本站异动接口，绝不自己估算。
 3. **严格防未来函数与诚实口径**：`null` 代表缺失而非 `0`；汇报回测时必须同时列出**样本数、覆盖率、交易成本和 `worst_5` 最差亏损案例**。
-4. **反幻觉输出规范**：禁止使用“主力洗盘、必然弱转强、建议买入、目标价”等表述；每份个股/策略结论必须写明**数据日期、触发确认条件、失效/反证条件、流动性或异动风险边界**。
+4. **快讯 ↔ 行情联动验证**：用户问“为什么涨/跌”或关注突发消息时，主动调用 `get_news_and_catalysts`（查快讯+7日新闻+官方公告+零幻觉盘面接地），验证消息面与资金面是否共振，绝不脱离盘面空谈利好。
+5. **基本面与估值核验**：面对基本面/价值/成长研究问题，主动调用 `get_fundamental_valuation` 核对**近 8 季营收/扣非/ROE/经营现金流/净现比、业绩预告、历史 PE 分位带、交易所公告与宏观 ERP**；对站内未收录的财报附注如实说明需核对财报原文，严禁编造财务数字。
+6. **反幻觉输出规范**：禁止使用“主力洗盘、必然弱转强、建议买入、目标价”等表述；每份个股/策略结论必须写明**数据日期、触发确认条件、失效/反证条件、流动性或异动风险边界**。
 
 ---
 
@@ -202,6 +208,18 @@ def main(argv=None) -> int:
     p_watch.add_argument("--loop", type=int, default=0, help="Poll interval in seconds (e.g. 300 for 5-min watch)")
     p_watch.add_argument("--exit-on-alert", action="store_true", help="Exit immediately when should_wake_agent is true")
 
+    p_news = sub.add_parser("news", help="Live fast news, 7d archive, official notices & catalyst-to-market grounding")
+    p_news.add_argument("--query", default=None)
+    p_news.add_argument("--symbol", default=None)
+    p_news.add_argument("--no-ground", action="store_true")
+    p_news.add_argument("--limit", type=int, default=15)
+
+    p_fund = sub.add_parser("fundamental", help="Tushare quarterly financials, PE band, notices & macro ERP")
+    p_fund.add_argument("--symbol", default=None)
+    p_fund.add_argument("--pe-years", type=int, default=3)
+    p_fund.add_argument("--no-macro", action="store_true")
+    p_fund.add_argument("--gurus", action="store_true")
+
     ns = p.parse_args(argv)
     base, key = ns.base_url.strip(), ns.api_key.strip()
 
@@ -260,6 +278,14 @@ def main(argv=None) -> int:
                 else:
                     print(f"[watch] {{data.get('heartbeat') or '静默正常'}}", file=sys.stderr, flush=True)
                 time.sleep(max(ns.loop, 15))
+    elif ns.cmd == "news":
+        out = _http_json("POST", "/api/agent/v1/call/get_news_and_catalysts",
+                         {{"query": ns.query, "symbol": ns.symbol, "auto_ground": not ns.no_ground, "limit": ns.limit}},
+                         base_url=base, api_key=key)
+    elif ns.cmd == "fundamental":
+        out = _http_json("POST", "/api/agent/v1/call/get_fundamental_valuation",
+                         {{"symbol": ns.symbol, "pe_years": ns.pe_years, "include_macro": not ns.no_macro, "include_gurus": ns.gurus}},
+                         base_url=base, api_key=key)
     else:
         return 2
 
@@ -557,6 +583,135 @@ def render_watch_md(args: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_news_md(args: dict[str, Any]) -> str:
+    res = agent_core.dispatch_tool("get_news_and_catalysts", args)
+    m = res.get("meta") or {}
+    d = res.get("data") or {}
+    lines = [
+        f"# Chilam Club 实时快讯、公告与行情联动",
+        f"- 当前时钟：`{m.get('clock_time')}` | 更新时刻：`{m.get('asof')}`",
+        "",
+    ]
+    notices = (d.get("official_notices") or {}).get("items") or []
+    if notices:
+        lines.append("## 1. 交易所官方公告")
+        for it in notices[:10]:
+            lines.append(f"- `{it.get('date') or ''}` [{it.get('category') or '公告'}] {it.get('title')}")
+        lines.append("")
+
+    fn_items = (d.get("fast_news") or {}).get("items") or []
+    if fn_items:
+        lines.append(f"## 实时快讯（共 {len(fn_items)} 条）")
+        for it in fn_items[:12]:
+            lines.append(f"- `{it.get('time') or ''}` **{it.get('title') or ''}** {it.get('content') or ''}")
+        lines.append("")
+
+    rs_items = (d.get("rolling_7d_search") or {}).get("items") or []
+    if rs_items:
+        lines.append(f"## 站内 7 日滚动快讯命中（{len(rs_items)} 条）")
+        for it in rs_items[:10]:
+            lines.append(f"- `{it.get('time') or ''}` {it.get('title') or ''} — {it.get('content') or ''}")
+        lines.append("")
+
+    gr = d.get("market_grounding") or {}
+    if gr and not gr.get("error"):
+        lines.append("## 零幻觉盘面行情联动接地")
+        pvn = gr.get("price_vs_news") or {}
+        if pvn.get("label"):
+            lines.append(f"- **价格 vs 消息研判**：`{pvn.get('label')}` — {pvn.get('detail') or ''}")
+        inds = gr.get("matched_industries") or []
+        if inds:
+            ind_str = "、".join(f"{x.get('name')}({x.get('pct_chg')}%)" for x in inds[:6])
+            lines.append(f"- 匹配申万二级行业：{ind_str}")
+        cons = gr.get("matched_concepts") or []
+        if cons:
+            con_str = "、".join(f"{x.get('name')}(10日{x.get('pct_10d')}%)" for x in cons[:6])
+            lines.append(f"- 匹配概念轮动 Top10：{con_str}")
+        lad = gr.get("matched_ladder_stocks") or []
+        if lad:
+            lad_str = "、".join(f"{x.get('name')}({x.get('code')},{x.get('limit_times', 1)}板)" for x in lad[:6])
+            lines.append(f"- 匹配涨停梯队：{lad_str}")
+        trd = gr.get("matched_trend_stocks") or []
+        if trd:
+            trd_str = "、".join(f"{x.get('name')}({x.get('code')})" for x in trd[:6])
+            lines.append(f"- 匹配趋势/突破池：{trd_str}")
+        etfs = gr.get("matched_etfs") or []
+        if etfs:
+            etf_str = "、".join(f"{x.get('name')}({x.get('code')})" for x in etfs[:5])
+            lines.append(f"- 匹配强势 ETF：{etf_str}")
+        lines.append("")
+
+    lines.append(f"> {agent_core.DISCLAIMER}")
+    return "\n".join(lines) + "\n"
+
+
+def render_fundamental_md(symbol: str | None, pe_years: int = 3) -> str:
+    res = agent_core.dispatch_tool("get_fundamental_valuation", {
+        "symbol": symbol,
+        "pe_years": pe_years,
+        "include_macro": True,
+        "include_notices": True,
+        "include_gurus": False,
+    })
+    m = res.get("meta") or {}
+    d = res.get("data") or {}
+    stk = d.get("stock") or {}
+    lines = [
+        f"# {stk.get('name') or symbol or '宏观估值'} ({stk.get('code') or '宏观'}) — 基本面与估值体检",
+        f"- 当前时钟：`{m.get('clock_time')}` | 数据日期：`{m.get('trade_date')}` | 所属行业：`{stk.get('industry') or '—'}`",
+        "",
+    ]
+    if stk.get("found"):
+        tsf = stk.get("tushare_financials") or {}
+        dv = tsf.get("daily_valuation") or stk.get("live_valuation") or {}
+        lines.extend([
+            "## 1. 估值快照与历史 PE 分位带",
+            f"- PE(TTM)：`{_fmt_val(dv.get('pe_ttm'))}` | PB：`{_fmt_val(dv.get('pb'))}` | PS(TTM)：`{_fmt_val(dv.get('ps_ttm'))}` | 股息率(TTM)：`{_fmt_val(dv.get('dividend_yield_ttm_pct'), '%')}` | 总市值：`{_fmt_val(dv.get('total_mv_yi'), '亿')}`",
+        ])
+        peb = stk.get("pe_band_history") or {}
+        if peb.get("status") == "ok":
+            qs = peb.get("pe_quantiles") or {}
+            lines.append(
+                f"- 近 {peb.get('window_years')} 年 PE(TTM) 历史分位：**{_fmt_val(peb.get('pe_percentile_pct'), '%')}** "
+                f"（P25=`{qs.get('p25')}` / P50=`{qs.get('p50')}` / P75=`{qs.get('p75')}`）"
+            )
+        flags = tsf.get("quality_red_flags") or []
+        if flags:
+            lines.extend(["", "## 2. 财务质量红旗体检"])
+            for fl in flags:
+                lines.append(f"- ⚠️ {fl}")
+        qs_rows = tsf.get("quarterly_financials") or []
+        if qs_rows:
+            lines.extend([
+                "",
+                "## 3. 近 8 期核心财务与现金流（含披露日 ann_date）",
+                "| 报告期 | 披露日 | 营收(亿) | 营收同比 | 归母(亿) | 扣非同比 | ROE | 毛利率 | 经营现金流(亿) | 净现比 | 负债率 |",
+                "| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+            ])
+            for q in qs_rows[:8]:
+                lines.append(
+                    f"| {q['end_date']} | {q['ann_date']} | {_fmt_val(q.get('revenue_yi'))} | {_fmt_val(q.get('revenue_yoy_pct'), '%')} | "
+                    f"{_fmt_val(q.get('net_profit_attr_yi'))} | {_fmt_val(q.get('dt_netprofit_yoy_pct'), '%')} | "
+                    f"{_fmt_val(q.get('roe_pct'), '%')} | {_fmt_val(q.get('gross_margin_pct'), '%')} | "
+                    f"{_fmt_val(q.get('ocf_yi'))} | {_fmt_val(q.get('ocf_to_net_profit'))} | {_fmt_val(q.get('debt_to_assets_pct'), '%')} |"
+                )
+        fcs = tsf.get("earnings_forecasts") or []
+        if fcs:
+            lines.extend(["", "## 4. 最新业绩预告"])
+            for fc in fcs:
+                lines.append(f"- 报告期 `{fc['end_date']}`（披露 `{fc['ann_date']}`）**{fc['type']}**（{fc.get('p_change_min_pct')}% ~ {fc.get('p_change_max_pct')}%）：{fc.get('summary')}")
+        nts = stk.get("official_notices") or []
+        if nts:
+            lines.extend(["", "## 5. 最新官方公告"])
+            for n in nts[:8]:
+                if isinstance(n, dict) and n.get("title"):
+                    lines.append(f"- `{n.get('date') or ''}` {n.get('title')}")
+        lines.append("")
+
+    lines.append(f"> {agent_core.DISCLAIMER}")
+    return "\n".join(lines) + "\n"
+
+
 # ==================== HTTP Handlers ====================
 
 def _make_onboarding_prompts(base_url: str, api_key_hint: str = "") -> dict[str, Any]:
@@ -582,6 +737,14 @@ def _make_onboarding_prompts(base_url: str, api_key_hint: str = "") -> dict[str,
                 f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
                 f"然后用盘中看盘哨兵帮我盯盘：关注自选【把这里换成你的股票，例如 300703,002242】，"
                 f"设置条件【例如 300703:above=19.5,below=17.2】。请先查一次当前盘面脉冲和异动红线；如果支持后台盯盘，就用每 5 分钟零 Token 哨兵模式，只有触警或盘面突变时再叫我。"
+            ),
+            "news_catalyst": (
+                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
+                f"接通后帮我做一次「快讯 ↔ 行情联动」研判：拉取站内最新实时快讯（get_news_and_catalysts），挑出最重要的 2~3 条行业催化，并用盘面接地核对这些消息对应的行业和个股今天资金到底认不认账。"
+            ),
+            "fundamental_check": (
+                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
+                f"接通后帮我做一次深度基本面与估值体检【把这里换成股票名或代码，例如 九阳股份】：拉取近 8 季财报三表/经营现金流/净现比、业绩预告、3 年 PE 历史分位带、官方公告与宏观 ERP，按纪律列出红旗风险和反证条件。"
             ),
         },
     }
@@ -699,6 +862,35 @@ async def endpoint_watch_md(request: Request) -> PlainTextResponse | JSONRespons
     return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
 
 
+async def endpoint_news_md(request: Request) -> PlainTextResponse | JSONResponse:
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    if auth_err:
+        return auth_err
+    qp = request.query_params
+    args = {
+        "query": qp.get("q") or qp.get("query"),
+        "symbol": qp.get("symbol"),
+        "auto_ground": qp.get("ground", "1") != "0",
+        "limit": int(qp.get("limit", "15") or 15),
+    }
+    t0 = time.monotonic()
+    md = await asyncio.to_thread(render_news_md, args)
+    agent_auth.record_agent_call(channel="md", tool="news.md", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, args=args)
+    return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
+
+
+async def endpoint_fundamental_md(request: Request) -> PlainTextResponse | JSONResponse:
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    if auth_err:
+        return auth_err
+    sym = request.path_params.get("symbol")
+    pe_years = int(request.query_params.get("pe_years", "3") or 3)
+    t0 = time.monotonic()
+    md = await asyncio.to_thread(render_fundamental_md, sym, pe_years)
+    agent_auth.record_agent_call(channel="md", tool="fundamental.md", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, args={"symbol": sym})
+    return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
+
+
 def get_onboarding_routes() -> list[Route]:
     return [
         Route("/agent-setup.md", endpoint_agent_setup_md, methods=["GET"]),
@@ -710,4 +902,6 @@ def get_onboarding_routes() -> list[Route]:
         Route("/api/agent/v1/abnormal/{symbol:str}.md", endpoint_abnormal_md, methods=["GET"]),
         Route("/api/agent/v1/backtest.md", endpoint_backtest_md, methods=["GET"]),
         Route("/api/agent/v1/watch.md", endpoint_watch_md, methods=["GET"]),
+        Route("/api/agent/v1/news.md", endpoint_news_md, methods=["GET"]),
+        Route("/api/agent/v1/fundamental/{symbol:str}.md", endpoint_fundamental_md, methods=["GET"]),
     ]

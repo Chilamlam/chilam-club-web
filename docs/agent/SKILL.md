@@ -37,12 +37,14 @@ python tools_agent_cli.py abnormal --symbol 300703 --index-chg 0
 python tools_agent_cli.py dossier --symbol 002242
 python tools_agent_cli.py backtest --pool rps --up-min 45 --horizons 1,3,5
 python tools_agent_cli.py watch --watchlist 300703,002242 --rule "300703:above=19.5,below=17.2"
+python tools_agent_cli.py news --query "半导体"
+python tools_agent_cli.py fundamental --symbol 002242
 python tools_agent_cli.py lint --text "待检查的研报草稿..."
 ```
 
 ---
 
-## 7 大核心工具与强制工作流
+## 9 大核心工具与强制工作流
 
 1. **`get_market_regime`（第一步必调）**
    - 先定“市场天气指纹”：四维接力温度、涨跌家数与上涨占比、20 日量比、1进2/高位晋级率、Top10 主线延续重合度、融资与宽基 ETF 资金。
@@ -66,8 +68,14 @@ python tools_agent_cli.py lint --text "待检查的研报草稿..."
    - `action="lint"`：输出正式研报/策略结论前做反幻觉与纪律质检。
 
 7. **`get_intraday_watch`（半实时看盘哨兵，零 Token 差分过滤）**
-   - 基于 5 分钟全市场共享快照与 30 秒缓存自选行情，自动检测：接力温度突变、炸板率飙升、昨日连板高标炸板/核按钮、严重异动贴线，以及用户自选触发/失效价位。
+   - 基于 5 分钟/30 秒全市场共享快照与自选行情，自动检测：接力温度突变、炸板率飙升、昨日连板高标炸板/核按钮、严重异动贴线、盘中实时领涨行业，以及用户自选触发/失效价位。
    - **最佳实践**：配合 `python chilam_agent.py watch --watchlist ... --rule "..." --loop 300 --exit-on-alert` 后台静默巡检，只有 `should_wake_agent=true` 时才唤醒大模型向用户汇报，不浪费 Token。
+
+8. **`get_news_and_catalysts`（快讯、官方公告与行情联动）**
+   - 拉取站内实时快讯、按关键词检索 7 日滚动新闻库、抓取个股交易所官方公告（业绩/合同/增减持/问询函），并调用零幻觉 `ground_catalyst_to_market` 把新闻直接联动到真实申万行业、概念轮动、涨停梯队、RPS 与 ETF，核验消息是否被盘面资金买单。
+
+9. **`get_fundamental_valuation`（基本面财报、PE 估值带与宏观 ERP）**
+   - 面向基本面/价值/成长研究：提供个股近 8 季核心财务三表指标（营收/归母/扣非同比、ROE、毛利率、负债率、经营现金流、自由现金流估算、净现比与自动红旗体检）、业绩预告、实时 PE/PB/PS/股息率、近 3~5 年 PE(TTM) 历史分位带、官方公告，以及沪深 300 股债性价比 ERP、全球大类资产、124 个申万二级行业拥挤度与大师 13F 持仓。
 
 ---
 

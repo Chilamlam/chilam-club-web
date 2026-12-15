@@ -224,12 +224,12 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
 
         r2 = self.client.get("/.well-known/mcp.json")
         self.assertEqual(r2.status_code, 200)
-        self.assertEqual(len(r2.json()["tools"]), 7)
+        self.assertEqual(len(r2.json()["tools"]), 9)
 
         r3 = self.client.get("/api/agent/v1/tools.json")
         self.assertEqual(r3.status_code, 200)
         body = r3.json()
-        self.assertEqual(len(body["openai_tools"]), 7)
+        self.assertEqual(len(body["openai_tools"]), 9)
         self.assertEqual(body["openai_tools"][0]["type"], "function")
 
     def test_mcp_jsonrpc_lifecycle(self):
@@ -251,7 +251,7 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
         r_list = self.client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(r_list.status_code, 200)
         tools = r_list.json()["result"]["tools"]
-        self.assertEqual(len(tools), 7)
+        self.assertEqual(len(tools), 9)
 
         # 4. tools/call
         r_call = self.client.post("/mcp", json={
@@ -476,6 +476,31 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
         self.assertIn("today", tel)
         self.assertIn("daily_trend", tel)
         self.assertEqual(len(tel["daily_trend"]), 3)
+
+    def test_news_catalyst_grounding_and_fundamental_schema(self):
+        # Test zero-hallucination catalyst grounding (pure local, deterministic)
+        r_news = self.client.post(
+            "/api/agent/v1/call/get_news_and_catalysts",
+            json={"query": "半导体", "ground_industries": ["半导体"], "auto_ground": True, "limit": 5},
+        )
+        self.assertEqual(r_news.status_code, 200)
+        nd = r_news.json()["data"]
+        self.assertIn("fast_news", nd)
+        self.assertIn("market_grounding", nd)
+        self.assertIsNotNone(nd["market_grounding"])
+        self.assertIn("matched_industries", nd["market_grounding"])
+
+        # Test fundamental valuation tool structure (handles local no-token gracefully)
+        r_fund = self.client.post(
+            "/api/agent/v1/call/get_fundamental_valuation",
+            json={"symbol": "002242", "pe_years": 3, "include_macro": False, "include_notices": False},
+        )
+        self.assertEqual(r_fund.status_code, 200)
+        fd = r_fund.json()["data"]
+        self.assertTrue(fd["stock"]["found"])
+        self.assertIn("tushare_financials", fd["stock"])
+        self.assertIn("pe_band_history", fd["stock"])
+        self.assertIn("research_boundaries", fd)
 
         # Verify 09:26 auction timer & Caddy /mcp streaming config
         timer_txt = (ROOT / "deploy" / "chilam-intraday.timer").read_text(encoding="utf-8")

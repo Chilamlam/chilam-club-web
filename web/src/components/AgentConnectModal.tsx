@@ -11,6 +11,8 @@ import {
   SearchCode,
   BarChart3,
   ClipboardList,
+  Newspaper,
+  Landmark,
   Trash2,
   X,
 } from 'lucide-react'
@@ -45,7 +47,7 @@ interface AgentStatusResp {
   llms_txt_url: string
 }
 
-type ScenarioId = 'review' | 'watch' | 'stock' | 'backtest'
+type ScenarioId = 'review' | 'watch' | 'stock' | 'fundamental' | 'news' | 'backtest'
 
 const POOL_OPTIONS = [
   { id: 'rps', label: 'RPS 强势股池（scorecard）' },
@@ -68,6 +70,7 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
   const [watchCodes, setWatchCodes] = useState(defaultWl)
   const [watchRule, setWatchRule] = useState('')
   const [stockQuery, setStockQuery] = useState(() => (watchlist && watchlist.length ? watchlist[0] : '300703'))
+  const [newsQuery, setNewsQuery] = useState('')
   const [poolKey, setPoolKey] = useState('rps')
   const [upMin, setUpMin] = useState('45')
 
@@ -120,7 +123,22 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
       const sym = stockQuery.trim() || '300703'
       return (
         `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}，\n` +
-        `接通后帮我深度研讨 ${sym}：先查市场体制，再拉取该股的全息研报包（get_stock_dossier）和精确异动红线（calc_abnormal_boundary），按「数据口径 → 客观事实 → 正方依据 → 反证与风险 → 触发与失效条件」汇报，输出前用纪律质检工具（lint）自检通过后再发给我。`
+        `接通后帮我深度研讨 ${sym}：先查市场体制，再拉取该股的全息研报包（get_stock_dossier）、近期快讯与官方公告（get_news_and_catalysts）以及精确异动红线（calc_abnormal_boundary），按「数据口径 → 客观事实 → 正方依据 → 反证与风险 → 触发与失效条件」汇报，输出前用纪律质检工具（lint）自检通过后再发给我。`
+      )
+    }
+    if (scenario === 'fundamental') {
+      const sym = stockQuery.trim() || '002242'
+      return (
+        `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}，\n` +
+        `接通后用基本面估值工具（get_fundamental_valuation）和公告快讯工具（get_news_and_catalysts）帮我深度体检 ${sym}：\n` +
+        `核对近 8 季营收/扣非/ROE/毛利率/经营现金流与净现比、最新业绩预告、近 3 年 PE 历史分位带、交易所官方公告和宏观 ERP 坐标，重点标出财务红旗与失效条件。`
+      )
+    }
+    if (scenario === 'news') {
+      const qClause = newsQuery.trim() ? `围绕「${newsQuery.trim()}」检索快讯与近 7 日新闻` : '扫描站内最新实时快讯，挑出最重要的 2~3 条核心催化'
+      return (
+        `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}，\n` +
+        `接通后调用快讯联动工具（get_news_and_catalysts），${qClause}，并用零幻觉盘面接地核对相关申万行业、概念、涨停梯队与 RPS 表现：告诉我哪些是消息与盘面资金共振，哪些只是空喊利好无承接。`
       )
     }
     const upClause = upMin.trim() ? `在市场上涨占比 >= ${upMin.trim()}% 条件下` : '在全样本及各市场情绪档位下'
@@ -199,9 +217,11 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
 
   const SCENARIOS: { id: ScenarioId; label: string; desc: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'review', label: '今日复盘', desc: '体制温度 · 主线 · 异动红线', icon: ClipboardList },
-    { id: 'watch', label: '盘中看盘哨兵', desc: '5分钟差分 · 自选触发/失效', icon: Radio },
-    { id: 'stock', label: '个股多空研讨', desc: '全息研报 · 反证 · 纪律质检', icon: SearchCode },
-    { id: 'backtest', label: '策略回测体检', desc: '防未来函数 · 最差亏损案例', icon: BarChart3 },
+    { id: 'watch', label: '盘中哨兵', desc: '实时差分 · 自选触发/失效', icon: Radio },
+    { id: 'news', label: '快讯联动', desc: '快讯公告 · 零幻觉盘面验证', icon: Newspaper },
+    { id: 'fundamental', label: '基本面体检', desc: '8季财报现金流 · PE分位 · ERP', icon: Landmark },
+    { id: 'stock', label: '个股研讨', desc: '全息研报 · 反证 · 纪律质检', icon: SearchCode },
+    { id: 'backtest', label: '策略回测', desc: '防未来函数 · 最差亏损案例', icon: BarChart3 },
   ]
 
   return (
@@ -323,10 +343,10 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
           )}
         </div>
 
-        {/* 4 Scenario Selector Cards */}
+        {/* 6 Scenario Selector Cards */}
         <div>
           <div className="text-xs font-semibold text-[var(--text-secondary)] mb-2">第一步：选一个你想让 Agent 立刻帮你干的事</div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {SCENARIOS.map((sc) => {
               const Icon = sc.icon
               const active = scenario === sc.id
@@ -375,13 +395,27 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
           </div>
         )}
 
-        {scenario === 'stock' && (
+        {(scenario === 'stock' || scenario === 'fundamental') && (
           <label className="block">
-            <span className="text-[11px] font-medium text-[var(--text-secondary)]">输入要研讨的股票代码或名称</span>
+            <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+              {scenario === 'fundamental' ? '输入要做基本面与估值体检的股票代码或名称' : '输入要研讨的股票代码或名称'}
+            </span>
             <input
               value={stockQuery}
               onChange={(e) => setStockQuery(e.target.value)}
-              placeholder="如 300703 或 创源股份"
+              placeholder={scenario === 'fundamental' ? '如 002242 或 九阳股份' : '如 300703 或 创源股份'}
+              className="mt-1 w-full px-3 py-1.5 text-xs rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+            />
+          </label>
+        )}
+
+        {scenario === 'news' && (
+          <label className="block">
+            <span className="text-[11px] font-medium text-[var(--text-secondary)]">可选：输入要联动的催化主题或关键词（留空直接扫最新快讯）</span>
+            <input
+              value={newsQuery}
+              onChange={(e) => setNewsQuery(e.target.value)}
+              placeholder="如 半导体 / 机器人 / 业绩预增"
               className="mt-1 w-full px-3 py-1.5 text-xs rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
             />
           </label>
