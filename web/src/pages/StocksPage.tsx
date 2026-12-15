@@ -35,6 +35,9 @@ export function StocksPage() {
   const [query, setQuery] = useState('')
   const [industryFilter, setIndustryFilter] = useState('')
   const [activePool, setActivePool] = useState('')
+  const [poolQuery, setPoolQuery] = useState('')
+  const [poolFilter, setPoolFilter] = useState<'all' | 'live_up' | 'live_zt' | 'live_weak' | 'small_mv' | 'no_risk'>('all')
+  const [poolSort, setPoolSort] = useState<'auto' | 'default' | 'live_pct' | 'first_time' | 'circ_mv' | 'seal_yi' | 'dist_ma6'>('auto')
   const [abnSubTab, setAbnSubTab] = useState<'severe' | 'hot'>('severe')
   const [recentRuleFilter, setRecentRuleFilter] = useState<'all' | '10d' | '30d' | 'same'>('all')
 
@@ -200,6 +203,54 @@ export function StocksPage() {
   }, [techData, showChan, showDinapoli])
 
   const selectedPoolObj = (data?.strategy_pools || []).find((p: any) => p.key === activePool)
+
+  const poolHasLive = Boolean(selectedPoolObj?.live_summary?.is_live)
+  const poolHasFirstTime = Boolean((selectedPoolObj?.items || []).some((it: any) => Boolean(it.first_time)))
+  const poolHasSeal = Boolean((selectedPoolObj?.items || []).some((it: any) => it.seal_yi != null))
+  const poolHasMa6 = Boolean((selectedPoolObj?.items || []).some((it: any) => it.dist_ma6_pct != null))
+  const poolHasRisks = Boolean((selectedPoolObj?.items || []).some((it: any) => (it.risks || []).length > 0))
+  const effectivePoolSort = poolSort === 'auto' ? (poolHasLive ? 'live_pct' : 'default') : poolSort
+
+  const poolDisplayItems = useMemo(() => {
+    const raw: any[] = selectedPoolObj?.items || []
+    const q = poolQuery.trim().toLowerCase()
+    const filtered = raw.filter((it) => {
+      if (q) {
+        const hay = `${it.name || ''} ${it.code || ''} ${it.industry || ''} ${(it.tags || []).join(' ')} ${it.pattern || ''} ${it.trend_anchors || ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      if (poolFilter === 'live_up') return it.live_pct != null && Number(it.live_pct) > 0
+      if (poolFilter === 'live_zt') return it.live_status === 'U'
+      if (poolFilter === 'live_weak') return it.live_pct != null && Number(it.live_pct) <= -3
+      if (poolFilter === 'small_mv') return it.circ_mv_yi != null && Number(it.circ_mv_yi) < 50
+      if (poolFilter === 'no_risk') return !(it.risks && it.risks.length > 0)
+      return true
+    })
+    if (effectivePoolSort === 'default') return filtered
+    const list = [...filtered]
+    list.sort((a, b) => {
+      if (effectivePoolSort === 'live_pct') {
+        const zA = a.live_status === 'U' ? 1 : 0
+        const zB = b.live_status === 'U' ? 1 : 0
+        if (zA !== zB) return zB - zA
+        return (b.live_pct ?? -999) - (a.live_pct ?? -999)
+      }
+      if (effectivePoolSort === 'first_time') {
+        return String(a.first_time || '99:99:99').localeCompare(String(b.first_time || '99:99:99'))
+      }
+      if (effectivePoolSort === 'circ_mv') {
+        return (a.circ_mv_yi ?? 999999) - (b.circ_mv_yi ?? 999999)
+      }
+      if (effectivePoolSort === 'seal_yi') {
+        return (b.seal_yi ?? -1) - (a.seal_yi ?? -1)
+      }
+      if (effectivePoolSort === 'dist_ma6') {
+        return Math.abs(a.dist_ma6_pct ?? 999) - Math.abs(b.dist_ma6_pct ?? 999)
+      }
+      return 0
+    })
+    return list
+  }, [selectedPoolObj, poolQuery, poolFilter, effectivePoolSort])
 
   return (
     <div className="space-y-5">
@@ -434,52 +485,309 @@ export function StocksPage() {
       {!loading && tab === 'pools' && (
         <div className="space-y-4">
           <div className="flex flex-wrap gap-2">
-            {(data?.strategy_pools || []).map((p: any) => (
-              <button
-                key={p.key}
-                onClick={() => setActivePool(p.key)}
-                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                  activePool === p.key
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
-                }`}
-              >
-                {p.title} ({p.count})
-              </button>
-            ))}
+            {(data?.strategy_pools || []).map((p: any) => {
+              const ls = p.live_summary
+              return (
+                <button
+                  key={p.key}
+                  onClick={() => {
+                    setActivePool(p.key)
+                    setPoolFilter('all')
+                    setPoolQuery('')
+                    setPoolSort('auto')
+                  }}
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
+                    activePool === p.key
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                      : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+                  }`}
+                >
+                  <span>{p.title} ({p.count})</span>
+                  {ls?.is_live && ls.median_pct != null && (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded font-bold tabular-nums ${
+                        activePool === p.key
+                          ? 'bg-white/20 text-white'
+                          : ls.median_pct > 0
+                            ? 'bg-[var(--up-soft)] text-up'
+                            : ls.median_pct < 0
+                              ? 'bg-[var(--down-soft)] text-down'
+                              : 'bg-[var(--bg-muted)] text-[var(--text-muted)]'
+                      }`}
+                    >
+                      今中位 {fmtPct(ls.median_pct, 1)}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
           </div>
           {selectedPoolObj && (
-            <div className="card p-4 sm:p-5 space-y-3">
-              <div>
-                <h2 className="font-bold text-base">{selectedPoolObj.title}</h2>
-                {selectedPoolObj.note && <p className="text-xs text-[var(--text-muted)] mt-1">{selectedPoolObj.note}</p>}
+            <div className="card p-4 sm:p-5 space-y-3.5">
+              {/* Header: Selection Date + Next-Day Live Feedback Summary */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="font-bold text-base">{selectedPoolObj.title}</h2>
+                    {selectedPoolObj.date && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
+                        入选基准：{selectedPoolObj.date} 收盘筛选
+                      </span>
+                    )}
+                    {selectedPoolObj.live_summary?.is_live && (
+                      <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold badge-up">
+                        次日实时核对 · {String(selectedPoolObj.live_summary.quote_time || '').slice(5, 16) || selectedPoolObj.live_summary.trade_date}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    显示 {poolDisplayItems.length} / {selectedPoolObj.count} 只 · 点击任意标的查看 K 线与 AI 拆解
+                  </span>
+                </div>
+                {selectedPoolObj.note && <p className="text-xs text-[var(--text-muted)]">{selectedPoolObj.note}</p>}
                 {selectedPoolObj.next_day_anchor && (
-                  <p className="text-xs text-[var(--accent)] mt-1">次日核对锚点：{selectedPoolObj.next_day_anchor}</p>
+                  <p className="text-xs text-[var(--accent)]">次日核对锚点：{selectedPoolObj.next_day_anchor}</p>
+                )}
+
+                {selectedPoolObj.live_summary?.is_live && (
+                  <div className="p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs tabular-nums">
+                    <span className="font-bold text-[var(--text-primary)]">
+                      次日兑现反馈（{selectedPoolObj.date?.slice(5) || '昨'}选 → {selectedPoolObj.live_summary.trade_date?.slice(5) || '今'}跟）
+                    </span>
+                    <span>
+                      今日红盘 <strong className="text-up">{selectedPoolObj.live_summary.up}</strong>/{selectedPoolObj.live_summary.tracked}
+                      （{fmtPct(selectedPoolObj.live_summary.up_ratio, 0, false)}）
+                    </span>
+                    <span>
+                      涨停晋级 <strong className="text-up">{selectedPoolObj.live_summary.limit_up}</strong>
+                    </span>
+                    {selectedPoolObj.live_summary.broken > 0 && (
+                      <span>
+                        炸板 <strong className="text-signal">{selectedPoolObj.live_summary.broken}</strong>
+                      </span>
+                    )}
+                    <span>
+                      大面(≤-5%) <strong className="text-down">{selectedPoolObj.live_summary.big_loss}</strong>
+                    </span>
+                    <span>
+                      池内中位{' '}
+                      <strong className={pctColorClass(selectedPoolObj.live_summary.median_pct)}>
+                        {fmtPct(selectedPoolObj.live_summary.median_pct)}
+                      </strong>
+                    </span>
+                  </div>
                 )}
               </div>
-              {selectedPoolObj.items?.length ? (
-                <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {selectedPoolObj.items.map((it: any) => (
-                    <div
-                      key={it.code}
-                      onClick={() => openStock(it.code)}
-                      className="p-3 rounded-xl bg-[var(--bg-subtle)] hover:border-[var(--accent)] border border-[var(--border-subtle)] cursor-pointer flex justify-between items-start gap-2"
-                    >
-                      <div className="min-w-0">
-                        <div className="font-semibold text-sm">{it.name} <span className="text-[11px] font-mono text-[var(--text-muted)]">{it.code}</span></div>
-                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">{it.industry} {it.note ? `· ${it.note}` : ''}</div>
-                      </div>
-                      <div className="text-right tabular-nums shrink-0">
-                        <div className="text-xs font-bold">{fmtNum(it.live_price ?? it.close)}</div>
-                        <div className={`text-[11px] font-semibold ${pctColorClass(it.live_pct ?? it.pct_chg)}`}>
-                          {it.live_pct != null ? `今 ${fmtPct(it.live_pct)}` : fmtPct(it.pct_chg)}
-                        </div>
-                      </div>
+
+              {/* Filter & Sort Controls */}
+              {selectedPoolObj.items?.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--border-subtle)]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[var(--text-faint)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={poolQuery}
+                        onChange={(e) => setPoolQuery(e.target.value)}
+                        placeholder="搜索代码 / 名称 / 行业 / 标签..."
+                        className="pl-8 pr-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs w-52 focus:outline-none focus:border-[var(--accent)]"
+                      />
                     </div>
-                  ))}
+                    <div className="flex flex-wrap gap-1 text-[11px] font-semibold">
+                      {(
+                        [
+                          ['all', '全部'],
+                          ...(poolHasLive
+                            ? ([
+                                ['live_zt', '今日涨停'],
+                                ['live_up', '今日红盘'],
+                                ['live_weak', '今日掉队≤-3%'],
+                              ] as const)
+                            : []),
+                          ['small_mv', '小市值<50亿'],
+                          ...(poolHasRisks ? ([['no_risk', '排除长上影风险']] as const) : []),
+                        ] as const
+                      ).map(([k, lbl]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setPoolFilter(k as any)}
+                          className={`px-2 py-1 rounded-lg border transition-colors ${
+                            poolFilter === k
+                              ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                    <span className="text-[var(--text-muted)]">排序：</span>
+                    {(
+                      [
+                        ...(poolHasLive ? ([['live_pct', '今日强弱']] as const) : []),
+                        ['default', '战法原始序'],
+                        ...(poolHasFirstTime ? ([['first_time', '首封时间']] as const) : []),
+                        ...(poolHasSeal ? ([['seal_yi', '封单额']] as const) : []),
+                        ...(poolHasMa6 ? ([['dist_ma6', '贴近MA6']] as const) : []),
+                        ['circ_mv', '小市值优先'],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setPoolSort(k as any)}
+                        className={`px-2 py-1 rounded-md font-semibold transition-colors ${
+                          effectivePoolSort === k
+                            ? 'bg-[var(--accent)]/12 text-[var(--accent)]'
+                            : 'text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Structured Table separating Selection Evidence vs Next-Day Live Performance */}
+              {poolDisplayItems.length ? (
+                <div className="overflow-x-auto -mx-2 px-2">
+                  <table className="w-full text-xs sm:text-[13px] tabular-nums">
+                    <thead>
+                      <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
+                        <th className="py-2 pr-2">标的 / 行业</th>
+                        <th className="py-2 pr-2">入选依据与关键特征（{selectedPoolObj.date?.slice(5) || '基准日'}）</th>
+                        <th className="py-2 pr-2 text-right whitespace-nowrap">
+                          {selectedPoolObj.date ? `${selectedPoolObj.date.slice(5)} 收盘` : '基准收盘'}
+                        </th>
+                        {poolHasLive && <th className="py-2 pr-2 text-right whitespace-nowrap">今日实时跟踪</th>}
+                        <th className="py-2 text-right">自选</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-subtle)]">
+                      {poolDisplayItems.map((it: any) => {
+                        const watched = isWatched(it.code)
+                        const metrics: string[] = []
+                        if (it.first_time) metrics.push(`首封 ${String(it.first_time).slice(0, 5)}`)
+                        if (it.zbc != null) metrics.push(it.zbc === 0 ? '0炸' : `炸${it.zbc}次`)
+                        if (it.seal_yi != null && it.seal_yi > 0) metrics.push(`封单 ${fmtNum(it.seal_yi, 2)}亿`)
+                        if (it.ma6 != null) metrics.push(`MA6 ${fmtNum(it.ma6, 2)}${it.dist_ma6_pct != null ? ` (${fmtPct(it.dist_ma6_pct, 1)})` : ''}`)
+                        if (it.turnover != null) metrics.push(`换手 ${fmtNum(it.turnover, 1)}%`)
+                        if (it.circ_mv_yi != null) metrics.push(`流值 ${fmtNum(it.circ_mv_yi, 1)}亿`)
+
+                        return (
+                          <tr
+                            key={it.code}
+                            onClick={() => openStock(it.code)}
+                            className="hover:bg-[var(--bg-subtle)] cursor-pointer align-top"
+                          >
+                            <td className="py-2.5 pr-2 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-bold text-[var(--text-primary)]">{it.name}</span>
+                                {it.limit_times != null && it.limit_times >= 1 && (
+                                  <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${it.limit_times >= 2 ? 'badge-up' : 'badge-neutral'}`}>
+                                    {it.limit_times === 1 ? '首板' : `${it.limit_times}板`}
+                                  </span>
+                                )}
+                                {it.limit_times == null && it.max_boards != null && it.max_boards >= 2 && (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded badge-neutral font-semibold">
+                                    曾{it.max_boards}板
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                                <span className="font-mono">{it.code}</span>
+                                {it.industry && <span> · {it.industry}</span>}
+                              </div>
+                            </td>
+
+                            <td className="py-2.5 pr-2 min-w-[260px] max-w-[460px]">
+                              {metrics.length > 0 && (
+                                <div className="text-xs text-[var(--text-primary)] font-medium leading-snug">
+                                  {metrics.join(' · ')}
+                                </div>
+                              )}
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {(it.tags || []).map((tg: string, idx: number) => (
+                                  <span
+                                    key={idx}
+                                    className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-secondary)] border border-[var(--border-subtle)]"
+                                  >
+                                    {tg}
+                                  </span>
+                                ))}
+                                {(it.risks || []).map((rk: string, idx: number) => (
+                                  <span
+                                    key={`r-${idx}`}
+                                    className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-400/30 font-semibold"
+                                  >
+                                    {rk}
+                                  </span>
+                                ))}
+                              </div>
+                              {it.trend_anchors && (
+                                <div className="text-[11px] text-[var(--text-muted)] mt-1 truncate" title={it.trend_anchors}>
+                                  同行业趋势锚：{it.trend_anchors}
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                              <div className="font-semibold text-[var(--text-primary)]">{fmtNum(it.close, 2)}</div>
+                              <div className="text-[11px] text-[var(--text-muted)]">
+                                {it.pct_chg != null ? (
+                                  <span className={pctColorClass(it.pct_chg)}>{fmtPct(it.pct_chg)}</span>
+                                ) : it.limit_times != null ? (
+                                  <span className="text-up font-medium">涨停入选</span>
+                                ) : (
+                                  '基准收盘'
+                                )}
+                              </div>
+                            </td>
+
+                            {poolHasLive && (
+                              <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <span className={`font-bold text-sm ${pctColorClass(it.live_pct)}`}>
+                                    {fmtPct(it.live_pct)}
+                                  </span>
+                                  {it.live_tag && (
+                                    <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${toneClass(it.live_tone)}`}>
+                                      {it.live_tag}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-[var(--text-muted)]">
+                                  现价 {fmtNum(it.live_price, 2)}
+                                </div>
+                              </td>
+                            )}
+
+                            <td className="py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  toggleWatchlist(it.code)
+                                }}
+                                className="p-1 rounded-md hover:bg-[var(--bg-muted)]"
+                              >
+                                <Star className={`w-4 h-4 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                              </button>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               ) : (
-                <div className="py-8 text-center text-xs text-[var(--text-muted)]">当日无满足该战法客观条件的标的。</div>
+                <div className="py-8 text-center text-xs text-[var(--text-muted)]">
+                  {selectedPoolObj.items?.length ? '当前筛选条件下暂无匹配标的。' : '当日无满足该战法客观条件的标的。'}
+                </div>
               )}
             </div>
           )}

@@ -1128,29 +1128,114 @@ def get_stocks_hub() -> dict[str, Any]:
                 **lf,
             })
 
-    # 5. Evening plan pools (unified strategy pools with live quotes)
+    # 5. Evening plan pools (unified strategy pools with full selection evidence + next-day live tracking)
+    evening_date_raw = norm_date(evening.get("date"))
+    evening_date_disp = str(evening.get("date_display") or _fmt_date(evening_date_raw))
+    live_td_pool = norm_date((live_snap or {}).get("trade_date"))
+    pool_has_live = bool(live_map and live_td_pool and (not evening_date_raw or live_td_pool > evening_date_raw))
+    pool_live_qt = str((live_snap or {}).get("quote_time") or "")[:19].replace("T", " ")
+
     strategy_pools = []
     for pkey, pool in (evening.get("pools") or {}).items():
+        raw_items = pool.get("items") or []
         items = []
-        for it in (pool.get("items") or [])[:60]:
+        live_pcts: list[float] = []
+        live_up = live_down = live_zt = live_broken = live_big_loss = 0
+        for it in raw_items[:200]:
             code = norm_symbol(it.get("code") or it.get("ts_code") or "")
-            lf = _live_quote_fields(code, live_map) if has_live else {}
+            lf = _live_quote_fields(code, live_map) if pool_has_live else {}
+            lr = live_map.get(code) if pool_has_live else None
+            live_status = str((lr or {}).get("limit_status") or "").upper()
+            lp = lf.get("live_pct")
+            live_tag = ""
+            live_tone = "neutral"
+            if pool_has_live and lp is not None:
+                live_pcts.append(float(lp))
+                if lp > 0:
+                    live_up += 1
+                elif lp < 0:
+                    live_down += 1
+                if live_status == "U":
+                    live_zt += 1
+                    is_prev_zt = (it.get("limit_times") is not None and int(it.get("limit_times") or 0) >= 1)
+                    live_tag, live_tone = ("涨停晋级" if is_prev_zt else "今日涨停"), "hot"
+                elif live_status == "Z":
+                    live_broken += 1
+                    live_tag, live_tone = "盘中炸板", "warn"
+                elif live_status == "D":
+                    live_big_loss += 1
+                    live_tag, live_tone = "跌停核按钮", "down"
+                elif lp <= -5.0:
+                    live_big_loss += 1
+                    live_tag, live_tone = "大面掉队", "down"
+                elif lp >= 5.0:
+                    live_tag, live_tone = "强势承接", "up"
+
+            tags = [str(t).strip() for t in (it.get("tags") or []) if str(t).strip()]
+            risks = [str(r).strip() for r in (it.get("risks") or []) if str(r).strip()]
+            note_fallback = (
+                str(it.get("pattern") or it.get("pattern_type") or it.get("support_anchor") or it.get("reason") or it.get("note") or "")
+                or (" · ".join(tags[:2]) if tags else "")
+            )
             items.append({
+                **lf,
                 "code": code,
                 "name": str(it.get("name") or ""),
                 "industry": str(it.get("industry") or ""),
                 "close": round_num(it.get("close") or it.get("price"), 2),
                 "pct_chg": round_num(it.get("pct_chg"), 2),
                 "turnover": round_num(it.get("turnover_rate") or it.get("turnover"), 2),
-                "note": str(it.get("reason") or it.get("note") or it.get("tag") or ""),
-                **lf,
+                "first_time": str(it.get("first_time") or ""),
+                "limit_times": int(it.get("limit_times")) if it.get("limit_times") is not None else None,
+                "max_boards": int(it.get("max_boards")) if it.get("max_boards") is not None else None,
+                "last_zt_date": str(it.get("last_zt_date") or ""),
+                "zbc": int(it.get("zbc")) if it.get("zbc") is not None else None,
+                "seal_yi": round_num(it.get("seal_yi"), 2),
+                "circ_mv_yi": round_num(it.get("circ_mv_yi"), 1),
+                "ma6": round_num(it.get("ma6"), 2),
+                "ma12": round_num(it.get("ma12"), 2),
+                "dist_ma6_pct": round_num(it.get("dist_ma6_pct"), 2),
+                "dist_ma12_pct": round_num(it.get("dist_ma12_pct"), 2),
+                "support_anchor": str(it.get("support_anchor") or ""),
+                "pattern": str(it.get("pattern") or it.get("pattern_type") or ""),
+                "trend_anchor_count": int(it.get("trend_anchor_count")) if it.get("trend_anchor_count") is not None else None,
+                "trend_anchors": str(it.get("trend_anchors") or ""),
+                "sector_zt_count": int(it.get("sector_zt_count")) if it.get("sector_zt_count") is not None else None,
+                "tags": tags,
+                "risks": risks,
+                "note": note_fallback,
+                "live_status": live_status,
+                "live_tag": live_tag,
+                "live_tone": live_tone,
             })
+
+        live_pcts.sort()
+        live_summary = None
+        if pool_has_live and live_pcts:
+            live_summary = {
+                "is_live": True,
+                "trade_date": _fmt_date(live_td_pool),
+                "quote_time": pool_live_qt,
+                "tracked": len(live_pcts),
+                "up": live_up,
+                "down": live_down,
+                "up_ratio": round(100.0 * live_up / len(live_pcts), 1),
+                "limit_up": live_zt,
+                "broken": live_broken,
+                "big_loss": live_big_loss,
+                "median_pct": round(live_pcts[len(live_pcts) // 2], 2),
+            }
+
         strategy_pools.append({
             "key": pkey,
             "title": str(pool.get("title") or pkey),
+            "date": evening_date_disp,
+            "date_raw": evening_date_raw,
             "note": str(pool.get("methodology_note") or ""),
             "next_day_anchor": str(pool.get("next_day_anchor") or ""),
-            "count": int(pool.get("count") or len(items)),
+            "count": int(pool.get("count") or len(raw_items)),
+            "shown_count": len(items),
+            "live_summary": live_summary,
             "items": items,
         })
 

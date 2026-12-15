@@ -632,6 +632,84 @@ class TestApiV2(unittest.TestCase):
         self.assertEqual(st_a, 200)
         self.assertIn("ready", data_a)
 
+    def test_strategy_pools_preserve_evidence_and_live_summary(self):
+        from unittest.mock import patch
+        from api import services
+
+        fake_evening = {
+            "date": "20261214",
+            "date_display": "2026-12-14",
+            "pools": {
+                "pool_10am_first": {
+                    "title": "⚡ 10:00前换手首板池（#125 × #030）",
+                    "count": 2,
+                    "methodology_note": "首板说明",
+                    "next_day_anchor": "次日锚点",
+                    "items": [
+                        {
+                            "code": "001259",
+                            "name": "利仁科技",
+                            "industry": "小家电",
+                            "first_time": "09:25:00",
+                            "limit_times": 1,
+                            "close": 36.97,
+                            "circ_mv_yi": 17.58,
+                            "seal_yi": 0.49,
+                            "zbc": 1,
+                            "turnover_rate": 12.6,
+                            "tags": ["#125 十点前首板", "#030 小市值(<50亿)"],
+                            "risks": [],
+                        },
+                        {
+                            "code": "600576",
+                            "name": "祥源文旅",
+                            "industry": "旅游及景区",
+                            "first_time": "09:42:00",
+                            "limit_times": 1,
+                            "close": 5.63,
+                            "circ_mv_yi": 45.0,
+                            "seal_yi": 0.12,
+                            "zbc": 2,
+                            "turnover_rate": 9.8,
+                            "tags": ["#125 十点前首板"],
+                            "risks": ["⚠️ 近5日 2 次长上影"],
+                        },
+                    ],
+                }
+            },
+        }
+        fake_live = {
+            "trade_date": "20261215",
+            "quote_time": "2026-12-15T11:30:00+08:00",
+            "stocks": [
+                {"ts_code": "001259.SZ", "price": 40.67, "pct_chg": 10.01, "limit_status": "U"},
+                {"ts_code": "600576.SH", "price": 5.10, "pct_chg": -9.41, "limit_status": ""},
+            ],
+        }
+        orig_load_json = services.load_json
+        def _fake_load_json(rel, default=None):
+            if rel == "data/evening_plan/latest.json":
+                return fake_evening
+            return orig_load_json(rel, default)
+
+        with patch.object(services, "load_json", side_effect=_fake_load_json), \
+             patch.object(services.live_mod, "read_file", return_value=fake_live):
+            hub = services.get_stocks_hub()
+            pools = hub["strategy_pools"]
+            self.assertEqual(len(pools), 1)
+            p0 = pools[0]
+            self.assertEqual(p0["date"], "2026-12-14")
+            self.assertTrue(p0["live_summary"]["is_live"])
+            self.assertEqual(p0["live_summary"]["limit_up"], 1)
+            self.assertEqual(p0["live_summary"]["big_loss"], 1)
+            it0, it1 = p0["items"][0], p0["items"][1]
+            self.assertEqual(it0["first_time"], "09:25:00")
+            self.assertEqual(it0["circ_mv_yi"], 17.6)
+            self.assertEqual(it0["live_tag"], "涨停晋级")
+            self.assertIn("#125 十点前首板", it0["tags"])
+            self.assertEqual(it1["live_tag"], "大面掉队")
+            self.assertEqual(len(it1["risks"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
