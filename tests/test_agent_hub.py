@@ -151,8 +151,22 @@ class TestAgentCore(unittest.TestCase):
         self.assertTrue(d["found"])
         self.assertEqual(d["code"], "002242.SZ")
         self.assertIn("archive_trail", d)
+        self.assertIn("eod_archive_hits", d)
+        self.assertIn("archive_date", d["eod_archive_hits"])
+        self.assertIn("time_boundary_note", d["eod_archive_hits"])
         self.assertIn("abnormal_boundary", d)
         self.assertIsNotNone(d["abnormal_boundary"])
+
+        # Regression: 东方海洋 today high 6.78 < up_limit 7.24 must explicitly state NO limit-up / NO broken board today
+        live_summary = agent_core._summarize_live_stock_row(
+            {"open": 6.70, "high": 6.78, "low": 5.97, "price": 6.68, "pre_close": 6.58,
+             "pct_chg": 1.52, "up_limit": 7.24, "down_limit": 5.92, "amount_yi": 40.13,
+             "turnover_rate": 40.32, "limit_status": ""},
+            "20261215", "2026-12-15 15:00:03", True,
+        )
+        self.assertFalse(live_summary["touched_up_limit"])
+        self.assertIn("未触及涨停", live_summary["today_action_summary"])
+        self.assertIn("未发生炸板", live_summary["today_action_summary"])
 
     def test_event_study_rps_and_evening_pool(self):
         rps = agent_core.run_pool_event_study(pool="rps", horizon_days=[1, 3, 5], up_ratio_min=45.0, max_rank=20)

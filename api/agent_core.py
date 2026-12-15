@@ -1126,6 +1126,82 @@ def calc_abnormal_boundary(
 
 # ==================== TOOL 4: get_stock_dossier ====================
 
+def _summarize_live_stock_row(live_row: dict[str, Any] | None, live_td: str, live_qt: str, live_is_today: bool) -> dict[str, Any] | None:
+    """Build rich, hallucination-proof intraday OHLC + limit-touch fact sheet from market-live.json."""
+    if not isinstance(live_row, dict):
+        return None
+    op = round_num(live_row.get("open"), 2)
+    hi = round_num(live_row.get("high"), 2)
+    lo = round_num(live_row.get("low"), 2)
+    px = round_num(live_row.get("price"), 2)
+    pc = round_num(live_row.get("pre_close"), 2)
+    pct = round_num(live_row.get("pct_chg"), 2)
+    up_lim = round_num(live_row.get("up_limit"), 2)
+    dn_lim = round_num(live_row.get("down_limit"), 2)
+    amt = round_num(live_row.get("amount_yi"), 2)
+    turn = round_num(live_row.get("turnover_rate"), 2)
+    ls = str(live_row.get("limit_status") or "").upper()
+    boards = int(live_row.get("boards") or 0) if live_row.get("boards") is not None else None
+
+    touched_up = bool(hi is not None and up_lim is not None and hi >= up_lim - 0.005) if (hi is not None and up_lim is not None) else None
+    touched_dn = bool(lo is not None and dn_lim is not None and lo <= dn_lim + 0.005) if (lo is not None and dn_lim is not None) else None
+
+    if ls == "U":
+        limit_fact = f"当日封住涨停（{boards}板）" if boards else "当日封住涨停"
+    elif ls == "Z":
+        limit_fact = "当日盘中触及涨停后炸板未封"
+    elif ls == "D":
+        limit_fact = "当日封住跌停"
+    elif touched_up is False:
+        limit_fact = "当日未触及涨停、未发生炸板"
+    else:
+        limit_fact = "当日非涨停/非炸板状态"
+
+    parts = [f"{_fmt_date(live_td)} 当日实时走势："]
+    if op is not None and hi is not None and lo is not None and px is not None:
+        up_note = f"（未触及涨停价 {up_lim}）" if (up_lim is not None and touched_up is False) else (f"（触及涨停价 {up_lim}）" if up_lim is not None and touched_up else "")
+        dn_note = ""
+        if dn_lim is not None and lo is not None:
+            if touched_dn:
+                dn_note = f"（触及跌停价 {dn_lim}）"
+            elif dn_lim > 0 and (lo / dn_lim - 1.0) <= 0.015:
+                dn_note = f"（接近跌停价 {dn_lim}）"
+        parts.append(f"开盘 {op} / 最高 {hi}{up_note} / 最低 {lo}{dn_note} / 现价 {px}（{pct:+.2f}%）" if pct is not None else f"开盘 {op} / 最高 {hi} / 最低 {lo} / 现价 {px}")
+    elif px is not None:
+        parts.append(f"现价 {px}（{pct:+.2f}%）" if pct is not None else f"现价 {px}")
+    if amt is not None or turn is not None:
+        extra = []
+        if amt is not None:
+            extra.append(f"成交 {amt} 亿")
+        if turn is not None:
+            extra.append(f"换手 {turn}%")
+        parts.append("，" + "、".join(extra))
+    parts.append(f"；{limit_fact}。")
+
+    return {
+        "trade_date": _fmt_date(live_td),
+        "quote_time": live_qt or None,
+        "is_current_day": live_is_today,
+        "is_stale": not live_is_today,
+        "open": op,
+        "high": hi,
+        "low": lo,
+        "price": px,
+        "pre_close": pc,
+        "pct_chg": pct,
+        "up_limit": up_lim,
+        "down_limit": dn_lim,
+        "amount_yi": amt,
+        "turnover_rate": turn,
+        "limit_status": ls,
+        "boards": boards,
+        "touched_up_limit": touched_up,
+        "touched_down_limit": touched_dn,
+        "today_limit_fact": limit_fact,
+        "today_action_summary": "".join(parts),
+    }
+
+
 def get_stock_dossier(
     symbol: str,
     include_live: bool = False,
@@ -1165,15 +1241,7 @@ def get_stock_dossier(
         "local_pct_chg": (local_info or {}).get("pct_chg"),
         "turnover_rate": (local_info or {}).get("turnover_rate"),
         "circ_mv_yi": (local_info or {}).get("circ_mv_yi"),
-        "live_snapshot": {
-            "trade_date": _fmt_date(live_td),
-            "quote_time": live_qt or None,
-            "is_current_day": live_is_today,
-            "is_stale": not live_is_today,
-            "price": live_row.get("price"),
-            "pct_chg": live_row.get("pct_chg"),
-            "limit_status": live_row.get("limit_status"),
-        } if live_row else None,
+        "live_snapshot": _summarize_live_stock_row(live_row, live_td, live_qt, live_is_today),
     }
     if include_live:
         try:
@@ -1214,13 +1282,16 @@ def get_stock_dossier(
     attr = attribution_for(ts_code, ladder_date, themes_payload) if ladder_date else None
 
     ep = review_language.current_wording(load_json("data/evening_plan/latest.json", {}))
+    ep_date = norm_date(ep.get("date"))
     ep_hits = []
     for pkey, pval in (ep.get("pools") or {}).items():
         for it in pval.get("items") or []:
             if norm_symbol(it.get("code", "")) == ts_code:
                 ep_hits.append({
                     "pool": pkey,
+                    "pool_date": _fmt_date(ep_date),
                     "title": pval.get("title"),
+                    "methodology_note": str(pval.get("methodology_note") or "")[:180],
                     "tags": it.get("tags") or [],
                     "risks": it.get("risks") or [],
                 })
@@ -1295,20 +1366,33 @@ def get_stock_dossier(
             lhb_block = {"error": str(exc)}
 
     # Anchor dossier trade_date to live_td ONLY if live_td is genuinely current; otherwise EOD archive date!
-    asof_raw = norm_date((live_td if live_is_today else None) or ladder_date or ep.get("date"))
+    asof_raw = norm_date((live_td if live_is_today else None) or ladder_date or ep_date)
+    archive_date_raw = norm_date(ep_date or ladder_date or eod_anchor_date)
+    is_prev_archive = bool(live_is_today and archive_date_raw and live_td and archive_date_raw < live_td)
+    archive_boundary_note = (
+        f"⚠️ 以下标签、题材与战法池均属于【{_fmt_date(archive_date_raw)} 收盘归档】（上一交易日形态），"
+        f"绝不代表今日（{_fmt_date(live_td)}）盘中发生了涨停、炸板或回封！今日实时表现请严格以 quote.live_snapshot.today_action_summary 为准。"
+        if is_prev_archive
+        else f"以下标签与战法池归档日期为 {_fmt_date(archive_date_raw)}。"
+    )
+    archive_hits_block = {
+        "archive_date": _fmt_date(archive_date_raw),
+        "is_previous_session_archive": is_prev_archive,
+        "time_boundary_note": archive_boundary_note,
+        "badges": hit.get("badges") or [],
+        "themes": hit.get("themes") or [],
+        "reasons": hit.get("reasons") or [],
+        "evening_pools": ep_hits,
+        "latest_ths_attribution": attr,
+    }
     dossier = {
         "found": True,
         "code": ts_code,
         "name": name,
         "industry": industry,
         "quote": quote_block,
-        "current_hits": {
-            "badges": hit.get("badges") or [],
-            "themes": hit.get("themes") or [],
-            "reasons": hit.get("reasons") or [],
-            "evening_pools": ep_hits,
-            "latest_ths_attribution": attr,
-        },
+        "eod_archive_hits": archive_hits_block,
+        "current_hits": archive_hits_block,
         "archive_trail": {
             "scorecard_pick_count": len(picks_trail),
             "recent_scorecard_picks": picks_trail[:8],
@@ -2172,6 +2256,12 @@ def get_intraday_watch(
             "name": name,
             "price": px,
             "pct_chg": pct,
+            "open": round_num((lr or {}).get("open"), 2) if q_src == "market_live_5m" else None,
+            "high": round_num((lr or {}).get("high"), 2) if q_src == "market_live_5m" else None,
+            "low": round_num((lr or {}).get("low"), 2) if q_src == "market_live_5m" else None,
+            "up_limit": round_num((lr or {}).get("up_limit"), 2) if q_src == "market_live_5m" else None,
+            "down_limit": round_num((lr or {}).get("down_limit"), 2) if q_src == "market_live_5m" else None,
+            "turnover_rate": round_num((lr or {}).get("turnover_rate"), 2) if q_src == "market_live_5m" else None,
             "limit_status": ls,
             "quote_source": q_src,
             "quote_time": (batch_quote_time if q_src == "live_batch_30s" else (quote_time if q_src == "market_live_5m" else _fmt_date(ladder_date))),

@@ -373,16 +373,22 @@ def render_stock_md(symbol: str, include_news: bool = False) -> str:
             return str(x.get("text") or x.get("label") or x.get("name") or x)
         return str(x)
 
+    ls = q.get("live_snapshot") or {}
     lines = [
         f"# {d.get('name')} ({d.get('code')}) — 全息研报包",
-        f"- 当前时钟：`{m.get('clock_time')}` | 档案数据日期：`{m.get('trade_date')}` | 新鲜度：`{m.get('freshness_verdict')}` | 所属行业：`{d.get('industry') or '未知'}`",
-        f"- 最新归档收盘：`{_fmt_val(q.get('local_close'))}`（归档日 `{q.get('local_archive_date')}`，涨跌幅 `{_fmt_val(q.get('local_pct_chg'), '%')}`，换手 `{_fmt_val(q.get('turnover_rate'), '%')}`，流通市值 `{_fmt_val(q.get('circ_mv_yi'), '亿')}`）",
+        f"- 当前时钟：`{m.get('clock_time')}` | 主数据日期：`{m.get('trade_date')}` | 新鲜度：`{m.get('freshness_verdict')}` | 所属行业：`{d.get('industry') or '未知'}`",
     ]
+    if ls.get("today_action_summary"):
+        lines.append(f"- **当日实时行情**：{ls['today_action_summary']}")
+    lines.append(
+        f"- 上一收盘归档：`{_fmt_val(q.get('local_close'))}`（归档日 `{q.get('local_archive_date')}`，涨跌幅 `{_fmt_val(q.get('local_pct_chg'), '%')}`）"
+    )
     if m.get("agent_warning"):
         lines.extend(["", f"> **{m['agent_warning']}**"])
     lines.extend([
         "",
-        "## 1. 站内命中与池归属",
+        f"## 1. 站内收盘归档标签与战法池（归档日：{hits.get('archive_date') or q.get('local_archive_date')}）",
+        f"- 时效边界：{hits.get('time_boundary_note') or ''}",
         f"- 标签：{', '.join(_fmt_tag(x) for x in (hits.get('badges') or [])) or '无'}",
         f"- 题材：{', '.join(_fmt_tag(x) for x in (hits.get('themes') or [])) or '无'}",
         f"- 晚间战法池：{', '.join(p.get('pool', '') for p in (hits.get('evening_pools') or [])) or '无'}",
