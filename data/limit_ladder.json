@@ -1,9 +1,17 @@
 {
   "date": "2026-12-15",
   "update_time": "2026-12-15 18:39:32",
-  "total_count": 40,
-  "max_height": 3,
+  "total_count": 41,
+  "max_height": 5,
   "stocks": [
+    {
+      "code": "603370",
+      "name": "华新精科",
+      "industry": "电气设备",
+      "limit_times": 5,
+      "first_time": "",
+      "reason": "日线涨停价补全(收盘36.58==涨停36.58, +10.02%) | 日线连板校准:1→5板"
+    },
     {
       "code": "600719",
       "name": "大连热电",
@@ -35,6 +43,14 @@
       "limit_times": 2,
       "first_time": "09:30:00",
       "reason": "封板资金 0.46 亿 | 炸板 0 次"
+    },
+    {
+      "code": "603119",
+      "name": "浙江荣泰",
+      "industry": "汽车零部",
+      "limit_times": 2,
+      "first_time": "09:42:32",
+      "reason": "封板资金 1.11 亿 | 炸板 0 次 | 日线连板校准:1→2板"
     },
     {
       "code": "000572",
@@ -235,14 +251,6 @@
       "limit_times": 1,
       "first_time": "13:46:15",
       "reason": "封板资金 0.36 亿 | 炸板 0 次"
-    },
-    {
-      "code": "603119",
-      "name": "浙江荣泰",
-      "industry": "汽车零部",
-      "limit_times": 1,
-      "first_time": "09:42:32",
-      "reason": "封板资金 1.11 亿 | 炸板 0 次"
     },
     {
       "code": "600658",

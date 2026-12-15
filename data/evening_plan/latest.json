@@ -2,7 +2,7 @@
   "status": "complete",
   "date": "20261215",
   "date_display": "2026-12-15",
-  "generated_at": "2026-12-15 22:22:44",
+  "generated_at": "2026-12-15 22:56:32",
   "total_candidates": 268,
   "cycle_and_laws": {
     "trade_date": "20261215",
@@ -53,7 +53,7 @@
         "base": 17,
         "promoted": 4,
         "promo_rate": 0.23529411764705882,
-        "median_pct": -1.0172,
+        "median_pct": -1.0172143974960808,
         "win_rate": 0.35294117647058826,
         "sample_pct": 17
       },
@@ -62,12 +62,12 @@
         "base": 18,
         "promoted": 1,
         "promo_rate": 0.05555555555555555,
-        "median_pct": 0.7599,
+        "median_pct": 0.7598784194528885,
         "win_rate": 0.5,
         "sample_pct": 18
       },
       "promo_rate_spread": 0.17973856209150327,
-      "median_pct_spread": -1.7771000000000001,
+      "median_pct_spread": -1.7770928169489693,
       "verdict": "昨日首板分时溢价对比：10:00前首板 1进2 晋级率 23.5% (4/17) vs 10:00后首板 5.6% (1/18)；次日中位涨幅 -1.02% vs +0.76%",
       "rule_ref": "#125 十点前涨停"
     },
@@ -84,35 +84,35 @@
       "promoted_count": 0,
       "big_loss_count": 1,
       "big_loss_rate": 0.25,
-      "median_pct": 0.8229,
+      "median_pct": 0.8229289126326336,
       "warning": false,
       "stocks": [
         {
           "code": "603370",
           "name": "华新精科",
           "prev_boards": 4,
-          "pct_chg": 10.015,
+          "pct_chg": 10.015037593984964,
           "promoted": false
         },
         {
           "code": "605179",
           "name": "一鸣食品",
           "prev_boards": 3,
-          "pct_chg": -10.0077,
+          "pct_chg": -10.007668711656446,
           "promoted": false
         },
         {
           "code": "603191",
           "name": "望变电气",
           "prev_boards": 3,
-          "pct_chg": -0.5913,
+          "pct_chg": -0.5912786400591313,
           "promoted": false
         },
         {
           "code": "600797",
           "name": "浙大网新",
           "prev_boards": 3,
-          "pct_chg": 2.2371,
+          "pct_chg": 2.2371364653243986,
           "promoted": false
         }
       ],
@@ -131,7 +131,7 @@
       ],
       "methodology_note": "依据 #125：收盘筛选 09:30~10:00 之间首次封板的换手首板，并保留封板时间、炸板次数与换手。依据 #030，池内另标注小流通市值、低股价标的；这些标签用于分层核对，不代表次日方向。",
       "next_day_anchor": "次日记录开盘涨幅、09:30~09:45 的换手与分时走势，以及10:00前同题材的相对表现。",
-      "count": 14,
+      "count": 13,
       "items": [
         {
           "code": "603400",
@@ -380,23 +380,6 @@
             "早盘换手封板"
           ],
           "risks": []
-        },
-        {
-          "code": "603119",
-          "name": "浙江荣泰",
-          "industry": "汽车零部",
-          "first_time": "09:42:32",
-          "limit_times": 1,
-          "close": 61.86,
-          "circ_mv_yi": 292.51,
-          "seal_yi": 1.11,
-          "zbc": 0,
-          "turnover_rate": null,
-          "tags": [
-            "#125 十点前首板",
-            "早盘换手封板"
-          ],
-          "risks": []
         }
       ]
     },
@@ -412,9 +395,33 @@
       ],
       "methodology_note": "依据 #033/#071 提取首板之后的二板观察条件；若恰逢周五，可另外记录 #145 提出的周五换手二板样本。对于 ≥3 板同身位组，按 #049 的观察法记录高位、中位和低位开盘表现，以及各自的换手与晋级结果。",
       "next_day_anchor": "次日按同身位横向记录开盘涨幅、换手、炸板与是否晋级；一字无换手和明显低开分组记录，不混写成一个结果。",
-      "count": 6,
-      "two_board_count": 5,
+      "count": 8,
+      "two_board_count": 6,
       "pk_groups": [
+        {
+          "height": 5,
+          "count": 1,
+          "rule_hint": "当前 5 板只有 1 只归档股票；它是今日该高度的唯一样本，不代表全市场方向。",
+          "stocks": [
+            {
+              "code": "603370",
+              "name": "华新精科",
+              "industry": "电气设备",
+              "limit_times": 5,
+              "first_time": "—",
+              "close": 36.58,
+              "circ_mv_yi": 30.89,
+              "seal_yi": null,
+              "zbc": null,
+              "turnover_rate": 33.36,
+              "is_turnover_board": true,
+              "tags": [
+                "5连板身位"
+              ],
+              "risks": []
+            }
+          ]
+        },
         {
           "height": 3,
           "count": 1,
@@ -444,6 +451,23 @@
         }
       ],
       "items": [
+        {
+          "code": "603370",
+          "name": "华新精科",
+          "industry": "电气设备",
+          "limit_times": 5,
+          "first_time": "—",
+          "close": 36.58,
+          "circ_mv_yi": 30.89,
+          "seal_yi": null,
+          "zbc": null,
+          "turnover_rate": 33.36,
+          "is_turnover_board": true,
+          "tags": [
+            "5连板身位"
+          ],
+          "risks": []
+        },
         {
           "code": "600719",
           "name": "大连热电",
@@ -508,6 +532,23 @@
           "circ_mv_yi": 56.0,
           "seal_yi": 0.6,
           "zbc": 1,
+          "turnover_rate": null,
+          "is_turnover_board": true,
+          "tags": [
+            "#033/#071 换手二板"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603119",
+          "name": "浙江荣泰",
+          "industry": "汽车零部",
+          "limit_times": 2,
+          "first_time": "09:42:32",
+          "close": 61.86,
+          "circ_mv_yi": 292.51,
+          "seal_yi": 1.11,
+          "zbc": 0,
           "turnover_rate": null,
           "is_turnover_board": true,
           "tags": [
@@ -5108,7 +5149,7 @@
       ],
       "methodology_note": "依据 #077/#103：先找出行业内多只进入阶段新高或高 RPS 的股票，再列出同日首板的较小市值标的。行业强度与首板仅是两组并列事实，尚不能据此判断机构、游资意图或后续连板概率。",
       "next_day_anchor": "次日观察同板块趋势大票是否维持红盘强势（板块不倒），并逐只核对前一日首板是否晋级。",
-      "count": 26,
+      "count": 25,
       "strong_sector_count": 40,
       "items": [
         {
@@ -5120,24 +5161,6 @@
           "circ_mv_yi": 112.17,
           "seal_yi": 1.41,
           "zbc": 1,
-          "turnover_rate": null,
-          "trend_anchor_count": 7,
-          "trend_anchors": "精锻科技(创60日新高)、铁流股份(创半年(120日)新高)、爱柯迪(创半年(120日)新高)",
-          "tags": [
-            "#103 强趋势行业(7只趋势锚)",
-            "#125 10点前首板"
-          ],
-          "risks": []
-        },
-        {
-          "code": "603119",
-          "name": "浙江荣泰",
-          "industry": "汽车配件",
-          "first_time": "09:42:32",
-          "close": 61.86,
-          "circ_mv_yi": 292.51,
-          "seal_yi": 1.11,
-          "zbc": 0,
           "turnover_rate": null,
           "trend_anchor_count": 7,
           "trend_anchors": "精锻科技(创60日新高)、铁流股份(创半年(120日)新高)、爱柯迪(创半年(120日)新高)",
@@ -5684,7 +5707,7 @@
       "time_window": "09:30 - 10:00",
       "node_name": "开盘 30 分钟（#125 首板时间 × #033 换手二板）",
       "core_task": "① 记录昨日首板与二板在今日何时首次封板、炸板几次；② 对高开、平开和低开样本分别核对成交变化与后续涨停结果。",
-      "watch_targets": "1进2锚点：华之杰、镇海股份、南宁百货、紫竹高科 ｜ 连板锚点：大连热电、利仁科技、首开股份、海马汽车",
+      "watch_targets": "1进2锚点：华之杰、镇海股份、南宁百货、紫竹高科 ｜ 连板锚点：华新精科、大连热电、利仁科技、首开股份",
       "red_line": "若早盘快速缩量封板且同方向缺少其他涨停样本，继续记录开板次数和收盘位置（#069）。"
     },
     {
