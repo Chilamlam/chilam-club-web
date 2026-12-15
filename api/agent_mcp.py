@@ -1,0 +1,521 @@
+"""MCP (Streamable HTTP JSON-RPC 2.0) + Agent-First REST + Discovery routes for Chilam Club.
+
+Zero extra third-party runtime dependencies: mounts directly onto the existing Starlette
+application in ``api/app.py`` and dispatches into ``api/agent_core.py``.
+
+Supports:
+- POST /mcp & GET /mcp          : Standard MCP Streamable HTTP (tools, resources, prompts)
+- GET  /llms.txt                : LLM-readable capability & data-provenance index
+- GET  /.well-known/mcp.json    : Machine-readable MCP discovery manifest
+- GET  /api/agent/v1/tools.json : OpenAI / DeepSeek function-calling tool schema bundle
+- POST /api/agent/v1/call/{name}: Unified function-call dispatcher for DeepSeek / custom harnesses
+- Convenience REST endpoints under /api/agent/v1/*
+"""
+from __future__ import annotations
+
+import asyncio
+import hmac
+import json
+import os
+from typing import Any
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, PlainTextResponse, Response
+from starlette.routing import Route
+
+from api import agent_core, agent_onboarding, store
+
+SERVER_NAME = "chilam-club-agent"
+SERVER_VERSION = "0.1.0"
+SUPPORTED_MCP_VERSIONS = ("2025-03-26", "2024-11-05")
+
+
+# ==================== Lightweight Phase-1 Auth Guard ====================
+
+def _extract_api_key(request: Request) -> str:
+    auth_hdr = request.headers.get("authorization", "")
+    if auth_hdr.lower().startswith("bearer "):
+        return auth_hdr[7:].strip()
+    return (request.headers.get("x-api-key") or request.query_params.get("api_key") or "").strip()
+
+
+def _check_agent_auth(request: Request) -> JSONResponse | None:
+    """Optional shared-secret guard for Phase-1 preview.
+
+    When CHILAM_AGENT_API_KEY is unset (local dev), requests are allowed without a key.
+    When set (comma-separated keys supported), a matching Bearer or X-API-Key is required.
+    """
+    raw_keys = os.environ.get("CHILAM_AGENT_API_KEY", "").strip()
+    if not raw_keys:
+        return None
+    allowed = [k.strip() for k in raw_keys.split(",") if k.strip()]
+    provided = _extract_api_key(request)
+    if provided and any(hmac.compare_digest(provided, k) for k in allowed):
+        return None
+    return JSONResponse(
+        {"ok": False, "error": "Unauthorized: missing or invalid Agent API key (use Authorization: Bearer <key>)."},
+        status_code=401,
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+def _json_resp(payload: Any, status_code: int = 200) -> JSONResponse:
+    return JSONResponse(store.sanitize(payload), status_code=status_code, headers={"Cache-Control": "no-store"})
+
+
+# ==================== MCP Resources & Prompts ====================
+
+MCP_RESOURCES: list[dict[str, Any]] = [
+    {
+        "uri": "chilam://market/today-regime",
+        "name": "今日市场体制与四维接力温度",
+        "description": "最新 A 股盘面情绪指纹、涨跌广度、量能倍数、主线延续度与资金摘要。",
+        "mimeType": "application/json",
+    },
+    {
+        "uri": "chilam://themes/latest",
+        "name": "最新同花顺题材归因与六大战法池",
+        "description": "最新收盘连板天梯、同花顺涨停题材归因与冻结的 6 大晚间战法池。",
+        "mimeType": "application/json",
+    },
+    {
+        "uri": "chilam://methodology/playbooks",
+        "name": "五类交易风格 Playbook 与纪律护栏",
+        "description": "趋势跟随、分歧修复、题材接力、基本面研究、ETF 轮动的结构化触发/失效/反证模板。",
+        "mimeType": "application/json",
+    },
+    {
+        "uri": "chilam://guide/llms",
+        "name": "Chilam Club Agent 使用指南与口径约束",
+        "description": "工具能力清单、防未来函数口径说明与缺失值语义约定。",
+        "mimeType": "text/markdown",
+    },
+]
+
+MCP_PROMPTS: list[dict[str, Any]] = [
+    {
+        "name": "daily_postmarket_review",
+        "description": "盘后四步复盘 SOP：先定市场体制 → 查主线与异动红线 → 筛战法池 → 输出带失效条件的次日观察预案并质检。",
+        "arguments": [
+            {"name": "trade_date", "description": "可选，YYYY-MM-DD 或 YYYYMMDD，留空复盘最新交易日。", "required": False},
+        ],
+    },
+    {
+        "name": "stock_bull_bear_debate",
+        "description": "个股多空反证研讨：整合全息研报包、异动边界与所属体制，强制给出正方依据、反方证伪与可成交性约束。",
+        "arguments": [
+            {"name": "symbol", "description": "股票代码或中文名称，如 300703 或 创源股份。", "required": True},
+        ],
+    },
+    {
+        "name": "regime_strategy_research",
+        "description": "带市场体制过滤的策略假设检验：提出可证伪假设 → 运行事件研究回测 → 拆解分情绪表现与最差亏损案例。",
+        "arguments": [
+            {"name": "pool", "description": "策略池，如 rps / breakout / pool_10am_first / pool_2b_pk。", "required": False},
+            {"name": "hypothesis", "description": "要检验的具体研究假设。", "required": False},
+        ],
+    },
+]
+
+
+def _render_llms_txt(base_url: str = "https://chilam.club") -> str:
+    base = base_url.rstrip("/")
+    lines = [
+        "# Chilam Club — Agent-Native A-Share Review & Quant Research Hub",
+        "",
+        "> 面向个人投资者与 AI Agent 的结构化 A 股复盘、异动红线推演与防未来函数事件研究工具站。",
+        "> 本站不提供纯 K 线买卖信号，核心优势在于：**四维接力温度体制指纹 + 防未来函数每日归档 + 交易所异动红线硬计算 + 分体制事件研究回测 + 反幻觉纪律护栏**。",
+        "",
+        "## 接入入口",
+        f"- **Remote MCP (Streamable HTTP)**: `{base}/mcp`",
+        f"- **MCP Discovery Manifest**: `{base}/.well-known/mcp.json`",
+        f"- **OpenAI / DeepSeek Function-Calling Tool Schema**: `{base}/api/agent/v1/tools.json`",
+        f"- **Unified Tool Call Endpoint**: `POST {base}/api/agent/v1/call/{{tool_name}}`",
+        "",
+        "## 核心工具清单（6 个高信噪比工具）",
+    ]
+    for spec in agent_core.TOOL_SPECS:
+        lines.append(f"- `{spec['name']}`: {spec['description']}")
+    lines.extend([
+        "",
+        "## 强制数据口径与防幻觉规则（Agent 必须遵守）",
+        "1. **先看体制再看个股**：任何复盘、个股研判或策略验证前，先调用 `get_market_regime` 确认当前生态。",
+        "2. **严格防未来函数（Point-in-Time）**：传入历史 `trade_date` 时，工具仅读取当日及以前归档，绝不前填缺失值或偷看未来；`null` 表示缺失而非 `0`。",
+        "3. **硬规则禁止心算**：凡涉及 10 日 100% / 30 日 200% / 3 日偏离异动边界，必须调用 `calc_abnormal_boundary`，严禁模型自行心算。",
+        "4. **反幸存者偏差**：汇报 `run_pool_event_study` 结果时，必须同时报告样本覆盖率、缺失价数量、交易成本假设以及 `worst_5` 最差亏损案例。",
+        "5. **输出前强制纪律质检**：形成正式个股研讨或策略方案后，建议调用 `get_methodology_and_lint(action='lint')` 检查是否遗漏失效条件、流动性边界或夹带主观资金臆测词。",
+        "",
+        "## 免责声明",
+        agent_core.DISCLAIMER,
+        "",
+    ])
+    return "\n".join(lines)
+
+
+def _read_mcp_resource(uri: str, base_url: str) -> dict[str, Any]:
+    if uri == "chilam://market/today-regime":
+        payload = agent_core.get_market_regime()
+        return {"uri": uri, "mimeType": "application/json", "text": json.dumps(payload, ensure_ascii=False)}
+    if uri == "chilam://themes/latest":
+        payload = agent_core.get_theme_and_pools(limit=15)
+        return {"uri": uri, "mimeType": "application/json", "text": json.dumps(payload, ensure_ascii=False)}
+    if uri == "chilam://methodology/playbooks":
+        payload = agent_core.get_methodology_and_lint(action="search", limit=5)
+        return {"uri": uri, "mimeType": "application/json", "text": json.dumps(payload, ensure_ascii=False)}
+    if uri == "chilam://guide/llms":
+        return {"uri": uri, "mimeType": "text/markdown", "text": _render_llms_txt(base_url)}
+    raise KeyError(f"Unknown resource URI: {uri}")
+
+
+def _build_mcp_prompt(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    if name == "daily_postmarket_review":
+        td = str(args.get("trade_date") or "").strip()
+        td_hint = f"日期 `{td}`" if td else "最新交易日"
+        text = (
+            f"请作为严谨的 A 股复盘研究助手，基于 Chilam Club 工具完成 {td_hint} 的盘后复盘：\n"
+            f"1. 调用 `get_market_regime(trade_date={td!r})` 确定当日市场体制、四维接力温度、量能倍数与资金面；\n"
+            f"2. 调用 `get_theme_and_pools(trade_date={td!r}, limit=15)` 获取同花顺涨停题材归因、连板天梯与 6 大晚间战法池；\n"
+            f"3. 调用 `calc_abnormal_boundary()` 检查当前高标与明日临近严重异动红线的标的；\n"
+            f"4. 综合以上事实，输出结构化复盘报告：市场体制结论、前 3 主线及高标约束、2~3 个次日观察方向（每项必须写明触发条件、失效条件、流动性边界）；\n"
+            f"5. 最终调用 `get_methodology_and_lint(action='lint', draft_text=...)` 对你的结论做纪律质检，消除主观资金臆测与确定性承诺后再交付。"
+        )
+        return {"description": "盘后四步复盘 SOP", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+
+    if name == "stock_bull_bear_debate":
+        sym = str(args.get("symbol") or "").strip() or "300703"
+        text = (
+            f"请对标的 `{sym}` 进行一次严格的「多空反证式」个股研讨：\n"
+            f"1. 先调用 `get_market_regime()` 明确当前市场大环境与接力温度；\n"
+            f"2. 调用 `get_stock_dossier(symbol={sym!r}, include_news=True)` 获取全息研报包（历史入池、涨停轨迹、行业信号、可转债、7日新闻）；\n"
+            f"3. 调用 `calc_abnormal_boundary(symbol={sym!r}, assume_index_chg=0.0)` 核对普通/严重异动价位红线与同题材扩散同伴；\n"
+            f"4. 按「客观事实清单 → 支持观察的依据 → 核心反证与风险点 → 明确触发条件与失效条件 → 流动性/异动约束」五段输出；\n"
+            f"5. 调用 `get_methodology_and_lint(action='lint', draft_text=...)` 自检通过后再输出。"
+        )
+        return {"description": "个股多空反证研讨", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+
+    if name == "regime_strategy_research":
+        pool = str(args.get("pool") or "rps").strip()
+        hyp = str(args.get("hypothesis") or f"检验 {pool} 策略池在不同市场上涨占比环境下的 T+1/T+3/T+5 净收益表现").strip()
+        text = (
+            f"请基于 Chilam Club 防未来函数归档数据，检验以下策略研究假设：{hyp}\n"
+            f"1. 调用 `run_pool_event_study(pool={pool!r}, horizon_days=[1, 3, 5])` 获取基准全样本统计与分市场体制拆解；\n"
+            f"2. 根据分体制差异，再跑 1~2 组带 `up_ratio_min` / `up_ratio_max` 或 `max_rank` 的对照实验；\n"
+            f"3. 报告中必须同时列出：样本数、价格覆盖率与缺失数、扣费后均值/中位数、盈亏比，以及 `worst_5` 最差亏损案例分析；\n"
+            f"4. 给出诚实的结论（哪些环境有效、哪些环境失效、是否存在一字板不可成交等样本边界），禁止夸大胜率。"
+        )
+        return {"description": "带市场体制过滤的策略假设检验", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+
+    raise KeyError(f"Unknown prompt: {name}")
+
+
+# ==================== MCP Streamable HTTP Endpoint ====================
+
+def _rpc_result(req_id: Any, result: Any) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": req_id, "result": store.sanitize(result)}
+
+
+def _rpc_error(req_id: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
+    err: dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        err["data"] = data
+    return {"jsonrpc": "2.0", "id": req_id, "error": err}
+
+
+async def _handle_single_rpc(msg: dict[str, Any], base_url: str) -> dict[str, Any] | None:
+    req_id = msg.get("id")
+    method = str(msg.get("method") or "")
+    params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+
+    # JSON-RPC Notification (no id)
+    if method.startswith("notifications/"):
+        return None
+
+    if method == "initialize":
+        req_ver = str(params.get("protocolVersion") or SUPPORTED_MCP_VERSIONS[0])
+        neg_ver = req_ver if req_ver in SUPPORTED_MCP_VERSIONS else SUPPORTED_MCP_VERSIONS[0]
+        return _rpc_result(req_id, {
+            "protocolVersion": neg_ver,
+            "capabilities": {
+                "tools": {"listChanged": False},
+                "resources": {"subscribe": False, "listChanged": False},
+                "prompts": {"listChanged": False},
+            },
+            "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+            "instructions": (
+                "Chilam Club A股复盘与量化投研工具站。先调用 get_market_regime 获取市场体制与接力温度；"
+                "异动边界必须调 calc_abnormal_boundary 禁止心算；策略检验调 run_pool_event_study 并汇报最差案例；"
+                "正式输出前建议用 get_methodology_and_lint(action='lint') 自检纪律。"
+            ),
+        })
+
+    if method == "ping":
+        return _rpc_result(req_id, {})
+
+    if method == "tools/list":
+        tools = [
+            {
+                "name": t["name"],
+                "description": t["description"],
+                "inputSchema": t["inputSchema"],
+            }
+            for t in agent_core.TOOL_SPECS
+        ]
+        return _rpc_result(req_id, {"tools": tools})
+
+    if method == "tools/call":
+        name = str(params.get("name") or "")
+        arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        if name not in agent_core.TOOL_MAP:
+            return _rpc_error(req_id, -32602, f"Unknown tool: {name}")
+        try:
+            result = await asyncio.to_thread(agent_core.dispatch_tool, name, arguments)
+            text = json.dumps(result, ensure_ascii=False)
+            return _rpc_result(req_id, {
+                "content": [{"type": "text", "text": text}],
+                "structuredContent": result,
+                "isError": False,
+            })
+        except Exception as exc:
+            err_payload = {"ok": False, "tool": name, "error": f"{type(exc).__name__}: {exc}"}
+            return _rpc_result(req_id, {
+                "content": [{"type": "text", "text": json.dumps(err_payload, ensure_ascii=False)}],
+                "isError": True,
+            })
+
+    if method == "resources/list":
+        return _rpc_result(req_id, {"resources": MCP_RESOURCES})
+
+    if method == "resources/read":
+        uri = str(params.get("uri") or "")
+        try:
+            item = await asyncio.to_thread(_read_mcp_resource, uri, base_url)
+            return _rpc_result(req_id, {"contents": [item]})
+        except KeyError as exc:
+            return _rpc_error(req_id, -32602, str(exc))
+
+    if method == "prompts/list":
+        return _rpc_result(req_id, {"prompts": MCP_PROMPTS})
+
+    if method == "prompts/get":
+        pname = str(params.get("name") or "")
+        pargs = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        try:
+            res = _build_mcp_prompt(pname, pargs)
+            return _rpc_result(req_id, res)
+        except KeyError as exc:
+            return _rpc_error(req_id, -32602, str(exc))
+
+    return _rpc_error(req_id, -32601, f"Method not found: {method}")
+
+
+async def endpoint_mcp(request: Request) -> Response:
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+
+    base_url = str(request.base_url).rstrip("/")
+    if request.method == "GET":
+        return _json_resp({
+            "service": SERVER_NAME,
+            "version": SERVER_VERSION,
+            "transport": "streamable-http",
+            "protocol_versions": list(SUPPORTED_MCP_VERSIONS),
+            "tools": [t["name"] for t in agent_core.TOOL_SPECS],
+            "resources": [r["uri"] for r in MCP_RESOURCES],
+            "prompts": [p["name"] for p in MCP_PROMPTS],
+            "llms_txt": f"{base_url}/llms.txt",
+            "openai_tools_url": f"{base_url}/api/agent/v1/tools.json",
+        })
+
+    if request.method == "DELETE":
+        return Response(status_code=204)
+
+    try:
+        body = await request.json()
+    except Exception:
+        return _json_resp(_rpc_error(None, -32700, "Parse error: invalid JSON"), status_code=400)
+
+    # Support both single JSON-RPC object and batch array
+    if isinstance(body, list):
+        if not body:
+            return _json_resp(_rpc_error(None, -32600, "Invalid Request: empty batch"), status_code=400)
+        responses = []
+        for item in body:
+            if not isinstance(item, dict):
+                responses.append(_rpc_error(None, -32600, "Invalid Request"))
+                continue
+            r = await _handle_single_rpc(item, base_url)
+            if r is not None:
+                responses.append(r)
+        if not responses:
+            return Response(status_code=202)
+        return _json_resp(responses)
+
+    if not isinstance(body, dict):
+        return _json_resp(_rpc_error(None, -32600, "Invalid Request"), status_code=400)
+
+    r = await _handle_single_rpc(body, base_url)
+    if r is None:
+        return Response(status_code=202)
+    return _json_resp(r)
+
+
+# ==================== Discovery & Agent REST Endpoints ====================
+
+def endpoint_llms_txt(request: Request) -> PlainTextResponse:
+    base_url = str(request.base_url).rstrip("/")
+    return PlainTextResponse(_render_llms_txt(base_url), media_type="text/markdown; charset=utf-8")
+
+
+def endpoint_well_known_mcp(request: Request) -> JSONResponse:
+    base_url = str(request.base_url).rstrip("/")
+    return _json_resp({
+        "name": SERVER_NAME,
+        "version": SERVER_VERSION,
+        "description": "Chilam Club Agent-Native A-Share Review, Abnormal-Boundary & Regime Backtest Hub",
+        "mcp_url": f"{base_url}/mcp",
+        "transport": "streamable-http",
+        "auth": "optional_bearer_api_key",
+        "llms_txt": f"{base_url}/llms.txt",
+        "openai_tools_schema": f"{base_url}/api/agent/v1/tools.json",
+        "tools": [t["name"] for t in agent_core.TOOL_SPECS],
+    })
+
+
+def endpoint_agent_tools_schema(request: Request) -> JSONResponse:
+    base_url = str(request.base_url).rstrip("/")
+    return _json_resp({
+        "service": SERVER_NAME,
+        "version": SERVER_VERSION,
+        "call_endpoint_template": f"{base_url}/api/agent/v1/call/{{tool_name}}",
+        "mcp_endpoint": f"{base_url}/mcp",
+        "openai_tools": agent_core.list_openai_tools(),
+        "mcp_tools": [
+            {"name": t["name"], "description": t["description"], "inputSchema": t["inputSchema"]}
+            for t in agent_core.TOOL_SPECS
+        ],
+    })
+
+
+async def endpoint_agent_call_tool(request: Request) -> JSONResponse:
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    name = request.path_params["tool_name"]
+    if name not in agent_core.TOOL_MAP:
+        return _json_resp(
+            {"ok": False, "error": f"Unknown tool: {name}", "available_tools": list(agent_core.TOOL_MAP.keys())},
+            status_code=404,
+        )
+    try:
+        raw = await request.body()
+        args = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+        if not isinstance(args, dict):
+            return _json_resp({"ok": False, "error": "Request body must be a JSON object"}, status_code=400)
+    except Exception:
+        return _json_resp({"ok": False, "error": "Invalid JSON body"}, status_code=400)
+
+    try:
+        res = await asyncio.to_thread(agent_core.dispatch_tool, name, args)
+        return _json_resp(res)
+    except Exception as exc:
+        return _json_resp({"ok": False, "tool": name, "error": f"{type(exc).__name__}: {exc}"}, status_code=500)
+
+
+async def endpoint_rest_market_regime(request: Request) -> JSONResponse:
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    td = request.query_params.get("date") or request.query_params.get("trade_date")
+    inc_cap = request.query_params.get("capital", "1") != "0"
+    res = await asyncio.to_thread(agent_core.get_market_regime, td, inc_cap)
+    return _json_resp(res)
+
+
+async def endpoint_rest_themes_pools(request: Request) -> JSONResponse:
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    td = request.query_params.get("date") or request.query_params.get("trade_date")
+    pool = request.query_params.get("pool")
+    theme = request.query_params.get("theme")
+    limit = int(request.query_params.get("limit", "20") or 20)
+    res = await asyncio.to_thread(agent_core.get_theme_and_pools, td, pool, theme, limit)
+    return _json_resp(res)
+
+
+async def endpoint_rest_abnormal(request: Request) -> JSONResponse:
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    sym = request.query_params.get("symbol")
+    asof = request.query_params.get("asof")
+    idx_chg = float(request.query_params.get("assume_index_chg", "0") or 0)
+    daily_raw = request.query_params.get("assume_daily_chg")
+    daily_chg = float(daily_raw) if daily_raw not in (None, "") else None
+    inc_cand = request.query_params.get("candidates", "1") != "0"
+    res = await asyncio.to_thread(agent_core.calc_abnormal_boundary, sym, asof, idx_chg, daily_chg, inc_cand)
+    return _json_resp(res)
+
+
+async def endpoint_rest_stock_dossier(request: Request) -> JSONResponse:
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    sym = request.path_params["symbol"]
+    inc_live = request.query_params.get("live", "0") == "1"
+    inc_news = request.query_params.get("news", "0") == "1"
+    inc_lhb = request.query_params.get("lhb", "0") == "1"
+    res = await asyncio.to_thread(agent_core.get_stock_dossier, sym, inc_live, inc_news, inc_lhb)
+    return _json_resp(res)
+
+
+async def endpoint_rest_event_study(request: Request) -> JSONResponse:
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    try:
+        raw = await request.body()
+        args = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+    except Exception:
+        return _json_resp({"ok": False, "error": "Invalid JSON body"}, status_code=400)
+    res = await asyncio.to_thread(agent_core.dispatch_tool, "run_pool_event_study", args if isinstance(args, dict) else {})
+    return _json_resp(res)
+
+
+async def endpoint_rest_methodology(request: Request) -> JSONResponse:
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    if request.method == "POST":
+        try:
+            args = await request.json()
+        except Exception:
+            return _json_resp({"ok": False, "error": "Invalid JSON body"}, status_code=400)
+        res = await asyncio.to_thread(agent_core.dispatch_tool, "get_methodology_and_lint", args if isinstance(args, dict) else {})
+        return _json_resp(res)
+    args = {
+        "action": "search",
+        "query": request.query_params.get("q") or request.query_params.get("query"),
+        "style": request.query_params.get("style"),
+        "limit": int(request.query_params.get("limit", "5") or 5),
+    }
+    res = await asyncio.to_thread(agent_core.dispatch_tool, "get_methodology_and_lint", args)
+    return _json_resp(res)
+
+
+def get_agent_routes() -> list[Route]:
+    return [
+        *agent_onboarding.get_onboarding_routes(),
+        Route("/llms.txt", endpoint_llms_txt, methods=["GET"]),
+        Route("/.well-known/mcp.json", endpoint_well_known_mcp, methods=["GET"]),
+        Route("/mcp", endpoint_mcp, methods=["GET", "POST", "DELETE"]),
+        Route("/api/agent/v1/tools.json", endpoint_agent_tools_schema, methods=["GET"]),
+        Route("/api/agent/v1/call/{tool_name:str}", endpoint_agent_call_tool, methods=["POST"]),
+        Route("/api/agent/v1/market-regime", endpoint_rest_market_regime, methods=["GET"]),
+        Route("/api/agent/v1/themes-pools", endpoint_rest_themes_pools, methods=["GET"]),
+        Route("/api/agent/v1/abnormal", endpoint_rest_abnormal, methods=["GET"]),
+        Route("/api/agent/v1/stocks/{symbol:str}/dossier", endpoint_rest_stock_dossier, methods=["GET"]),
+        Route("/api/agent/v1/backtest/event-study", endpoint_rest_event_study, methods=["POST"]),
+        Route("/api/agent/v1/methodology", endpoint_rest_methodology, methods=["GET", "POST"]),
+    ]

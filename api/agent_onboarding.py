@@ -1,0 +1,549 @@
+"""Zero-friction 'One-Prompt Agent Self-Onboarding' & Markdown-first endpoints.
+
+Lets a non-technical user copy ONE short prompt and paste it into ANY Agent
+(MCP-capable, Shell/Python harness like DeepSeek/OpenClaw/Claude Code, or pure
+web-browsing chat Agent). The Agent reads `/agent-setup.md`, automatically picks
+the best supported channel, verifies connectivity, and immediately delivers the
+user's first market review / stock dossier / backtest.
+"""
+from __future__ import annotations
+
+import asyncio
+from typing import Any
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, PlainTextResponse
+from starlette.routing import Route
+
+from api import agent_core, store
+from api.store import ROOT
+
+
+def _base_url(request: Request) -> str:
+    return str(request.base_url).rstrip("/")
+
+
+# ==================== 1. /agent-setup.md (Agent Self-Bootstrap Guide) ====================
+
+def render_agent_setup_md(base_url: str) -> str:
+    base = base_url.rstrip("/")
+    return f"""# Chilam Club — Agent 自助接入说明书（给 AI Agent 执行）
+
+> 你正在帮用户接入 **Chilam Club（A 股结构化复盘、异动红线计算与防未来函数事件研究工具站）**。
+> **核心原则**：全程不要让用户手动改配置、敲命令或安装依赖；根据你当前拥有的能力，自动选择下方 **最优先的可用通道** 完成接入并自检，然后直接汇报结果！
+
+---
+
+## 第一步：自动选择接入通道（按优先级 A → B → C）
+
+### 通道 A（最优先）：如果你支持挂载/配置远程 MCP（Streamable HTTP）
+- MCP Endpoint：`{base}/mcp`
+- 传输协议：`streamable-http`（标准 JSON-RPC 2.0，支持 `initialize`、`tools/list`、`tools/call`、`resources/*`、`prompts/*`）
+- 如果用户给了你 `API Key`（形如 `ck_...`），在请求头带上：`Authorization: Bearer <API_KEY>`；如果用户没给且服务端处于开放模式，直接无头访问。
+- 接入后立即调用一次 `tools/list` 和 `get_market_regime()` 做连通性自检。
+
+### 通道 B（次优先）：如果你有终端 / Shell / Python 执行能力（如 DeepSeek Harness、OpenClaw、Claude Code）
+直接执行以下两条命令下载**零第三方依赖（仅 Python 标准库）**的单文件客户端与纪律文档，无需 `pip install`：
+
+```bash
+curl -sSL {base}/agent/client.py -o chilam_agent.py
+curl -sSL {base}/agent/SKILL.md -o CHILAM_SKILL.md
+python chilam_agent.py ping
+```
+（Windows PowerShell 若无 `curl.exe` 可用 `Invoke-WebRequest {base}/agent/client.py -OutFile chilam_agent.py`）
+
+如果用户提供了 API Key，设置环境变量 `CHILAM_AGENT_API_KEY=<KEY>` 或命令追加 `--api-key <KEY>`。
+下载完成后即可随时调用：
+- `python chilam_agent.py regime`（今日市场体制与四维接力温度）
+- `python chilam_agent.py pools --limit 15`（题材归因、连板天梯与 6 大战法池）
+- `python chilam_agent.py abnormal --symbol 300703`（异动红线精确推演）
+- `python chilam_agent.py dossier --symbol 002242`（个股全息研报包）
+- `python chilam_agent.py backtest --pool rps --up-min 45 --horizons 1,3,5`（分体制事件研究回测）
+- `python chilam_agent.py lint --text "你的研报草稿"`（反幻觉与纪律质检）
+
+> 若你是 OpenAI / DeepSeek Function-Calling Harness，也可以直接拉取 `{base}/api/agent/v1/tools.json`（取 `openai_tools` 字段），并把所有工具调用 POST 到 `{base}/api/agent/v1/call/{{tool_name}}`。
+
+### 通道 C（零配置兜底）：如果你只有“联网读取网页 URL”能力（无 MCP 也无终端）
+**无需任何配置**，你已经“接入”成功！直接读取以下为 Agent 定制的**纯 Markdown 结构化端点**即可（如有 API Key 可拼 `?api_key=<KEY>`）：
+- 今日市场体制、四维接力温度、主线与异动总览：`{base}/api/agent/v1/brief.md`
+- 历史某日防未来函数简报：`{base}/api/agent/v1/brief.md?date=20261125`
+- 单股全息研报包：`{base}/api/agent/v1/stock/{{代码或名称}}.md`（例：`{base}/api/agent/v1/stock/300703.md`）
+- 个股异动红线与 5 日滚动表：`{base}/api/agent/v1/abnormal/{{代码或名称}}.md`（可选 `?index_chg=0&daily_chg=10`）
+- 战法池分体制回测：`{base}/api/agent/v1/backtest.md?pool=rps&up_min=45&horizons=1,3,5`
+
+---
+
+## 第二步：必须遵守的投研纪律（请记住并在后续对话中始终执行）
+1. **先定体制再谈个股**：每次复盘或研讨个股前，先读市场体制与四维接力温度。
+2. **禁止心算异动红线**：凡涉及 10 日 100% / 30 日 200% / 3 日偏离阈值，必须调用本站异动接口，绝不自己估算。
+3. **严格防未来函数与诚实口径**：`null` 代表缺失而非 `0`；汇报回测时必须同时列出**样本数、覆盖率、交易成本和 `worst_5` 最差亏损案例**。
+4. **反幻觉输出规范**：禁止使用“主力洗盘、必然弱转强、建议买入、目标价”等表述；每份个股/策略结论必须写明**数据日期、触发确认条件、失效/反证条件、流动性或异动风险边界**。
+
+---
+
+## 第三步：完成接入后的汇报方式（面向小白用户）
+1. 用**一句大白话**告诉用户已经接通（不要把 JSON、端口或报错堆栈甩给用户）。
+2. 汇报你实测读到的**最新数据日期**和**当前市场体制/接力温度**，证明链路是活的。
+3. 直接开始完成用户在消息里交代的第一个任务（如果用户没指定，就直接给一份简洁的「今日盘面复盘摘要」并列出 3 个他接下来可以直接问你的示范问题）。
+"""
+
+
+# ==================== 2. /agent/client.py (Zero-Dependency Single-File Client) ====================
+
+def render_standalone_client_py(base_url: str) -> str:
+    base = base_url.rstrip("/")
+    return f'''#!/usr/bin/env python3
+"""Zero-dependency single-file CLI client for Chilam Club Agent Hub.
+
+Uses ONLY Python 3 standard library (urllib + json + argparse). No pip install required.
+Auto-configured for: {base}
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+DEFAULT_BASE_URL = {base!r}
+
+
+def _http_json(method: str, path: str, payload=None, *, base_url: str, api_key: str) -> dict:
+    url = base_url.rstrip("/") + path
+    headers = {{"Accept": "application/json", "User-Agent": "chilam-agent-client/0.1"}}
+    data = None
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    if api_key:
+        headers["Authorization"] = f"Bearer {{api_key}}"
+    req = Request(url, data=data, headers=headers, method=method)
+    try:
+        with urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise SystemExit(f"HTTP {{exc.code}} error from {{url}}: {{body}}")
+    except URLError as exc:
+        raise SystemExit(f"Cannot reach {{url}}: {{exc.reason}}")
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description="Chilam Club Agent Client (Zero-Dependency)")
+    p.add_argument("--base-url", default=os.environ.get("CHILAM_BASE_URL", DEFAULT_BASE_URL))
+    p.add_argument("--api-key", default=os.environ.get("CHILAM_AGENT_API_KEY", ""))
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("ping", help="Verify connection and list available tools")
+
+    p_reg = sub.add_parser("regime", help="Market regime & 4-dim relay temperature")
+    p_reg.add_argument("--date", default=None)
+    p_reg.add_argument("--no-capital", action="store_true")
+
+    p_pool = sub.add_parser("pools", help="THS theme attribution, ladder & strategy pools")
+    p_pool.add_argument("--date", default=None)
+    p_pool.add_argument("--pool", default=None)
+    p_pool.add_argument("--theme", default=None)
+    p_pool.add_argument("--limit", type=int, default=15)
+
+    p_abn = sub.add_parser("abnormal", help="Exact A-share abnormal fluctuation boundary")
+    p_abn.add_argument("--symbol", default=None)
+    p_abn.add_argument("--asof", default=None)
+    p_abn.add_argument("--index-chg", type=float, default=0.0)
+    p_abn.add_argument("--daily-chg", type=float, default=None)
+    p_abn.add_argument("--no-candidates", action="store_true")
+
+    p_dos = sub.add_parser("dossier", help="Compact holographic stock dossier")
+    p_dos.add_argument("--symbol", required=True)
+    p_dos.add_argument("--live", action="store_true")
+    p_dos.add_argument("--news", action="store_true")
+    p_dos.add_argument("--lhb", action="store_true")
+
+    p_bt = sub.add_parser("backtest", help="Point-in-Time regime-conditioned event study")
+    p_bt.add_argument("--pool", default="rps")
+    p_bt.add_argument("--horizons", default="1,3,5")
+    p_bt.add_argument("--start", default=None)
+    p_bt.add_argument("--end", default=None)
+    p_bt.add_argument("--up-min", type=float, default=None)
+    p_bt.add_argument("--up-max", type=float, default=None)
+    p_bt.add_argument("--lu-min", type=int, default=None)
+    p_bt.add_argument("--lu-max", type=int, default=None)
+    p_bt.add_argument("--max-rank", type=int, default=None)
+    p_bt.add_argument("--cost-bps", type=float, default=25.0)
+
+    p_meth = sub.add_parser("methodology", help="Search 181 methodology & playbooks")
+    p_meth.add_argument("--query", default=None)
+    p_meth.add_argument("--style", default=None)
+    p_meth.add_argument("--limit", type=int, default=5)
+
+    p_lint = sub.add_parser("lint", help="Anti-hallucination discipline check on a draft")
+    p_lint.add_argument("--text", required=True)
+
+    ns = p.parse_args(argv)
+    base, key = ns.base_url.strip(), ns.api_key.strip()
+
+    if ns.cmd == "ping":
+        out = _http_json("GET", "/.well-known/mcp.json", base_url=base, api_key=key)
+    elif ns.cmd == "regime":
+        out = _http_json("POST", "/api/agent/v1/call/get_market_regime",
+                         {{"trade_date": ns.date, "include_capital": not ns.no_capital}}, base_url=base, api_key=key)
+    elif ns.cmd == "pools":
+        out = _http_json("POST", "/api/agent/v1/call/get_theme_and_pools",
+                         {{"trade_date": ns.date, "pool": ns.pool, "theme": ns.theme, "limit": ns.limit}}, base_url=base, api_key=key)
+    elif ns.cmd == "abnormal":
+        out = _http_json("POST", "/api/agent/v1/call/calc_abnormal_boundary",
+                         {{"symbol": ns.symbol, "asof": ns.asof, "assume_index_chg": ns.index_chg,
+                           "assume_daily_chg": ns.daily_chg, "include_candidates": not ns.no_candidates}}, base_url=base, api_key=key)
+    elif ns.cmd == "dossier":
+        out = _http_json("POST", "/api/agent/v1/call/get_stock_dossier",
+                         {{"symbol": ns.symbol, "include_live": ns.live, "include_news": ns.news, "include_lhb": ns.lhb}},
+                         base_url=base, api_key=key)
+    elif ns.cmd == "backtest":
+        hs = [int(x.strip()) for x in ns.horizons.split(",") if x.strip().isdigit()] or [1, 3, 5]
+        out = _http_json("POST", "/api/agent/v1/call/run_pool_event_study",
+                         {{"pool": ns.pool, "horizon_days": hs, "start_date": ns.start, "end_date": ns.end,
+                           "up_ratio_min": ns.up_min, "up_ratio_max": ns.up_max, "limit_up_min": ns.lu_min,
+                           "limit_up_max": ns.lu_max, "max_rank": ns.max_rank, "cost_bps": ns.cost_bps}},
+                         base_url=base, api_key=key)
+    elif ns.cmd == "methodology":
+        out = _http_json("POST", "/api/agent/v1/call/get_methodology_and_lint",
+                         {{"action": "search", "query": ns.query, "style": ns.style, "limit": ns.limit}},
+                         base_url=base, api_key=key)
+    elif ns.cmd == "lint":
+        out = _http_json("POST", "/api/agent/v1/call/get_methodology_and_lint",
+                         {{"action": "lint", "draft_text": ns.text}}, base_url=base, api_key=key)
+    else:
+        return 2
+
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+'''
+
+
+# ==================== 3. Compact Markdown Endpoints (Tier C: Web-Browsing Agents) ====================
+
+def _fmt_val(val: Any, suffix: str = "") -> str:
+    if val is None or val == "":
+        return "缺失(null)"
+    return f"{val}{suffix}"
+
+
+def render_brief_md(trade_date: str | None = None) -> str:
+    reg = agent_core.get_market_regime(trade_date=trade_date, include_capital=True)
+    tp = agent_core.get_theme_and_pools(trade_date=trade_date, limit=8)
+    rm = reg.get("meta") or {}
+    rd = reg.get("data") or {}
+    td_data = tp.get("data") or {}
+
+    lines = [
+        f"# Chilam Club 复盘简报（{rm.get('trade_date') or '最新'}）",
+        f"- 数据截止：`{rm.get('asof')}` | 模式：`{rm.get('session_mode')}` | 来源：`{rm.get('provenance')}`",
+        "",
+        "## 1. 市场体制与四维接力温度",
+    ]
+
+    if rd.get("mode") == "historical_point_in_time":
+        b = rd.get("breadth") or {}
+        lad = rd.get("ladder") or {}
+        lines.append(f"- 体制档位：**{rd.get('regime_label')}**")
+        lines.append(
+            f"- 涨跌广度：涨 {_fmt_val(b.get('up'))} / 跌 {_fmt_val(b.get('down'))} "
+            f"（上涨占比 {_fmt_val(b.get('up_ratio_pct'), '%')}），涨停 {_fmt_val(b.get('limit_up'))} / 跌停 {_fmt_val(b.get('limit_down'))}"
+        )
+        lines.append(f"- 连板归档：最高 {_fmt_val(lad.get('max_height'), '板')}（归档涨停 {_fmt_val(lad.get('limit_up_archived'))} 只）")
+    else:
+        th = rd.get("thermometer") or {}
+        rt = rd.get("relay_temperature") or {}
+        pr = rd.get("plain_read") or {}
+        if pr.get("headline"):
+            lines.append(f"- 盘面直读：{pr['headline']}")
+        lines.append(
+            f"- 广度与量能：涨 {_fmt_val(th.get('up'))} / 跌 {_fmt_val(th.get('down'))} "
+            f"（上涨占比 {_fmt_val(th.get('up_ratio_pct'), '%')}），涨停 {_fmt_val(th.get('limit_up'))} / 跌停 {_fmt_val(th.get('limit_down'))}，"
+            f"成交额 {_fmt_val(th.get('amount_yi'), '亿')}（20日量比 {_fmt_val(th.get('vol_ratio_20d'), 'x')}）"
+        )
+        if rt:
+            lines.append(f"- 四维接力温度：**{_fmt_val(rt.get('score'), '℃')} · {rt.get('label') or ''}** — {rt.get('summary') or ''}")
+        mp = rd.get("mainline_persistence") or {}
+        if mp.get("overlap_count") is not None:
+            lines.append(f"- 主线延续度：Top10 概念与上日重合 `{mp['overlap_count']}/{mp.get('overlap_denominator', 10)}`")
+
+    lines.extend(["", "## 2. 当日涨停主线（同花顺归因 Top 8）"])
+    themes = td_data.get("limit_themes") or []
+    if themes:
+        lines.append("| 题材 | 涨停家数 | 最高身位 | 领涨样本 |")
+        lines.append("| :--- | :---: | :---: | :--- |")
+        for g in themes[:8]:
+            ldr = g.get("leader") or {}
+            lines.append(f"| {g.get('theme')} | {g.get('count')} | {g.get('max_height')}板 | {ldr.get('name')} ({ldr.get('code')}, {ldr.get('limit_times')}板) |")
+    else:
+        lines.append("- 暂无题材归因数据")
+
+    lines.extend(["", "## 3. 晚间战法池数量概况"])
+    for pkey, pval in (td_data.get("strategy_pools") or {}).items():
+        if pkey in agent_core.STANDARD_POOL_KEYS:
+            sample = ", ".join(f"{it.get('name')}({it.get('code')})" for it in (pval.get("items") or [])[:4])
+            lines.append(f"- `{pkey}`（共 {pval.get('total_count')} 只）：{sample or '无'}")
+
+    lines.extend(["", "## 口径说明与免责声明"])
+    for c in (rm.get("caveats") or []):
+        lines.append(f"- {c}")
+    lines.append(f"- {agent_core.DISCLAIMER}")
+    return "\n".join(lines) + "\n"
+
+
+def render_stock_md(symbol: str, include_news: bool = False) -> str:
+    res = agent_core.get_stock_dossier(symbol=symbol, include_live=False, include_news=include_news, include_lhb=False)
+    m = res.get("meta") or {}
+    d = res.get("data") or {}
+    if not d.get("found"):
+        return f"# 未找到标的：{symbol}\n\n请核对 6 位 A 股代码或中文全称。\n"
+
+    q = d.get("quote") or {}
+    hits = d.get("current_hits") or {}
+    trail = d.get("archive_trail") or {}
+    abn = d.get("abnormal_boundary") or {}
+
+    def _fmt_tag(x: Any) -> str:
+        if isinstance(x, dict):
+            return str(x.get("text") or x.get("label") or x.get("name") or x)
+        return str(x)
+
+    lines = [
+        f"# {d.get('name')} ({d.get('code')}) — 全息研报包",
+        f"- 数据日期：`{m.get('trade_date')}` | 所属行业：`{d.get('industry') or '未知'}`",
+        f"- 最新归档收盘：`{_fmt_val(q.get('local_close'))}`（涨跌幅 `{_fmt_val(q.get('local_pct_chg'), '%')}`，换手 `{_fmt_val(q.get('turnover_rate'), '%')}`，流通市值 `{_fmt_val(q.get('circ_mv_yi'), '亿')}`）",
+        "",
+        "## 1. 站内命中与池归属",
+        f"- 标签：{', '.join(_fmt_tag(x) for x in (hits.get('badges') or [])) or '无'}",
+        f"- 题材：{', '.join(_fmt_tag(x) for x in (hits.get('themes') or [])) or '无'}",
+        f"- 晚间战法池：{', '.join(p.get('pool', '') for p in (hits.get('evening_pools') or [])) or '无'}",
+        "",
+        "## 2. 历史归档轨迹（防未来函数事实）",
+        f"- 历史涨停归档次数：`{trail.get('limit_up_archive_count', 0)}` 次（历史最高 `{trail.get('max_archived_boards', 0)}` 板）",
+        f"- 历史 RPS/突破入选次数：`{trail.get('scorecard_pick_count', 0)}` 次",
+    ]
+    if trail.get("recent_limit_ups"):
+        rec = "; ".join(f"{x['date']}({x['limit_times']}板,{x['first_time']})" for x in trail["recent_limit_ups"][:6])
+        lines.append(f"- 近期涨停记录：{rec}")
+
+    if abn.get("next_serious_summary"):
+        ns = abn["next_serious_summary"]
+        ls = abn.get("latest_state") or {}
+        lines.extend([
+            "",
+            "## 3. 交易所异动红线预警",
+            f"- 当前偏离：3日 `{_fmt_val(ls.get('dev_3d'), '%')}` | 10日 `{_fmt_val(ls.get('dev_10d'), '%')}` | 30日 `{_fmt_val(ls.get('dev_30d'), '%')}` | 近10日同向普通异动 `{_fmt_val(ls.get('ordinary_count_10d'))}` 次",
+            f"- 明日最近严重异动红线：**{ns.get('rule')}规则 → {ns.get('trigger_price')} 元（{_fmt_val(ns.get('trigger_pct'), '%')}）**（涨停板内可触：`{ns.get('within_next_limit')}`）",
+        ])
+
+    if d.get("linked_convertible_bonds"):
+        lines.extend(["", "## 4. 关联可转债"])
+        for b in d["linked_convertible_bonds"]:
+            lines.append(f"- {b.get('bond_name')} ({b.get('bond_code')})：价格 {b.get('price')}，溢价率 {b.get('premium_pct')}%，双低 {b.get('double_low')}")
+
+    lines.extend(["", f"> {agent_core.DISCLAIMER}"])
+    return "\n".join(lines) + "\n"
+
+
+def render_abnormal_md(symbol: str, asof: str | None = None, index_chg: float = 0.0, daily_chg: float | None = None) -> str:
+    res = agent_core.calc_abnormal_boundary(
+        symbol=symbol,
+        asof=asof,
+        assume_index_chg=index_chg,
+        assume_daily_chg=daily_chg,
+        include_candidates=True,
+    )
+    m = res.get("meta") or {}
+    d = res.get("data") or {}
+    lines = [
+        f"# {d.get('name') or symbol} ({d.get('symbol') or symbol}) — 异动红线推演",
+        f"- 截止日期：`{m.get('asof')}` | 基准指数假设涨跌：`{index_chg:+.2f}%`",
+    ]
+    if not d.get("computed"):
+        lines.append(f"- 状态：未能完成逐日精确推演（原因：`{d.get('calc_error') or '本地缺少31个连续交易日归档'}`）")
+    else:
+        ls = d["latest_state"]
+        lines.append(f"- 当前收盘：`{ls['close']}` | 3日偏离 `{ls['dev_3d']}%` | 10日偏离 `{ls['dev_10d']}%` | 30日偏离 `{ls['dev_30d']}%` | 10日普通异动 `{ls['ordinary_count_10d']}` 次")
+        lines.extend(["", f"## 次日（{d['next_trading_date']}）触发边界", "| 规则 | 阈值 | 触发价 | 需涨跌幅 | 严重异动 | 涨跌停内 |", "| :--- | :---: | :---: | :---: | :---: | :---: |"])
+        for b in d["next_boundaries"]:
+            lines.append(f"| {b['rule']} | {b['threshold_pct']}% | **{b['trigger_price']}** | {b['trigger_pct']:+.2f}% | {'是' if b['is_serious'] else '否'} | {'是' if b['within_next_limit'] else '否'} |")
+        if d.get("hypothetical_path"):
+            lines.extend(["", f"## 假设连续日涨跌 {daily_chg:+.2f}% 路径推演"])
+            for step in d["hypothetical_path"]:
+                rs = "；".join(step["serious_reasons"]) if step["serious_reasons"] else "未触发严重异动"
+                lines.append(f"- {step['date']}：收盘 {step['close']}（10日偏离 {step['ten']:.2f}%，30日 {step['thirty']:.2f}%）→ **{rs}**")
+
+    lines.extend(["", f"> {agent_core.DISCLAIMER}"])
+    return "\n".join(lines) + "\n"
+
+
+def render_backtest_md(args: dict[str, Any]) -> str:
+    res = agent_core.dispatch_tool("run_pool_event_study", args)
+    m = res.get("meta") or {}
+    d = res.get("data") or {}
+    if d.get("error"):
+        return f"# 事件研究参数错误\n\n{d['error']}\n\n支持池：`{', '.join(d.get('supported_pools') or [])}`\n"
+
+    spec = d["study_spec"]
+    aud = d["sample_audit"]
+    lines = [
+        f"# 策略池事件研究报告：`{spec['pool']}`",
+        f"- 来源：`{spec['source']}` | 区间：`{aud.get('date_span')}` | 信号天数：`{aud['signal_days']}` | 匹配信号：`{aud['matched_signals']}`（体制过滤剔除 `{aud['excluded_by_regime_filter']}`）| 扣费假设：`{spec['cost_bps']} bps`",
+        "",
+        "## 1. 各持有期扣费后统计",
+        "| 持有期 | 有效样本 | 覆盖率 | 胜率 | 净均值 | 净中位数 | 盈亏比 | 最大单笔亏损 |",
+        "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+    ]
+    for hk, hv in (d.get("horizons") or {}).items():
+        lines.append(
+            f"| {hk} | {hv['priced_samples']} | {hv['coverage_pct']}% | {_fmt_val(hv['win_rate_pct'], '%')} | "
+            f"{_fmt_val(hv['net_mean_ret_pct'], '%')} | {_fmt_val(hv['net_median_ret_pct'], '%')} | "
+            f"{_fmt_val(hv['payoff_ratio'])} | {_fmt_val(hv['max_loss_pct'], '%')} |"
+        )
+
+    first_h = next(iter((d.get("horizons") or {}).values()), {})
+    if first_h.get("by_regime_bucket"):
+        lines.extend(["", f"## 2. 按 T 日市场情绪分档拆解（{d['anti_bias_cases']['primary_horizon']}）", "| 市场环境档位 | 样本数 | 胜率 | 净均值 | 净中位数 |", "| :--- | :---: | :---: | :---: | :---: |"])
+        for bname, bv in first_h["by_regime_bucket"].items():
+            lines.append(f"| {bname} | {bv['count']} | {bv['win_rate_pct']}% | {bv['mean_net_ret_pct']:+.2f}% | {bv['median_net_ret_pct']:+.2f}% |")
+
+    worst = (d.get("anti_bias_cases") or {}).get("worst_5") or []
+    if worst:
+        lines.extend(["", "## 3. 反幸存者偏差：最差 5 笔亏损案例"])
+        for w in worst:
+            lines.append(f"- `{w['signal_date']} → {w['exit_date']}` {w['name']} ({w['ts_code']})：净收益 **{w['net_ret_pct']:+.2f}%**（当日市场上涨占比 {w['up_ratio_pct']}%）")
+
+    lines.extend(["", "## 口径警告"])
+    for c in (m.get("caveats") or []):
+        lines.append(f"- {c}")
+    return "\n".join(lines) + "\n"
+
+
+# ==================== HTTP Handlers ====================
+
+def _make_onboarding_prompts(base_url: str, api_key_hint: str = "") -> dict[str, Any]:
+    setup_url = f"{base_url}/agent-setup.md"
+    key_line = f"\n我的专属访问密钥：{api_key_hint}" if api_key_hint else ""
+    return {
+        "setup_url": setup_url,
+        "prompts": {
+            "quick_review": (
+                f"请帮我接入 Chilam Club A股复盘工具站，并做一次最新盘面复盘。\n"
+                f"请先阅读接入说明书并按你当前最擅长的方式自动完成配置与自检：{setup_url}{key_line}\n"
+                f"接通后直接用大白话告诉我：今天市场处于什么温度/体制、主线是谁、有哪些高标临近异动红线，并按纪律给出 2 个明天值得观察的方向及失效条件。"
+            ),
+            "stock_check": (
+                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
+                f"接通后帮我深度研讨【把这里换成股票代码或名称，例如 创源股份】：拉取它的全息研报包和精确异动红线，按「事实清单 → 正方依据 → 反证与风险 → 触发与失效条件」汇报给我。"
+            ),
+            "strategy_backtest": (
+                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
+                f"接通后帮我做一次防未来函数回测：检验 rps 池前 20 名和 pool_10am_first 池在不同市场情绪档位下的 T+1 / T+3 / T+5 表现，重点告诉我哪些市场环境有效、哪些环境会亏大钱（附上最差亏损案例）。"
+            ),
+        },
+    }
+
+
+def endpoint_agent_setup_md(request: Request) -> PlainTextResponse:
+    return PlainTextResponse(render_agent_setup_md(_base_url(request)), media_type="text/markdown; charset=utf-8")
+
+
+def endpoint_agent_client_py(request: Request) -> PlainTextResponse:
+    return PlainTextResponse(
+        render_standalone_client_py(_base_url(request)),
+        media_type="text/x-python; charset=utf-8",
+        headers={"Content-Disposition": 'inline; filename="chilam_agent.py"'},
+    )
+
+
+def endpoint_agent_skill_md(request: Request) -> PlainTextResponse:
+    base = _base_url(request)
+    p = ROOT / "docs" / "agent" / "SKILL.md"
+    text = p.read_text(encoding="utf-8") if p.is_file() else render_agent_setup_md(base)
+    if base != "http://127.0.0.1:8000":
+        text = text.replace("http://127.0.0.1:8000", base)
+    return PlainTextResponse(text, media_type="text/markdown; charset=utf-8")
+
+
+def endpoint_onboarding_prompt(request: Request) -> JSONResponse:
+    key_hint = request.query_params.get("api_key", "").strip()
+    return JSONResponse(store.sanitize(_make_onboarding_prompts(_base_url(request), key_hint)))
+
+
+async def endpoint_brief_md(request: Request) -> PlainTextResponse | JSONResponse:
+    from api.agent_mcp import _check_agent_auth
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    td = request.query_params.get("date") or request.query_params.get("trade_date")
+    md = await asyncio.to_thread(render_brief_md, td)
+    return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
+
+
+async def endpoint_stock_md(request: Request) -> PlainTextResponse | JSONResponse:
+    from api.agent_mcp import _check_agent_auth
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    sym = request.path_params["symbol"]
+    inc_news = request.query_params.get("news", "0") == "1"
+    md = await asyncio.to_thread(render_stock_md, sym, inc_news)
+    return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
+
+
+async def endpoint_abnormal_md(request: Request) -> PlainTextResponse | JSONResponse:
+    from api.agent_mcp import _check_agent_auth
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    sym = request.path_params["symbol"]
+    asof = request.query_params.get("asof")
+    idx_chg = float(request.query_params.get("index_chg", "0") or 0)
+    daily_raw = request.query_params.get("daily_chg")
+    daily_chg = float(daily_raw) if daily_raw not in (None, "") else None
+    md = await asyncio.to_thread(render_abnormal_md, sym, asof, idx_chg, daily_chg)
+    return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
+
+
+async def endpoint_backtest_md(request: Request) -> PlainTextResponse | JSONResponse:
+    from api.agent_mcp import _check_agent_auth
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    qp = request.query_params
+    h_raw = qp.get("horizons", "1,3,5")
+    horizons = [int(x.strip()) for x in h_raw.split(",") if x.strip().isdigit()] or [1, 3, 5]
+    args = {
+        "pool": qp.get("pool", "rps"),
+        "horizon_days": horizons,
+        "start_date": qp.get("start"),
+        "end_date": qp.get("end"),
+        "up_ratio_min": float(qp["up_min"]) if qp.get("up_min") not in (None, "") else None,
+        "up_ratio_max": float(qp["up_max"]) if qp.get("up_max") not in (None, "") else None,
+        "limit_up_min": int(qp["lu_min"]) if qp.get("lu_min") not in (None, "") else None,
+        "limit_up_max": int(qp["lu_max"]) if qp.get("lu_max") not in (None, "") else None,
+        "max_rank": int(qp["max_rank"]) if qp.get("max_rank") not in (None, "") else None,
+        "cost_bps": float(qp.get("cost_bps", "25") or 25),
+    }
+    md = await asyncio.to_thread(render_backtest_md, args)
+    return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
+
+
+def get_onboarding_routes() -> list[Route]:
+    return [
+        Route("/agent-setup.md", endpoint_agent_setup_md, methods=["GET"]),
+        Route("/agent/client.py", endpoint_agent_client_py, methods=["GET"]),
+        Route("/agent/SKILL.md", endpoint_agent_skill_md, methods=["GET"]),
+        Route("/api/agent/v1/onboarding-prompt", endpoint_onboarding_prompt, methods=["GET"]),
+        Route("/api/agent/v1/brief.md", endpoint_brief_md, methods=["GET"]),
+        Route("/api/agent/v1/stock/{symbol:str}.md", endpoint_stock_md, methods=["GET"]),
+        Route("/api/agent/v1/abnormal/{symbol:str}.md", endpoint_abnormal_md, methods=["GET"]),
+        Route("/api/agent/v1/backtest.md", endpoint_backtest_md, methods=["GET"]),
+    ]
