@@ -8,6 +8,7 @@ quarterly financial statements (`fina_indicator`, `income`, `cashflow`, `daily_b
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeout
 import datetime as dt
 import json
 import math
@@ -290,9 +291,9 @@ def _fetch_tushare_fundamentals(ts_code: str) -> dict[str, Any]:
         }
 
     errors: list[str] = []
-    # 1. fina_indicator (last 8 unique end_dates)
-    fi_by_end: dict[str, dict[str, Any]] = {}
-    try:
+    # 1-5: Parallelize independent Tushare endpoints (cuts cold latency ~5x)
+    def _q_fina():
+        out: dict[str, dict[str, Any]] = {}
         df = pro.fina_indicator(
             ts_code=ts_code,
             fields="ts_code,ann_date,end_date,eps,roe,roe_dt,grossprofit_margin,netprofit_margin,debt_to_assets,current_ratio,ocfps,tr_yoy,netprofit_yoy,dt_netprofit_yoy",
@@ -300,13 +301,11 @@ def _fetch_tushare_fundamentals(ts_code: str) -> dict[str, Any]:
         if df is not None and not df.empty:
             df = df.sort_values(["end_date", "ann_date"], ascending=[False, False]).drop_duplicates("end_date", keep="first")
             for r in df.head(8).to_dict("records"):
-                fi_by_end[str(r["end_date"])] = r
-    except Exception as exc:
-        errors.append(f"fina_indicator:{type(exc).__name__}")
+                out[str(r["end_date"])] = r
+        return out
 
-    # 2. income (consolidated report_type=1)
-    inc_by_end: dict[str, dict[str, Any]] = {}
-    try:
+    def _q_income():
+        out: dict[str, dict[str, Any]] = {}
         df = pro.income(
             ts_code=ts_code,
             fields="ts_code,ann_date,end_date,report_type,total_revenue,revenue,n_income,n_income_attr_p",
@@ -318,13 +317,11 @@ def _fetch_tushare_fundamentals(ts_code: str) -> dict[str, Any]:
                     df = c1
             df = df.sort_values(["end_date", "ann_date"], ascending=[False, False]).drop_duplicates("end_date", keep="first")
             for r in df.head(8).to_dict("records"):
-                inc_by_end[str(r["end_date"])] = r
-    except Exception as exc:
-        errors.append(f"income:{type(exc).__name__}")
+                out[str(r["end_date"])] = r
+        return out
 
-    # 3. cashflow (consolidated report_type=1)
-    cf_by_end: dict[str, dict[str, Any]] = {}
-    try:
+    def _q_cashflow():
+        out: dict[str, dict[str, Any]] = {}
         df = pro.cashflow(
             ts_code=ts_code,
             fields="ts_code,ann_date,end_date,report_type,n_cashflow_act,c_pay_acq_const_fiolta,free_cashflow",
@@ -336,9 +333,85 @@ def _fetch_tushare_fundamentals(ts_code: str) -> dict[str, Any]:
                     df = c1
             df = df.sort_values(["end_date", "ann_date"], ascending=[False, False]).drop_duplicates("end_date", keep="first")
             for r in df.head(8).to_dict("records"):
-                cf_by_end[str(r["end_date"])] = r
-    except Exception as exc:
-        errors.append(f"cashflow:{type(exc).__name__}")
+                out[str(r["end_date"])] = r
+        return out
+
+    def _q_daily_basic():
+        df = pro.daily_basic(
+            ts_code=ts_code,
+            limit=3,
+            fields="ts_code,trade_date,pe,pe_ttm,pb,ps,ps_ttm,dv_ratio,dv_ttm,total_mv,circ_mv",
+        )
+        if df is not None and not df.empty:
+            r = df.sort_values("trade_date", ascending=False).iloc[0].to_dict()
+            # Tushare daily_basic total_mv/circ_mv are in 万元 -> divide by 1e4 for 亿元
+            tmv = _safe_float(r.get("total_mv"))
+            cmv = _safe_float(r.get("circ_mv"))
+            return {
+                "trade_date": agent_core._fmt_date(r.get("trade_date")),
+                "pe_ttm": round_num(_safe_float(r.get("pe_ttm")), 2),
+                "pe_static": round_num(_safe_float(r.get("pe")), 2),
+                "pb": round_num(_safe_float(r.get("pb")), 2),
+                "ps_ttm": round_num(_safe_float(r.get("ps_ttm")), 2),
+                "dividend_yield_ttm_pct": round_num(_safe_float(r.get("dv_ttm")), 2),
+                "total_mv_yi": round_num(tmv / 1e4, 2) if tmv is not None else None,
+                "circ_mv_yi": round_num(cmv / 1e4, 2) if cmv is not None else None,
+            }
+        return None
+
+    def _q_forecast():
+        out: list[dict[str, Any]] = []
+        df = pro.forecast(
+            ts_code=ts_code,
+            fields="ts_code,ann_date,end_date,type,p_change_min,p_change_max,summary",
+        )
+        if df is not None and not df.empty:
+            df = df.sort_values(["ann_date", "end_date"], ascending=[False, False]).drop_duplicates(["end_date", "type"], keep="first")
+            for r in df.head(3).to_dict("records"):
+                out.append({
+                    "end_date": agent_core._fmt_date(r.get("end_date")),
+                    "ann_date": agent_core._fmt_date(r.get("ann_date")),
+                    "type": r.get("type"),
+                    "p_change_min_pct": round_num(_safe_float(r.get("p_change_min")), 1),
+                    "p_change_max_pct": round_num(_safe_float(r.get("p_change_max")), 1),
+                    "summary": str(r.get("summary") or "")[:140],
+                })
+        return out
+
+    fi_by_end: dict[str, dict[str, Any]] = {}
+    inc_by_end: dict[str, dict[str, Any]] = {}
+    cf_by_end: dict[str, dict[str, Any]] = {}
+    daily_val: dict[str, Any] | None = None
+    forecasts: list[dict[str, Any]] = []
+
+    ex_ts = ThreadPoolExecutor(max_workers=5)
+    try:
+        futs = {
+            "fina_indicator": ex_ts.submit(_q_fina),
+            "income": ex_ts.submit(_q_income),
+            "cashflow": ex_ts.submit(_q_cashflow),
+            "daily_basic": ex_ts.submit(_q_daily_basic),
+            "forecast": ex_ts.submit(_q_forecast),
+        }
+        for label, fut in futs.items():
+            try:
+                val = fut.result(timeout=12)
+                if label == "fina_indicator":
+                    fi_by_end = val or {}
+                elif label == "income":
+                    inc_by_end = val or {}
+                elif label == "cashflow":
+                    cf_by_end = val or {}
+                elif label == "daily_basic":
+                    daily_val = val
+                elif label == "forecast":
+                    forecasts = val or []
+            except FuturesTimeout:
+                errors.append(f"{label}:timeout")
+            except Exception as exc:
+                errors.append(f"{label}:{type(exc).__name__}")
+    finally:
+        ex_ts.shutdown(wait=False, cancel_futures=True)
 
     # Merge into unified quarterly timeline (strictly keeping ann_date for Point-in-Time awareness!)
     all_ends = sorted(set(fi_by_end) | set(inc_by_end) | set(cf_by_end), reverse=True)[:8]
@@ -377,53 +450,6 @@ def _fetch_tushare_fundamentals(ts_code: str) -> dict[str, Any]:
             "fcf_est_yi": fcf_est,
             "ocf_to_net_profit": ocf_to_np,
         })
-
-    # 4. daily_basic (valuation snapshot including PS & Dividend Yield)
-    daily_val: dict[str, Any] | None = None
-    try:
-        df = pro.daily_basic(
-            ts_code=ts_code,
-            limit=3,
-            fields="ts_code,trade_date,pe,pe_ttm,pb,ps,ps_ttm,dv_ratio,dv_ttm,total_mv,circ_mv",
-        )
-        if df is not None and not df.empty:
-            r = df.sort_values("trade_date", ascending=False).iloc[0].to_dict()
-            # Tushare daily_basic total_mv/circ_mv are in 万元 -> divide by 1e4 for 亿元
-            tmv = _safe_float(r.get("total_mv"))
-            cmv = _safe_float(r.get("circ_mv"))
-            daily_val = {
-                "trade_date": agent_core._fmt_date(r.get("trade_date")),
-                "pe_ttm": round_num(_safe_float(r.get("pe_ttm")), 2),
-                "pe_static": round_num(_safe_float(r.get("pe")), 2),
-                "pb": round_num(_safe_float(r.get("pb")), 2),
-                "ps_ttm": round_num(_safe_float(r.get("ps_ttm")), 2),
-                "dividend_yield_ttm_pct": round_num(_safe_float(r.get("dv_ttm")), 2),
-                "total_mv_yi": round_num(tmv / 1e4, 2) if tmv is not None else None,
-                "circ_mv_yi": round_num(cmv / 1e4, 2) if cmv is not None else None,
-            }
-    except Exception as exc:
-        errors.append(f"daily_basic:{type(exc).__name__}")
-
-    # 5. Latest earnings forecast (last 3)
-    forecasts: list[dict[str, Any]] = []
-    try:
-        df = pro.forecast(
-            ts_code=ts_code,
-            fields="ts_code,ann_date,end_date,type,p_change_min,p_change_max,summary",
-        )
-        if df is not None and not df.empty:
-            df = df.sort_values(["ann_date", "end_date"], ascending=[False, False]).drop_duplicates(["end_date", "type"], keep="first")
-            for r in df.head(3).to_dict("records"):
-                forecasts.append({
-                    "end_date": agent_core._fmt_date(r.get("end_date")),
-                    "ann_date": agent_core._fmt_date(r.get("ann_date")),
-                    "type": r.get("type"),
-                    "p_change_min_pct": round_num(_safe_float(r.get("p_change_min")), 1),
-                    "p_change_max_pct": round_num(_safe_float(r.get("p_change_max")), 1),
-                    "summary": str(r.get("summary") or "")[:140],
-                })
-    except Exception as exc:
-        errors.append(f"forecast:{type(exc).__name__}")
 
     # Deterministic Fundamental Quality / Red-Flag Check (goose playbook: "增长由谁付钱，现金能否收回")
     red_flags: list[str] = []
@@ -530,6 +556,10 @@ def get_fundamental_valuation(
     gurus_section: list[dict[str, Any]] | None = None
     primary_date = now_bj.strftime("%Y%m%d")
 
+    # Run stock-level and macro-level upstream feeds concurrently to keep cold latency < 10s
+    ts_code = ""
+    name = ""
+    industry = ""
     if symbol:
         ts_code, info = agent_core._resolve_symbol_query(symbol)
         if not ts_code:
@@ -544,111 +574,128 @@ def get_fundamental_valuation(
         name = (info or {}).get("name") or symbol
         industry = (info or {}).get("industry") or ""
 
-        ts_fin = _fetch_tushare_fundamentals(ts_code)
-        pe_hist = _fetch_pe_band_summary(ts_code, years=pe_years)
+    want_macro = bool(include_macro or not symbol)
+    ex = ThreadPoolExecutor(max_workers=6)
+    try:
+        f_ts = ex.submit(_fetch_tushare_fundamentals, ts_code) if ts_code else None
+        f_pe = ex.submit(_fetch_pe_band_summary, ts_code, pe_years) if ts_code else None
+        f_lq = ex.submit(resilient_feeds.fetch_live_quote, ts_code) if ts_code else None
+        f_nt = ex.submit(resilient_feeds.fetch_stock_notices, ts_code, 10) if (ts_code and include_notices) else None
+        f_erp = ex.submit(resilient_feeds.get_erp_history, "000300", False) if want_macro else None
+        f_ga = ex.submit(resilient_feeds.get_global_assets, False) if want_macro else None
 
-        # Live quote valuation snapshot (zero Tushare cost fallback if Tushare missing locally)
-        live_val = None
-        try:
-            lq = resilient_feeds.fetch_live_quote(ts_code)
-            if lq.get("status") == "ok":
-                live_val = {
-                    "price": lq.get("price"),
-                    "pct_chg": lq.get("pct_chg"),
-                    "pe_ttm": lq.get("pe_ttm"),
-                    "pb": lq.get("pb"),
-                    "circ_mv_yi": lq.get("circ_mv_yi"),
-                    "total_mv_yi": lq.get("total_mv_yi"),
-                    "quote_time": lq.get("quote_time"),
-                }
-        except Exception:
-            pass
-
-        # SW L2 industry crowding / valuation context
-        ind_sig = load_json("data/industry_signal/signal.json", {})
-        ind_ctx = None
-        if industry:
-            for r in ind_sig.get("rows") or ind_sig.get("industries") or []:
-                if industry in str(r.get("name") or "") or str(r.get("name") or "") in industry:
-                    ind_ctx = {
-                        "data_date": agent_core._fmt_date(ind_sig.get("date")),
-                        "industry_name": r.get("name"),
-                        "l1_name": r.get("l1_name"),
-                        "mv_share_pct": round_num(r.get("mv_share"), 2),
-                        "mv_250d_percentile": round_num(r.get("mv_pct"), 1),
-                        "amt_20d_percentile": round_num(r.get("amt_pct"), 1),
-                        "float_mv_yi": round_num(r.get("float_mv_yi"), 1),
-                    }
-                    break
-
-        notices = None
-        if include_notices:
+        if ts_code:
             try:
-                nt = resilient_feeds.fetch_stock_notices(ts_code, page_size=10)
-                rows = nt.get("items") or nt.get("notices") or []
-                notices = [
-                    {"date": r.get("date") or r.get("notice_date"), "title": r.get("title"), "category": r.get("category") or r.get("column")}
-                    for r in rows[:10]
-                ]
+                ts_fin = f_ts.result(timeout=14)
             except Exception as exc:
-                notices = [{"error": str(exc)}]
+                ts_fin = {"status": "timeout_or_error", "reason": str(exc)[:120]}
+            try:
+                pe_hist = f_pe.result(timeout=10)
+            except Exception as exc:
+                pe_hist = {"status": "timeout_or_error", "reason": str(exc)[:120]}
 
-        stock_section = {
-            "found": True,
-            "code": ts_code,
-            "name": name,
-            "industry": industry,
-            "live_valuation": live_val,
-            "tushare_financials": ts_fin,
-            "pe_band_history": pe_hist,
-            "industry_crowding_context": ind_ctx,
-            "official_notices": notices,
-        }
-        dv_date = ((ts_fin.get("daily_valuation") or {}).get("trade_date") or pe_hist.get("asof_date") or "")
-        if dv_date:
-            primary_date = norm_date(dv_date) or primary_date
+            live_val = None
+            try:
+                lq = f_lq.result(timeout=6)
+                if lq.get("status") == "ok":
+                    live_val = {
+                        "price": lq.get("price"),
+                        "pct_chg": lq.get("pct_chg"),
+                        "pe_ttm": lq.get("pe_ttm"),
+                        "pb": lq.get("pb"),
+                        "circ_mv_yi": lq.get("circ_mv_yi"),
+                        "total_mv_yi": lq.get("total_mv_yi"),
+                        "quote_time": lq.get("quote_time"),
+                    }
+            except Exception:
+                pass
 
-    if include_macro or not symbol:
-        erp_summary = None
-        try:
-            erp = resilient_feeds.get_erp_history(index_code="000300", force=False)
-            latest_erp = erp.get("latest") or ((erp.get("series") or [None])[-1] if isinstance(erp.get("series"), list) else None)
-            erp_summary = {
-                "index": "沪深300 (000300)",
-                "latest": latest_erp,
-                "stats": erp.get("stats"),
+            ind_sig = load_json("data/industry_signal/signal.json", {})
+            ind_ctx = None
+            if industry:
+                for r in ind_sig.get("rows") or ind_sig.get("industries") or []:
+                    if industry in str(r.get("name") or "") or str(r.get("name") or "") in industry:
+                        ind_ctx = {
+                            "data_date": agent_core._fmt_date(ind_sig.get("date")),
+                            "industry_name": r.get("name"),
+                            "l1_name": r.get("l1_name"),
+                            "mv_share_pct": round_num(r.get("mv_share"), 2),
+                            "mv_250d_percentile": round_num(r.get("mv_pct"), 1),
+                            "amt_20d_percentile": round_num(r.get("amt_pct"), 1),
+                            "float_mv_yi": round_num(r.get("float_mv_yi"), 1),
+                        }
+                        break
+
+            notices = None
+            if f_nt is not None:
+                try:
+                    nt = f_nt.result(timeout=8)
+                    rows = nt.get("items") or nt.get("notices") or []
+                    notices = [
+                        {"date": r.get("date") or r.get("notice_date"), "title": r.get("title"), "category": r.get("category") or r.get("column")}
+                        for r in rows[:10]
+                    ]
+                except Exception as exc:
+                    notices = [{"error": str(exc)[:100]}]
+
+            stock_section = {
+                "found": True,
+                "code": ts_code,
+                "name": name,
+                "industry": industry,
+                "live_valuation": live_val,
+                "tushare_financials": ts_fin,
+                "pe_band_history": pe_hist,
+                "industry_crowding_context": ind_ctx,
+                "official_notices": notices,
             }
-        except Exception as exc:
-            erp_summary = {"error": str(exc)}
+            dv_date = ((ts_fin.get("daily_valuation") or {}).get("trade_date") or pe_hist.get("asof_date") or "")
+            if dv_date:
+                primary_date = norm_date(dv_date) or primary_date
 
-        global_summary = None
-        try:
-            ga = resilient_feeds.get_global_assets(force=False)
-            items = ga.get("items") or ga.get("assets") or []
-            if isinstance(items, dict):
-                items = list(items.values())
-            global_summary = {
-                "updated_at": ga.get("fetched_at") or ga.get("updated_at"),
-                "copper_gold_ratio": ga.get("copper_gold_ratio"),
-                "items": [
-                    {"name": it.get("name"), "price": it.get("price"), "pct_chg": it.get("pct_chg")}
-                    for it in items[:12]
-                    if isinstance(it, dict)
-                ],
+        if want_macro:
+            erp_summary = None
+            try:
+                erp = f_erp.result(timeout=10)
+                latest_erp = erp.get("latest") or ((erp.get("series") or [None])[-1] if isinstance(erp.get("series"), list) else None)
+                erp_summary = {
+                    "index": "沪深300 (000300)",
+                    "latest": latest_erp,
+                    "stats": erp.get("stats"),
+                }
+            except Exception as exc:
+                erp_summary = {"error": str(exc)[:100]}
+
+            global_summary = None
+            try:
+                ga = f_ga.result(timeout=10)
+                items = ga.get("items") or ga.get("assets") or []
+                if isinstance(items, dict):
+                    items = list(items.values())
+                global_summary = {
+                    "updated_at": ga.get("fetched_at") or ga.get("updated_at"),
+                    "copper_gold_ratio": ga.get("copper_gold_ratio"),
+                    "items": [
+                        {"name": it.get("name"), "price": it.get("price"), "pct_chg": it.get("pct_chg")}
+                        for it in items[:12]
+                        if isinstance(it, dict)
+                    ],
+                }
+            except Exception as exc:
+                global_summary = {"error": str(exc)[:100]}
+
+            ind_sig = load_json("data/industry_signal/signal.json", {})
+            macro_section = {
+                "equity_risk_premium_hs300": erp_summary,
+                "global_assets": global_summary,
+                "low_crowding_industry_signals": {
+                    "data_date": agent_core._fmt_date(ind_sig.get("date")),
+                    "hits_count": ind_sig.get("hits_count"),
+                    "picks": (ind_sig.get("picks") or [])[:10],
+                },
             }
-        except Exception as exc:
-            global_summary = {"error": str(exc)}
-
-        ind_sig = load_json("data/industry_signal/signal.json", {})
-        macro_section = {
-            "equity_risk_premium_hs300": erp_summary,
-            "global_assets": global_summary,
-            "low_crowding_industry_signals": {
-                "data_date": agent_core._fmt_date(ind_sig.get("date")),
-                "hits_count": ind_sig.get("hits_count"),
-                "picks": (ind_sig.get("picks") or [])[:10],
-            },
-        }
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
 
     if include_gurus:
         try:
