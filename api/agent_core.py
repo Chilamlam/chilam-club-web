@@ -13,10 +13,11 @@ strategy playbooks, and neutral-language guardrails:
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import lru_cache
 import json
 import math
+import os
 from pathlib import Path
 import re
 import threading
@@ -383,8 +384,12 @@ def get_market_regime(trade_date: str | None = None, include_capital: bool = Tru
             ),
         }
 
+    # Prefer authoritative EOD archive after market close once today's EOD has been published!
+    eod_covers_live = (not is_trading) and bool(eod_date_raw) and (not live_td or eod_date_raw >= live_td)
+    use_live_branch = live_is_valid and (not eod_covers_live)
+
     # Build thermometer strictly from EITHER verified current live snapshot OR consistent EOD archive
-    if live_is_valid:
+    if use_live_branch:
         s_live = (live_snap or {}).get("summary") or {}
         up_c = s_live.get("up")
         dn_c = s_live.get("down")
@@ -407,17 +412,31 @@ def get_market_regime(trade_date: str | None = None, include_capital: bool = Tru
             "vol_ratio_20d": None if is_partial_day else (breadth_map.get(live_td) or {}).get("vol_ratio_20d"),
             "median_pct": round_num(s_live.get("median_pct"), 2),
         }
-        # Only compute live relay temperature if yesterday's ladder is the EXACT adjacent trading day!
+        # Only compute live relay temperature if yesterday's ladder is the EXACT adjacent trading day;
+        # if ladder_date == live_td and EOD derived is already published for today, use EOD relay_temperature!
         if _are_adjacent_trading_days(ladder_date, live_td):
             relay = services._resolve_relay_temperature(
                 derived, ladder.get("stocks") or [], ladder_date, live_snap, use_live=True, is_closing_snapshot=False
             )
+        elif ladder_date == live_td and norm_date(derived.get("date")) == live_td:
+            eod_rt = derived.get("relay_temperature") if isinstance(derived, dict) else None
+            relay = eod_rt if (isinstance(eod_rt, dict) and eod_rt.get("status") == "ok") else None
         else:
             relay = None
         primary_td = live_td
         primary_asof = live_qt or _fmt_date(live_td)
     else:
         b_eod = breadth_map.get(eod_date_raw) or {}
+        # Enrich closing amount_yi / broken from same-day post-15:00 live snapshot if EOD breadth left them null
+        s_live_same = (
+            ((live_snap or {}).get("summary") or {})
+            if (live_td and live_td == eod_date_raw and live_qt and live_qt[11:16] >= "15:00")
+            else {}
+        )
+        eod_amt = b_eod.get("amount_yi")
+        if eod_amt is None and s_live_same.get("amount_yi") is not None:
+            eod_amt = round_num(s_live_same.get("amount_yi"), 2)
+        eod_broken = s_live_same.get("broken") if s_live_same else None
         thermometer = {
             "data_date": _fmt_date(eod_date_raw),
             "quote_time": None,
@@ -428,12 +447,12 @@ def get_market_regime(trade_date: str | None = None, include_capital: bool = Tru
             "up_ratio_pct": b_eod.get("up_ratio_pct"),
             "limit_up": b_eod.get("limit_up"),
             "limit_down": b_eod.get("limit_down"),
-            "broken": None,
-            "amount_yi": b_eod.get("amount_yi"),
+            "broken": eod_broken,
+            "amount_yi": eod_amt,
             "vol_ratio_20d": b_eod.get("vol_ratio_20d"),
             "median_pct": b_eod.get("median_pct"),
         }
-        # Strictly EOD relay_temperature (never cross-join stale 12/08 live snap onto 12/02 ladder!)
+        # Strictly EOD relay_temperature (never cross-join stale live snap onto old ladder!)
         eod_rt = derived.get("relay_temperature") if isinstance(derived, dict) else None
         relay = eod_rt if (isinstance(eod_rt, dict) and eod_rt.get("status") == "ok") else None
         primary_td = eod_date_raw
@@ -481,7 +500,7 @@ def get_market_regime(trade_date: str | None = None, include_capital: bool = Tru
     )
 
     data: dict[str, Any] = {
-        "mode": "current_live" if live_is_valid else "eod_archive",
+        "mode": "current_live" if use_live_branch else "eod_archive",
         "session": sess,
         "stale_intraday_snapshot": stale_intraday_snapshot,
         "plain_read": plain_read,
@@ -492,7 +511,7 @@ def get_market_regime(trade_date: str | None = None, include_capital: bool = Tru
             "label": relay.get("label"),
             "tone": relay.get("tone"),
             "phase": relay.get("phase") or phase_eod,
-            "is_live": bool(live_is_valid and relay.get("is_live")),
+            "is_live": bool(use_live_branch and relay.get("is_live")),
             "summary": relay.get("summary"),
             "dimensions": rt_components,
         } if isinstance(relay, dict) and relay.get("status") == "ok" else None,
@@ -551,7 +570,7 @@ def get_market_regime(trade_date: str | None = None, include_capital: bool = Tru
     ]
     if stale_intraday_snapshot:
         caveats.append(stale_intraday_snapshot["ignored_reason"])
-    if live_is_valid and not _are_adjacent_trading_days(ladder_date, live_td):
+    if use_live_branch and not _are_adjacent_trading_days(ladder_date, live_td) and relay is None:
         caveats.append(f"连板天梯归档日({_fmt_date(ladder_date)})与当日({_fmt_date(live_td)})不相邻，已禁用跨日接力温度推算。")
     stale = [m["label"] for m in (pub.get("modules") or []) if m.get("stale")]
     if stale:
@@ -561,10 +580,10 @@ def get_market_regime(trade_date: str | None = None, include_capital: bool = Tru
         data,
         asof=primary_asof,
         trade_date=primary_td,
-        provenance="current_live_snapshot" if live_is_valid else "latest_eod_archive",
+        provenance="current_live_snapshot" if use_live_branch else "latest_eod_archive",
         data_quality="partial" if (stale or stale_intraday_snapshot) else "complete",
         caveats=caveats,
-        is_live_data=live_is_valid,
+        is_live_data=use_live_branch,
     )
 
 
@@ -878,17 +897,200 @@ def _load_trading_calendar_iso() -> list[str]:
     return sorted(set(out))
 
 
+_ABN_KLINE_CACHE_DIR = Path(os.environ.get("QP_CACHE_DIR") or (ROOT / "quantplay" / ".cache")) / "agent_abnormal_kline"
+_ABN_KLINE_TTL_SEC = 6 * 3600
+
+_AW_BENCH_TO_TS: dict[str, str] = {
+    "sh000002": "000002.SH",
+    "sz399107": "399107.SZ",
+    "sz399102": "399102.SZ",
+    "sh000688": "000688.SH",
+}
+
+
+def _read_abn_cache(name: str) -> list[dict[str, Any]] | None:
+    p = _ABN_KLINE_CACHE_DIR / name
+    try:
+        st = p.stat()
+        if time.time() - st.st_mtime > _ABN_KLINE_TTL_SEC:
+            return None
+        d = json.loads(p.read_text(encoding="utf-8"))
+        return d if isinstance(d, list) and d else None
+    except Exception:
+        return None
+
+
+def _write_abn_cache(name: str, rows: list[dict[str, Any]]) -> None:
+    try:
+        _ABN_KLINE_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        p = _ABN_KLINE_CACHE_DIR / name
+        tmp = p.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(p)
+    except Exception:
+        pass
+
+
+def _tushare_pro_for_abn():
+    try:
+        from api import auth_web
+        auth_web.load_secrets_into_env()
+    except Exception:
+        pass
+    tok = (os.environ.get("QP_TUSHARE_TOKEN") or os.environ.get("TUSHARE_TOKEN") or "").strip()
+    if not tok:
+        return None
+    try:
+        import tushare as ts
+        return ts.pro_api(tok)
+    except Exception:
+        return None
+
+
+def _fetch_tushare_stock_series(ts_code: str, end_iso: str) -> list[dict[str, Any]] | None:
+    """Fetch ~120 calendar days of adjusted daily closes for exact abnormal-window math."""
+    end_raw = norm_date(end_iso)
+    if not ts_code or len(end_raw) != 8:
+        return None
+    cache_name = f"stk_{ts_code.replace('.', '_')}_{end_raw}.json"
+    cached = _read_abn_cache(cache_name)
+    if cached is not None:
+        return cached
+
+    pro = _tushare_pro_for_abn()
+    if pro is None:
+        return None
+    try:
+        end_dt = datetime.strptime(end_raw, "%Y%m%d")
+        start_raw = (end_dt - timedelta(days=125)).strftime("%Y%m%d")
+        df_d = pro.daily(ts_code=ts_code, start_date=start_raw, end_date=end_raw, fields="trade_date,open,high,low,close,vol")
+        if df_d is None or df_d.empty:
+            return None
+        adj_map: dict[str, float] = {}
+        try:
+            df_a = pro.adj_factor(ts_code=ts_code, start_date=start_raw, end_date=end_raw, fields="trade_date,adj_factor")
+            if df_a is not None and not df_a.empty:
+                for td, af in zip(df_a["trade_date"], df_a["adj_factor"]):
+                    if pd.notna(af) and float(af) > 0:
+                        adj_map[str(td)] = float(af)
+        except Exception:
+            adj_map = {}
+
+        df_d = df_d.drop_duplicates("trade_date").sort_values("trade_date", ascending=True)
+        rows: list[dict[str, Any]] = []
+        for r in df_d.to_dict("records"):
+            td = str(r.get("trade_date") or "")
+            cl = r.get("close")
+            if len(td) != 8 or cl is None or not math.isfinite(float(cl)) or float(cl) <= 0:
+                continue
+            cl_f = float(cl)
+            af = adj_map.get(td)
+            adj_c = round(cl_f * af, 6) if (af is not None and af > 0) else cl_f
+            rows.append({
+                "date": f"{td[:4]}-{td[4:6]}-{td[6:8]}",
+                "open": float(r["open"]) if pd.notna(r.get("open")) else cl_f,
+                "high": float(r["high"]) if pd.notna(r.get("high")) else cl_f,
+                "low": float(r["low"]) if pd.notna(r.get("low")) else cl_f,
+                "close": cl_f,
+                "volume": float(r["vol"]) if pd.notna(r.get("vol")) else 0.0,
+                "adj_close": adj_c,
+            })
+        if rows:
+            # Only cache for full 6h if end_raw is actually reached; else skip long cache so 15:30 post-close picks it up
+            if rows[-1]["date"] >= _fmt_date(end_raw):
+                _write_abn_cache(cache_name, rows)
+            return rows
+    except Exception:
+        return None
+    return None
+
+
+def _fetch_tushare_index_series(bench_aw: str, end_iso: str) -> list[dict[str, Any]] | None:
+    """Fetch ~120 calendar days of benchmark index closes from Tushare index_daily."""
+    ts_idx = _AW_BENCH_TO_TS.get(bench_aw)
+    end_raw = norm_date(end_iso)
+    if not ts_idx or len(end_raw) != 8:
+        return None
+    cache_name = f"idx_{bench_aw}_{end_raw}.json"
+    cached = _read_abn_cache(cache_name)
+    if cached is not None:
+        return cached
+
+    pro = _tushare_pro_for_abn()
+    if pro is None:
+        return None
+    try:
+        end_dt = datetime.strptime(end_raw, "%Y%m%d")
+        start_raw = (end_dt - timedelta(days=125)).strftime("%Y%m%d")
+        df = pro.index_daily(ts_code=ts_idx, start_date=start_raw, end_date=end_raw, fields="trade_date,open,high,low,close,vol")
+        if df is None or df.empty:
+            return None
+        df = df.drop_duplicates("trade_date").sort_values("trade_date", ascending=True)
+        rows: list[dict[str, Any]] = []
+        for r in df.to_dict("records"):
+            td = str(r.get("trade_date") or "")
+            cl = r.get("close")
+            if len(td) != 8 or cl is None or not math.isfinite(float(cl)) or float(cl) <= 0:
+                continue
+            cl_f = float(cl)
+            rows.append({
+                "date": f"{td[:4]}-{td[4:6]}-{td[6:8]}",
+                "close": cl_f,
+                "adj_close": cl_f,
+            })
+        if rows:
+            if rows[-1]["date"] >= _fmt_date(end_raw):
+                _write_abn_cache(cache_name, rows)
+            return rows
+    except Exception:
+        return None
+    return None
+
+
+def _expected_completed_eod_iso(now_bj: datetime) -> str:
+    """Return the latest completed trading day (YYYY-MM-DD) for daily K-line alignment."""
+    dates = _open_dates_raw()
+    today_raw = now_bj.strftime("%Y%m%d")
+    if not dates:
+        return _fmt_date(today_raw)
+    if today_raw in dates and (now_bj.hour, now_bj.minute) >= (15, 5):
+        return _fmt_date(today_raw)
+    prev = [d for d in dates if d < today_raw]
+    return _fmt_date(prev[-1] if prev else today_raw)
+
+
 def _find_series_for_symbol(aw_sym: str) -> tuple[list[dict[str, Any]] | None, dict[str, list[dict[str, Any]]], str]:
-    """Locate stock & benchmark series from relay_prices.json or abnormal_windows.json."""
+    """Locate the freshest stock & benchmark series across relay_prices.json and abnormal_windows.json."""
+    best_stock: list[dict[str, Any]] | None = None
+    best_all: dict[str, list[dict[str, Any]]] = {}
+    best_prov = ""
+    best_last = ""
+    merged_benchmarks: dict[str, list[dict[str, Any]]] = {}
+
     for rel_path, prov in (
         ("data/speculation/relay_prices.json", "relay_prices_archive"),
         ("data/speculation/abnormal_windows.json", "abnormal_windows_archive"),
     ):
         doc = load_json(rel_path, {})
         series = doc.get("series") or {}
+        for bk in _AW_BENCH_TO_TS:
+            bs = series.get(bk)
+            if bs:
+                cur_b = merged_benchmarks.get(bk)
+                if not cur_b or (bs[-1].get("date", "") > cur_b[-1].get("date", "")):
+                    merged_benchmarks[bk] = bs
         if aw_sym in series and series[aw_sym]:
-            return series[aw_sym], series, prov
-    return None, {}, ""
+            cand = series[aw_sym]
+            cand_last = str(cand[-1].get("date") or "")
+            if best_stock is None or cand_last > best_last:
+                best_stock = cand
+                best_all = series
+                best_prov = prov
+                best_last = cand_last
+
+    if merged_benchmarks:
+        best_all = {**best_all, **merged_benchmarks}
+    return best_stock, best_all, best_prov
 
 
 def calc_abnormal_boundary(
@@ -959,12 +1161,13 @@ def calc_abnormal_boundary(
     name = (local_info or {}).get("name") or symbol
     aw_sym = _to_aw_symbol(ts_code or symbol)
 
-    # Check precomputed production monitor hit
+    # Check precomputed production monitor hit (abnormal_monitor.json uses "code", not "ts_code"!)
     mon_hit = None
     if abn_mon:
         for bucket in ("tomorrow_watch", "today_watch", "hot_deviations", "recent_triggers"):
             for item in abn_mon.get(bucket) or []:
-                if str(item.get("ts_code") or "").upper() == ts_code:
+                item_code = str(item.get("code") or item.get("ts_code") or "").upper()
+                if item_code == ts_code:
                     mon_hit = {"bucket": bucket, **item}
                     break
             if mon_hit:
@@ -972,90 +1175,144 @@ def calc_abnormal_boundary(
 
     stock_series, all_series, series_prov = _find_series_for_symbol(aw_sym)
     cal = _load_trading_calendar_iso()
+    now_bj = services.beijing_now()
+    sess = services._session_mode(now_bj)
+    is_trading = str(sess.get("phase") or "") in ("集合竞价", "交易中")
+    needed_asof = _fmt_date(asof) if asof else _expected_completed_eod_iso(now_bj)
 
     computed = False
     calc_detail: dict[str, Any] = {}
     calc_error: str | None = None
 
-    if stock_series:
-        try:
-            rules = aw.market_rules(aw_sym, name)
-            idx_series = all_series.get(rules["benchmark"])
-            if not idx_series:
-                raise ValueError(f"缺少对应基准指数 {rules['benchmark']} 的本地行情序列。")
-            eff_asof = _fmt_date(asof) if asof else stock_series[-1]["date"]
-            rows = aw.aligned(stock_series, idx_series, cal, eff_asof)
-            ev_list = all_events.get(aw_sym) or []
-            hist = aw.analyse(rows, ev_list, rules)
-            latest = hist[-1]
-            f_dates = aw.future_dates(cal, eff_asof, count=5)
-            nxt = aw.next_boundaries(rows, ev_list, f_dates[0], index_change=float(assume_index_chg or 0.0), rules=rules)
+    # Auto-backfill fresh daily bars from Tushare when local archive is missing or lags needed_asof!
+    try:
+        rules = aw.market_rules(aw_sym, name)
+    except Exception as exc:
+        rules = None
+        calc_error = str(exc)
 
-            # Pick tightest serious boundary for tomorrow
-            serious_cands = [b for b in nxt if b.get("serious")]
-            tightest = min(serious_cands, key=lambda x: x["trigger_price"]) if serious_cands else None
+    if rules is not None:
+        local_last = str(stock_series[-1]["date"]) if stock_series else ""
+        if (not stock_series) or (needed_asof and local_last < needed_asof):
+            ts_series = _fetch_tushare_stock_series(ts_code, needed_asof)
+            if ts_series and (not stock_series or ts_series[-1]["date"] > local_last):
+                stock_series = ts_series
+                series_prov = "tushare_daily_backfill"
 
-            proj = None
-            if assume_daily_chg is not None:
-                proj = aw.project(
-                    rows,
-                    ev_list,
-                    f_dates[:3],
-                    daily_change=float(assume_daily_chg),
-                    index_change=float(assume_index_chg or 0.0),
-                    rules=rules,
-                )
+        idx_series = all_series.get(rules["benchmark"])
+        idx_last = str(idx_series[-1]["date"]) if idx_series else ""
+        if (not idx_series) or (needed_asof and idx_last < needed_asof):
+            ts_idx = _fetch_tushare_index_series(rules["benchmark"], needed_asof)
+            if ts_idx and (not idx_series or ts_idx[-1]["date"] > idx_last):
+                idx_series = ts_idx
 
-            roll = aw.roll_schedule(rows, ev_list, f_dates[:5], rules=rules)
-            computed = True
-            calc_detail = {
-                "asof": eff_asof,
-                "rules": {
-                    "board": rules["label"],
-                    "limit_pct": rules["limit"],
-                    "ordinary_3d_pct": rules["ordinary"],
-                    "same_dir_count_limit": rules["count"],
-                    "benchmark": rules["benchmark"],
-                    "benchmark_name": rules["benchmark_name"],
-                },
-                "latest_state": {
-                    "date": latest["date"],
-                    "close": latest["close"],
-                    "dev_3d": round_num(latest["ordinary"]["deviation"], 2),
-                    "dev_10d": round_num(latest["ten"]["deviation"], 2),
-                    "dev_30d": round_num(latest["thirty"]["deviation"], 2),
-                    "ordinary_count_10d": latest["ordinary_count"],
-                    "ordinary_hit_today": latest["ordinary_hit"],
-                    "serious_reasons_today": latest["serious_reasons"],
-                    "official_reset_today": latest["official_reset"],
-                },
-                "next_trading_date": f_dates[0],
-                "assume_index_chg_pct": float(assume_index_chg or 0.0),
-                "next_boundaries": [
-                    {
-                        "rule": b["rule"],
-                        "threshold_pct": b["threshold"],
-                        "trigger_price": b["trigger_price"],
-                        "trigger_pct": round_num(b["trigger_pct"], 2),
-                        "window_start": b["start"],
-                        "window_len": b["length"],
-                        "is_serious": b["serious"],
-                        "within_next_limit": b["within_limit"],
-                    }
-                    for b in nxt
-                ],
-                "next_serious_summary": {
-                    "rule": tightest["rule"],
-                    "trigger_price": tightest["trigger_price"],
-                    "trigger_pct": round_num(tightest["trigger_pct"], 2),
-                    "within_next_limit": tightest["within_limit"],
-                } if tightest else None,
-                "roll_schedule_5d": roll,
-                "hypothetical_path": proj,
-                "known_official_events": aw.known_events(ev_list, eff_asof),
-            }
-        except Exception as exc:
-            calc_error = str(exc)
+        if stock_series:
+            try:
+                if not idx_series:
+                    raise ValueError(f"缺少对应基准指数 {rules['benchmark']} 的行情序列。")
+                if asof:
+                    eff_asof = _fmt_date(asof)
+                else:
+                    eff_asof = min(str(stock_series[-1]["date"]), str(idx_series[-1]["date"]))
+                rows = aw.aligned(stock_series, idx_series, cal, eff_asof)
+                ev_list = all_events.get(aw_sym) or []
+                hist = aw.analyse(rows, ev_list, rules)
+                latest = hist[-1]
+                f_dates = aw.future_dates(cal, eff_asof, count=5)
+                nxt = aw.next_boundaries(rows, ev_list, f_dates[0], index_change=float(assume_index_chg or 0.0), rules=rules)
+
+                # Pick tightest serious boundary for tomorrow
+                serious_cands = [b for b in nxt if b.get("serious")]
+                tightest = min(serious_cands, key=lambda x: x["trigger_price"]) if serious_cands else None
+
+                # During trading hours, compare live price vs today's boundaries so users see real-time room!
+                intraday_live_check = None
+                if is_trading and tightest and f_dates:
+                    exp_live, _ = _expected_trade_date(now_bj)
+                    if _fmt_date(exp_live) == f_dates[0]:
+                        live_snap = services.live_mod.read_file("market-live.json")
+                        live_td, live_qt, live_map = services._live_stock_map(live_snap)
+                        live_stale, _ = _compute_staleness(live_qt, live_td, now_bj, is_trading)
+                        if live_td == exp_live and not live_stale and ts_code in live_map:
+                            lr = live_map[ts_code]
+                            lpx = round_num(lr.get("price"), 2)
+                            if lpx and lpx > 0:
+                                trig_p = float(tightest["trigger_price"])
+                                room_live = round_num((trig_p / lpx - 1.0) * 100.0, 2)
+                                intraday_live_check = {
+                                    "trade_date": _fmt_date(live_td),
+                                    "quote_time": live_qt,
+                                    "live_price": lpx,
+                                    "live_pct_chg": round_num(lr.get("pct_chg"), 2),
+                                    "tightest_serious_rule": tightest["rule"],
+                                    "est_trigger_price_at_zero_index": trig_p,
+                                    "room_from_live_pct": room_live,
+                                    "above_zero_index_line": bool(lpx >= trig_p),
+                                    "note": "盘中参考值按基准指数 0% 估算，最终是否触发以收盘价及当日对应指数收盘偏离为准。",
+                                }
+
+                proj = None
+                if assume_daily_chg is not None:
+                    proj = aw.project(
+                        rows,
+                        ev_list,
+                        f_dates[:3],
+                        daily_change=float(assume_daily_chg),
+                        index_change=float(assume_index_chg or 0.0),
+                        rules=rules,
+                    )
+
+                roll = aw.roll_schedule(rows, ev_list, f_dates[:5], rules=rules)
+                computed = True
+                calc_detail = {
+                    "asof": eff_asof,
+                    "rules": {
+                        "board": rules["label"],
+                        "limit_pct": rules["limit"],
+                        "ordinary_3d_pct": rules["ordinary"],
+                        "same_dir_count_limit": rules["count"],
+                        "benchmark": rules["benchmark"],
+                        "benchmark_name": rules["benchmark_name"],
+                    },
+                    "latest_state": {
+                        "date": latest["date"],
+                        "close": latest["close"],
+                        "dev_3d": round_num(latest["ordinary"]["deviation"], 2),
+                        "dev_10d": round_num(latest["ten"]["deviation"], 2),
+                        "dev_30d": round_num(latest["thirty"]["deviation"], 2),
+                        "ordinary_count_10d": latest["ordinary_count"],
+                        "ordinary_hit_today": latest["ordinary_hit"],
+                        "serious_reasons_today": latest["serious_reasons"],
+                        "official_reset_today": latest["official_reset"],
+                    },
+                    "next_trading_date": f_dates[0],
+                    "assume_index_chg_pct": float(assume_index_chg or 0.0),
+                    "next_boundaries": [
+                        {
+                            "rule": b["rule"],
+                            "threshold_pct": b["threshold"],
+                            "trigger_price": b["trigger_price"],
+                            "trigger_pct": round_num(b["trigger_pct"], 2),
+                            "window_start": b["start"],
+                            "window_len": b["length"],
+                            "is_serious": b["serious"],
+                            "within_next_limit": b["within_limit"],
+                        }
+                        for b in nxt
+                    ],
+                    "next_serious_summary": {
+                        "rule": tightest["rule"],
+                        "trigger_price": tightest["trigger_price"],
+                        "trigger_pct": round_num(tightest["trigger_pct"], 2),
+                        "within_next_limit": tightest["within_limit"],
+                    } if tightest else None,
+                    "intraday_live_check": intraday_live_check,
+                    "roll_schedule_5d": roll,
+                    "hypothetical_path": proj,
+                    "known_official_events": aw.known_events(ev_list, eff_asof),
+                }
+            except Exception as exc:
+                calc_error = str(exc)
 
     # Same-theme diffusion candidates (distinguishing THS tags vs research hypotheses)
     diffusion: dict[str, Any] | None = None

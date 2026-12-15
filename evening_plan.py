@@ -1777,6 +1777,85 @@ def build_intraday_timeline(
 
 # ================= 9. 顶层组装与 Markdown 摘要输出 =================
 
+def _calibrate_ladder_boards_local(
+    ladder: dict,
+    dk: str,
+    ladder_hist: pd.DataFrame | None,
+    prices_df: pd.DataFrame | None,
+    kline_map: dict[str, pd.DataFrame] | None,
+) -> dict:
+    """Pure-local double-check against upstream limit-up misses (prevents real 2-boards from entering 1st-board pools)."""
+    stocks = [dict(s) for s in (ladder.get("stocks") or [])]
+    if not stocks:
+        return ladder
+
+    prev_date = ""
+    if ladder_hist is not None and not ladder_hist.empty and "date" in ladder_hist.columns:
+        prev_ds = sorted({d for d in ladder_hist["date"].astype(str).map(_norm_date) if d and d < dk})
+        if prev_ds:
+            prev_date = prev_ds[-1]
+
+    prev_hist_lt: dict[str, int] = {}
+    if prev_date and ladder_hist is not None and not ladder_hist.empty:
+        h = ladder_hist.copy()
+        h["_d"] = h["date"].astype(str).map(_norm_date)
+        sub = h[h["_d"] == prev_date]
+        for c, lt in zip(sub["code"].astype(str), pd.to_numeric(sub["limit_times"], errors="coerce")):
+            if pd.notna(lt):
+                prev_hist_lt[_bare(c)] = int(lt)
+
+    prev_pct_prices: dict[str, float] = {}
+    if prices_df is not None and not prices_df.empty and {"date", "ts_code", "adj_close"}.issubset(prices_df.columns):
+        p = prices_df.copy()
+        p["_d"] = p["date"].astype(str).map(_norm_date)
+        p_dates = sorted({d for d in p["_d"] if d and d < dk})
+        if len(p_dates) >= 2:
+            d_prev1, d_prev2 = p_dates[-1], p_dates[-2]
+            if not prev_date or d_prev1 == prev_date:
+                subp = p[p["_d"].isin([d_prev2, d_prev1])].copy()
+                subp["_b"] = subp["ts_code"].astype(str).map(_bare)
+                subp["adj_close"] = pd.to_numeric(subp["adj_close"], errors="coerce")
+                piv = subp.pivot_table(index="_b", columns="_d", values="adj_close", aggfunc="last")
+                if d_prev2 in piv.columns and d_prev1 in piv.columns:
+                    v = piv.dropna(subset=[d_prev2, d_prev1])
+                    v = v[v[d_prev2] > 0]
+                    for b, row in v.iterrows():
+                        prev_pct_prices[str(b)] = float((row[d_prev1] / row[d_prev2] - 1.0) * 100.0)
+
+    for s in stocks:
+        lt = int(s.get("limit_times") or 1)
+        b = _bare(s.get("code"))
+        if not b or is_bj_stock(b):
+            continue
+        nm = str(s.get("name") or "")
+        if "ST" in nm.upper():
+            continue
+        if b in prev_hist_lt and prev_hist_lt[b] + 1 > lt:
+            s["limit_times"] = prev_hist_lt[b] + 1
+            lt = s["limit_times"]
+        if lt == 1:
+            thresh = 19.7 if b.startswith(("30", "68")) else 9.7
+            prev_ret = prev_pct_prices.get(b)
+            if prev_ret is None and kline_map and b in kline_map:
+                dfk = kline_map[b]
+                if dfk is not None and len(dfk) >= 3 and {"date", "close"}.issubset(dfk.columns):
+                    dfk2 = dfk[dfk["date"].astype(str).map(_norm_date) < dk].sort_values("date")
+                    if len(dfk2) >= 2:
+                        c1 = float(dfk2.iloc[-1]["close"])
+                        c0 = float(dfk2.iloc[-2]["close"])
+                        if c0 > 0:
+                            prev_ret = (c1 / c0 - 1.0) * 100.0
+            if prev_ret is not None and prev_ret >= thresh:
+                s["limit_times"] = 2
+                old_r = str(s.get("reason") or "").strip()
+                tag = f"前日涨停校准2板(+{prev_ret:.2f}%)"
+                s["reason"] = f"{old_r} | {tag}" if old_r else tag
+
+    out = dict(ladder)
+    out["stocks"] = stocks
+    return out
+
+
 def build_evening_plan_payload(
     trade_date: str,
     ladder: dict | None,
@@ -1800,6 +1879,7 @@ def build_evening_plan_payload(
             "disclaimer": DISCLAIMER,
         }
 
+    ladder = _calibrate_ladder_boards_local(ladder, dk, ladder_hist, prices_df, kline_map)
     snap_map = _build_snapshot_lookup(snapshot_df)
     turnover_map = _build_turnover_lookup(strong_df, breakout_df, kline_map)
 

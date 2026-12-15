@@ -509,6 +509,38 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
         self.assertIn("flush_interval -1", caddy_txt)
         self.assertTrue((ROOT / "init_agent_api_keys.sql").is_file())
 
+    def test_beta_regression_fixes_relay_abnormal_and_board_calibration(self):
+        # 1. Evening plan local board calibration must upgrade a stock that hit +10% yesterday out of 1st-board pools!
+        import pandas as pd
+        import evening_plan as ep
+
+        ladder = {
+            "date": "2026-12-15",
+            "stocks": [
+                {"code": "603119", "name": "浙江荣泰", "industry": "汽车零部件", "limit_times": 1, "first_time": "09:42:32", "reason": "封板资金 1.11 亿 | 炸板 0 次"},
+                {"code": "000001", "name": "真首板测试", "industry": "汽车零部件", "limit_times": 1, "first_time": "09:35:00", "reason": "封板资金 0.8 亿 | 炸板 0 次"},
+            ],
+        }
+        prices_df = pd.DataFrame([
+            {"date": "20261211", "ts_code": "603119.SH", "adj_close": 51.13},
+            {"date": "20261214", "ts_code": "603119.SH", "adj_close": 56.24},
+            {"date": "20261215", "ts_code": "603119.SH", "adj_close": 61.86},
+            {"date": "20261211", "ts_code": "000001.SZ", "adj_close": 10.00},
+            {"date": "20261214", "ts_code": "000001.SZ", "adj_close": 10.10},
+            {"date": "20261215", "ts_code": "000001.SZ", "adj_close": 11.11},
+        ])
+        cal = ep._calibrate_ladder_boards_local(ladder, "20261215", pd.DataFrame(), prices_df, None)
+        by_code = {s["code"]: s for s in cal["stocks"]}
+        self.assertEqual(by_code["603119"]["limit_times"], 2)
+        self.assertEqual(by_code["000001"]["limit_times"], 1)
+
+        # Ensure pool_10am_first excludes 603119 and pool_2b_pk includes 603119
+        p10 = ep.build_pool_10am_first(cal, {}, {})
+        p2b = ep.build_pool_2b_and_pk(cal, {}, {})
+        self.assertNotIn("603119", [x["code"] for x in p10["items"]])
+        self.assertIn("000001", [x["code"] for x in p10["items"]])
+        self.assertIn("603119", [x["code"] for x in p2b["items"]])
+
 
 if __name__ == "__main__":
     unittest.main()

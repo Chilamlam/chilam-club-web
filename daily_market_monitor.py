@@ -269,8 +269,13 @@ def get_akshare_data(trade_date_str):
         except Exception as e:
             print(f"⚠️ Tushare 备用涨停计算异常: {e}")
 
+    # ★★★ 真值校准：用 Tushare 官方 daily + stk_limit 对东财/Tushare 涨停池做补漏与连板数核验 ★★★
+    if all_zt_records and MY_TOKEN and pro is not None:
+        all_zt_records = reconcile_limit_ladder_with_tushare(all_zt_records, trade_date_str, pro)
+
     # 保存真实连板天梯数据供 Streamlit 直接读取
     if all_zt_records:
+        all_zt_records.sort(key=lambda x: (-int(x.get("limit_times") or 1), str(x.get("name") or "")))
         max_h = max([r["limit_times"] for r in all_zt_records])
         _d = str(trade_date_str)
         date_disp = f"{_d[:4]}-{_d[4:6]}-{_d[6:8]}" if len(_d) == 8 and _d.isdigit() else _d
@@ -289,6 +294,129 @@ def get_akshare_data(trade_date_str):
 
     top_limit_stocks = all_zt_records[:15]
     return news_stream, top_limit_stocks
+
+
+def _is_true_limit_up_set(pro_api, td_raw: str) -> tuple[set[str], dict[str, dict]]:
+    """Return (set of ts_codes closing at official up_limit, detail map) for td_raw."""
+    df_d = pro_api.daily(trade_date=td_raw, fields="ts_code,close,pre_close,pct_chg")
+    df_l = pro_api.stk_limit(trade_date=td_raw, fields="ts_code,up_limit")
+    if df_d is None or df_d.empty or df_l is None or df_l.empty:
+        return set(), {}
+    m = pd.merge(df_d, df_l, on="ts_code", how="inner")
+    hits: set[str] = set()
+    details: dict[str, dict] = {}
+    for r in m.to_dict("records"):
+        tc = str(r.get("ts_code") or "").upper()
+        if tc.endswith(".BJ"):
+            continue
+        cl = r.get("close")
+        ul = r.get("up_limit")
+        pct = r.get("pct_chg")
+        if pd.isna(cl) or pd.isna(ul) or float(ul) <= 0 or float(cl) <= 0:
+            continue
+        pct_f = float(pct) if pd.notna(pct) else 0.0
+        if float(cl) >= float(ul) - 0.005 and 4.5 <= pct_f <= 21.5:
+            hits.add(tc)
+            details[tc] = {"close": float(cl), "up_limit": float(ul), "pct_chg": pct_f}
+    return hits, details
+
+
+def reconcile_limit_ladder_with_tushare(records: list[dict], trade_date_str: str, pro_api) -> list[dict]:
+    """Cross-verify closing limit-ups & consecutive board counts against Tushare daily + stk_limit."""
+    try:
+        today_hits, today_details = _is_true_limit_up_set(pro_api, trade_date_str)
+        if not today_hits:
+            return records
+
+        by_bare: dict[str, dict] = {}
+        for r in records:
+            b = str(r.get("code") or "").strip().split(".")[0]
+            if b:
+                by_bare[b] = r
+
+        # 1. Backfill genuine closing limit-ups missed by Eastmoney/limit_list_d (e.g. closing-auction re-sealers)
+        missing_ts = [tc for tc in today_hits if tc.split(".")[0] not in by_bare]
+        if missing_ts:
+            basic_map: dict[str, tuple[str, str]] = {}
+            try:
+                df_b = pro_api.stock_basic(exchange="", list_status="L", fields="ts_code,name,industry")
+                if df_b is not None and not df_b.empty:
+                    for tc, nm, ind in zip(df_b["ts_code"], df_b["name"], df_b["industry"]):
+                        basic_map[str(tc).upper()] = (str(nm or ""), str(ind or "-"))
+            except Exception:
+                pass
+            added = 0
+            for tc in missing_ts:
+                nm, ind = basic_map.get(tc, (tc.split(".")[0], "-"))
+                if "ST" in nm.upper() or nm.startswith(("N", "C", "退")):
+                    continue
+                det = today_details[tc]
+                bare = tc.split(".")[0]
+                rec = {
+                    "code": bare,
+                    "name": nm,
+                    "industry": ind,
+                    "limit_times": 1,
+                    "first_time": "",
+                    "reason": f"日线涨停价补全(收盘{det['close']:.2f}==涨停{det['up_limit']:.2f}, +{det['pct_chg']:.2f}%)",
+                }
+                records.append(rec)
+                by_bare[bare] = rec
+                added += 1
+            if added:
+                print(f"🛡️ [真值校准] 补全 {added} 只收盘实封涨停价但上游涨停池漏抓的标的")
+
+        # 2. Walk back previous trading days to compute ground-truth consecutive closing limit-up streak
+        prev_days: list[str] = []
+        cal_path = os.path.join("data", "trading_calendar.json")
+        if os.path.exists(cal_path):
+            try:
+                cal = json.loads(open(cal_path, encoding="utf-8").read())
+                prev_days = sorted([d for d in (cal.get("open_dates") or []) if d < trade_date_str], reverse=True)[:10]
+            except Exception:
+                prev_days = []
+        if not prev_days:
+            try:
+                dt0 = datetime.datetime.strptime(trade_date_str, "%Y%m%d")
+                s_start = (dt0 - datetime.timedelta(days=25)).strftime("%Y%m%d")
+                df_c = pro_api.trade_cal(exchange="SSE", start_date=s_start, end_date=trade_date_str, is_open="1")
+                if df_c is not None and not df_c.empty:
+                    prev_days = sorted([str(d) for d in df_c["cal_date"] if str(d) < trade_date_str], reverse=True)[:10]
+            except Exception:
+                prev_days = []
+
+        active: dict[str, int] = {b: 1 for b in by_bare}
+        alive = set(active.keys())
+        for pd_raw in prev_days:
+            if not alive:
+                break
+            p_hits, _ = _is_true_limit_up_set(pro_api, pd_raw)
+            if not p_hits:
+                break
+            p_bares = {tc.split(".")[0] for tc in p_hits}
+            next_alive = set()
+            for b in alive:
+                if b in p_bares:
+                    active[b] += 1
+                    next_alive.add(b)
+            alive = next_alive
+
+        upgraded = 0
+        for b, true_lt in active.items():
+            rec = by_bare[b]
+            old_lt = int(rec.get("limit_times") or 1)
+            if true_lt > old_lt:
+                rec["limit_times"] = true_lt
+                old_reason = str(rec.get("reason") or "").strip()
+                tag = f"日线连板校准:{old_lt}→{true_lt}板"
+                rec["reason"] = f"{old_reason} | {tag}" if old_reason else tag
+                upgraded += 1
+                print(f"🛡️ [真值校准] {rec.get('name')}({b}) 连板数修正: {old_lt} → {true_lt} 板")
+        if upgraded:
+            print(f"✅ [真值校准] 共修正 {upgraded} 只连板数失真标的")
+    except Exception as exc:
+        print(f"⚠️ [真值校准] 跳过（{exc}）")
+    return records
 
 def get_valid_model_name():
     print("🔍 正在嗅探可用模型列表...")
