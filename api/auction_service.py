@@ -211,6 +211,167 @@ def get_auction_banner_summary() -> dict[str, Any] | None:
     return None
 
 
+def _enrich_auction_row(
+    r: dict[str, Any],
+    *,
+    prev_amt_map: dict[str, float],
+    can_compare_live: bool,
+    live_map: dict[str, dict[str, Any]],
+    extra_theme: str = "",
+) -> dict[str, Any]:
+    code = store.norm_symbol(r.get("ts_code") or r.get("code") or "")
+    auc_pct = store.round_num(r.get("pct_chg"), 2)
+    auc_price = store.round_num(r.get("price"), 2)
+    auc_amt = store.round_num(r.get("amount_yi"), 3)
+    prev_amt = prev_amt_map.get(code)
+    prev_ratio = store.round_num(auc_amt / prev_amt * 100.0, 1) if (auc_amt is not None and prev_amt and prev_amt > 0) else None
+    lim_st = str(r.get("limit_status") or "").upper()
+
+    live_price = live_pct = delta = None
+    live_tag = ""
+    live_tone = "neutral"
+    if can_compare_live and code in live_map:
+        lr = live_map[code]
+        live_price = store.round_num(lr.get("price"), 2)
+        live_pct = store.round_num(lr.get("pct_chg"), 2)
+        if live_pct is not None and auc_pct is not None:
+            delta = store.round_num(live_pct - auc_pct, 2)
+        ls = str(lr.get("limit_status") or "").upper()
+        if ls == "U":
+            live_tag, live_tone = "涨停", "hot"
+        elif ls == "Z":
+            live_tag, live_tone = "炸板", "warn"
+        elif ls == "D":
+            live_tag, live_tone = "跌停", "down"
+        elif delta is not None and delta >= 3.0:
+            live_tag, live_tone = "走强", "up"
+        elif delta is not None and delta <= -3.0:
+            live_tag, live_tone = "兑现回落", "down"
+
+    return {
+        "code": code,
+        "name": str(r.get("name") or code),
+        "industry": str(r.get("industry") or "未分类"),
+        "theme": extra_theme or str(r.get("industry") or ""),
+        "auction_price": auc_price,
+        "auction_pct": auc_pct,
+        "auction_amount_yi": auc_amt,
+        "auction_prev_ratio": prev_ratio,
+        "volume_ratio": store.round_num(r.get("volume_ratio"), 2),
+        "turnover_rate": store.round_num(r.get("turnover_rate"), 2),
+        "limit_status": lim_st,
+        "boards": r.get("boards"),
+        "prev_boards": int(r.get("previous_boards") or 0),
+        "trading": bool(r.get("trading", True)),
+        "live_price": live_price,
+        "live_pct": live_pct,
+        "delta_vs_auction": delta,
+        "live_tag": live_tag,
+        "live_tone": live_tone,
+    }
+
+
+def get_auction_industry_stocks(
+    industry_name: str,
+    date_param: str | None = None,
+) -> dict[str, Any]:
+    """Drill down into all constituent stocks of a given Tushare industry on a frozen 09:25 auction snapshot."""
+    target = str(industry_name or "").strip()
+    if not target:
+        return store.sanitize({"ok": False, "error": "缺少行业名称"})
+
+    snap = _load_frozen_snapshot(date_param)
+    if not snap:
+        return store.sanitize({"ok": False, "error": "未找到该日期的 09:25 竞价快照"})
+
+    now = beijing_now()
+    today_ymd = now.strftime("%Y%m%d")
+    snap_td = norm_date(snap.get("trade_date"))
+    is_today_snap = bool(snap_td and snap_td == today_ymd)
+
+    live_snap = live_mod.read_file("market-live.json")
+    live_td, live_qt, live_map = services._live_stock_map(live_snap)
+    can_compare_live = bool(
+        is_today_snap and live_td == today_ymd and live_map and not (live_snap or {}).get("is_auction")
+    )
+    prev_amt_map = _prev_day_amount_yi_map() if is_today_snap else {}
+
+    ladder_json = store.load_json("data/limit_ladder.json", {})
+    ladder_date = norm_date(ladder_json.get("date"))
+    themes_payload = store.load_json("data/limit_themes.json", {})
+    ladder_theme_by_code: dict[str, str] = {}
+    if ladder_json.get("stocks") and ladder_date and snap_td and ladder_date < snap_td:
+        for row in ladder_json.get("stocks") or []:
+            c = store.norm_symbol(row.get("code", ""))
+            attr = attribution_for(c, ladder_date, themes_payload)
+            t_str = (attr or {}).get("theme") or row.get("industry") or ""
+            if c:
+                ladder_theme_by_code[c] = str(t_str)
+
+    stocks_raw = [
+        r
+        for r in (snap.get("stocks") or [])
+        if isinstance(r, dict) and str(r.get("industry") or "未分类").strip() == target
+    ]
+
+    items: list[dict[str, Any]] = []
+    for r in stocks_raw:
+        c = store.norm_symbol(r.get("ts_code") or r.get("code") or "")
+        items.append(
+            _enrich_auction_row(
+                r,
+                prev_amt_map=prev_amt_map,
+                can_compare_live=can_compare_live,
+                live_map=live_map,
+                extra_theme=ladder_theme_by_code.get(c, ""),
+            )
+        )
+
+    # Sort trading stocks first, then auction_pct DESC, auction_amount_yi DESC
+    items.sort(
+        key=lambda x: (
+            0 if x.get("trading", True) else 1,
+            -(x["auction_pct"] if x["auction_pct"] is not None else -999.0),
+            -(x["auction_amount_yi"] or 0.0),
+        )
+    )
+
+    trading_items = [x for x in items if x.get("trading", True)]
+    pcts = [float(x["auction_pct"]) for x in trading_items if x.get("auction_pct") is not None]
+    pcts_sorted = sorted(pcts)
+    up_cnt = sum(1 for p in pcts if p > 0)
+    down_cnt = sum(1 for p in pcts if p < 0)
+    flat_cnt = sum(1 for p in pcts if p == 0)
+    lim_u = sum(1 for x in trading_items if x.get("limit_status") == "U")
+    lim_d = sum(1 for x in trading_items if x.get("limit_status") == "D")
+    amt_yi = round(sum(float(x.get("auction_amount_yi") or 0.0) for x in trading_items), 2)
+
+    return store.sanitize({
+        "ok": True,
+        "industry": target,
+        "trade_date": _fmt_date(snap_td),
+        "trade_date_raw": snap_td,
+        "quote_time": str(snap.get("quote_time") or "")[:19].replace("T", " "),
+        "is_today": is_today_snap,
+        "can_compare_live": can_compare_live,
+        "live_quote_time": live_qt if can_compare_live else "",
+        "summary": {
+            "count": len(trading_items),
+            "total_with_suspended": len(items),
+            "up": up_cnt,
+            "down": down_cnt,
+            "flat": flat_cnt,
+            "up_ratio": round(100.0 * up_cnt / len(pcts), 1) if pcts else 0.0,
+            "avg_pct": round(sum(pcts) / len(pcts), 2) if pcts else None,
+            "median_pct": round(pcts_sorted[len(pcts_sorted) // 2], 2) if pcts_sorted else None,
+            "amount_yi": amt_yi,
+            "limit_up": lim_u,
+            "limit_down": lim_d,
+        },
+        "stocks": items,
+    })
+
+
 def get_auction_hub(
     date_param: str | None = None,
     watchlist_codes: list[str] | None = None,
@@ -310,55 +471,13 @@ def get_auction_hub(
             by_code[c] = r
 
     def _enrich(r: dict[str, Any], extra_theme: str = "") -> dict[str, Any]:
-        code = store.norm_symbol(r.get("ts_code") or r.get("code") or "")
-        auc_pct = store.round_num(r.get("pct_chg"), 2)
-        auc_price = store.round_num(r.get("price"), 2)
-        auc_amt = store.round_num(r.get("amount_yi"), 3)
-        prev_amt = prev_amt_map.get(code)
-        prev_ratio = store.round_num(auc_amt / prev_amt * 100.0, 1) if (auc_amt is not None and prev_amt and prev_amt > 0) else None
-        lim_st = str(r.get("limit_status") or "").upper()
-
-        live_price = live_pct = delta = None
-        live_tag = ""
-        live_tone = "neutral"
-        if can_compare_live and code in live_map:
-            lr = live_map[code]
-            live_price = store.round_num(lr.get("price"), 2)
-            live_pct = store.round_num(lr.get("pct_chg"), 2)
-            if live_pct is not None and auc_pct is not None:
-                delta = store.round_num(live_pct - auc_pct, 2)
-            ls = str(lr.get("limit_status") or "").upper()
-            if ls == "U":
-                live_tag, live_tone = "涨停", "hot"
-            elif ls == "Z":
-                live_tag, live_tone = "炸板", "warn"
-            elif ls == "D":
-                live_tag, live_tone = "跌停", "down"
-            elif delta is not None and delta >= 3.0:
-                live_tag, live_tone = "走强", "up"
-            elif delta is not None and delta <= -3.0:
-                live_tag, live_tone = "兑现回落", "down"
-
-        return {
-            "code": code,
-            "name": str(r.get("name") or code),
-            "industry": str(r.get("industry") or "未分类"),
-            "theme": extra_theme or str(r.get("industry") or ""),
-            "auction_price": auc_price,
-            "auction_pct": auc_pct,
-            "auction_amount_yi": auc_amt,
-            "auction_prev_ratio": prev_ratio,
-            "volume_ratio": store.round_num(r.get("volume_ratio"), 2),
-            "turnover_rate": store.round_num(r.get("turnover_rate"), 2),
-            "limit_status": lim_st,
-            "boards": r.get("boards"),
-            "prev_boards": int(r.get("previous_boards") or 0),
-            "live_price": live_price,
-            "live_pct": live_pct,
-            "delta_vs_auction": delta,
-            "live_tag": live_tag,
-            "live_tone": live_tone,
-        }
+        return _enrich_auction_row(
+            r,
+            prev_amt_map=prev_amt_map,
+            can_compare_live=can_compare_live,
+            live_map=live_map,
+            extra_theme=extra_theme,
+        )
 
     # Perspective 2: Yesterday's Multi-Board Ladder Auction Exam
     prev_ladder_exam: list[dict[str, Any]] = []
@@ -574,6 +693,7 @@ def get_auction_hub(
         "industries": {
             "strong": strong_industries,
             "weak": weak_industries,
+            "all": ind_rows,
         },
         "personal": {
             "watchlist_auction": wl_out,

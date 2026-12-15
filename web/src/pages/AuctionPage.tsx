@@ -14,6 +14,9 @@ import {
   BarChart3,
   ArrowRight,
   Zap,
+  ChevronRight,
+  X,
+  Search,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
@@ -22,6 +25,9 @@ import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { EChart } from '../components/EChart'
 
 type RadarKey = 'rush_buy' | 'one_word_up' | 'weak_to_strong' | 'nuke_down'
+type DrillSortKey = 'auction_pct' | 'auction_amount_yi' | 'auction_prev_ratio' | 'live_pct' | 'delta_vs_auction'
+type DrillFilterKey = 'all' | 'up' | 'up3' | 'down3'
+type IndSortKey = 'avg_pct' | 'amount_yi' | 'up_ratio'
 
 export function AuctionPage() {
   const [params, setParams] = useSearchParams()
@@ -36,6 +42,18 @@ export function AuctionPage() {
   const [showHistoryChart, setShowHistoryChart] = useState(false)
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [countdown, setCountdown] = useState<number>(0)
+
+  // Industry matrix view & constituent drilldown drawer state
+  const [showAllIndustries, setShowAllIndustries] = useState(false)
+  const [indSearch, setIndSearch] = useState('')
+  const [indSort, setIndSort] = useState<IndSortKey>('avg_pct')
+  const [drillIndustry, setDrillIndustry] = useState<string | null>(null)
+  const [drillData, setDrillData] = useState<any>(null)
+  const [drillLoading, setDrillLoading] = useState(false)
+  const [drillError, setDrillError] = useState('')
+  const [drillSort, setDrillSort] = useState<DrillSortKey>('auction_pct')
+  const [drillFilter, setDrillFilter] = useState<DrillFilterKey>('all')
+  const [drillQuery, setDrillQuery] = useState('')
 
   const load = useCallback(
     async (forceRefresh = false, silent = false) => {
@@ -90,9 +108,95 @@ export function AuctionPage() {
 
   const handleDateChange = (nextRaw: string) => {
     setSelectedDate(nextRaw)
+    setDrillIndustry(null)
+    setDrillData(null)
     if (nextRaw) setParams({ date: nextRaw }, { replace: true })
     else setParams({}, { replace: true })
   }
+
+  const openIndustryDrill = useCallback(
+    async (industryName: string, forceRefresh = false) => {
+      if (!industryName) return
+      setDrillIndustry(industryName)
+      setDrillLoading(true)
+      setDrillError('')
+      setDrillFilter('all')
+      setDrillQuery('')
+      setDrillSort('auction_pct')
+      try {
+        const sp = new URLSearchParams()
+        const targetDate = selectedDate || data?.meta?.trade_date_raw || ''
+        if (targetDate) sp.set('date', targetDate)
+        if (forceRefresh) sp.set('refresh', '1')
+        const qs = sp.toString() ? `?${sp.toString()}` : ''
+        const res = await apiGet(`/api/v2/auction/industry/${encodeURIComponent(industryName)}${qs}`)
+        if (res?.ok === false) {
+          setDrillError(res?.error || '未找到该行业竞价成分股')
+          setDrillData(null)
+        } else {
+          setDrillData(res)
+        }
+      } catch (e: any) {
+        setDrillError(e?.message || '行业成分股加载失败')
+        setDrillData(null)
+      } finally {
+        setDrillLoading(false)
+      }
+    },
+    [selectedDate, data?.meta?.trade_date_raw]
+  )
+
+  const closeIndustryDrill = useCallback(() => {
+    setDrillIndustry(null)
+  }, [])
+
+  useEffect(() => {
+    if (!drillIndustry) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrillIndustry(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [drillIndustry])
+
+  const filteredAllIndustries = useMemo(() => {
+    const raw: any[] = data?.industries?.all || []
+    const q = indSearch.trim().toLowerCase()
+    const list = q ? raw.filter((x) => String(x.industry || '').toLowerCase().includes(q)) : [...raw]
+    list.sort((a, b) => {
+      if (indSort === 'amount_yi') return (b.amount_yi ?? -999) - (a.amount_yi ?? -999)
+      if (indSort === 'up_ratio') return (b.up_ratio ?? -999) - (a.up_ratio ?? -999)
+      return (b.avg_pct ?? -999) - (a.avg_pct ?? -999)
+    })
+    return list
+  }, [data?.industries?.all, indSearch, indSort])
+
+  const drillStocks = useMemo(() => {
+    const raw: any[] = drillData?.stocks || []
+    const q = drillQuery.trim().toLowerCase()
+    const filtered = raw.filter((row) => {
+      if (q) {
+        const hay = `${row.name || ''} ${row.code || ''} ${row.theme || ''}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      if (drillFilter === 'up') return (row.auction_pct ?? -999) > 0
+      if (drillFilter === 'up3') return (row.auction_pct ?? -999) >= 3
+      if (drillFilter === 'down3') return (row.auction_pct ?? 999) <= -3
+      return true
+    })
+    const numVal = (r: any, k: DrillSortKey): number => {
+      const v = r?.[k]
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return -999999
+      return Number(v)
+    }
+    filtered.sort((a, b) => {
+      if (a.trading !== b.trading) return a.trading ? -1 : 1
+      const diff = numVal(b, drillSort) - numVal(a, drillSort)
+      if (diff !== 0) return diff
+      return (b.auction_amount_yi ?? 0) - (a.auction_amount_yi ?? 0)
+    })
+    return filtered
+  }, [drillData?.stocks, drillFilter, drillQuery, drillSort])
 
   const historyOption = useMemo(() => {
     const list: any[] = data?.history_series || []
@@ -158,6 +262,7 @@ export function AuctionPage() {
   const radarRows: any[] = radars[radarTab] || []
   const strongInds: any[] = data?.industries?.strong || []
   const weakInds: any[] = data?.industries?.weak || []
+  const allIndsCount: number = (data?.industries?.all || []).length
   const wlRows: any[] = data?.personal?.watchlist_auction || []
   const abnRows: any[] = data?.personal?.abnormal_alerts || []
   const availDates: { raw: string; label: string }[] = data?.available_dates || []
@@ -622,47 +727,149 @@ export function AuctionPage() {
           <section className="grid lg:grid-cols-2 gap-4">
             {/* Perspective 4: Industry Auction Strength Matrix */}
             <div className="card p-4 sm:p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <TrendingUp className="w-4 h-4 text-[var(--accent)]" />
                   <h2 className="font-bold text-base">视角四 · 行业竞价强弱矩阵</h2>
+                  <span className="text-[11px] text-[var(--text-muted)]">点击行业看成分股</span>
                 </div>
-                <Link to="/market?tab=industry" className="text-xs text-[var(--accent)] hover:underline">
-                  申万行业象限 →
-                </Link>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-3 tabular-nums">
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-up">竞价领涨 Top 6 行业</div>
-                  {strongInds.map((ind) => (
-                    <div key={ind.industry} className="p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-[var(--text-primary)] truncate">{ind.industry}</div>
-                        <div className="text-[11px] text-[var(--text-muted)]">
-                          红盘 {fmtPct(ind.up_ratio, 0, false)} · 额 {fmtNum(ind.amount_yi, 1)}亿{ind.limit_up > 0 ? ` · ${ind.limit_up}一字` : ''}
-                        </div>
-                      </div>
-                      <span className={`font-bold text-sm shrink-0 ${pctColorClass(ind.avg_pct)}`}>{fmtPct(ind.avg_pct)}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-down">竞价领跌 / 核按钮集中 Top 6</div>
-                  {weakInds.map((ind) => (
-                    <div key={ind.industry} className="p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] flex items-center justify-between gap-2 text-xs">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-[var(--text-primary)] truncate">{ind.industry}</div>
-                        <div className="text-[11px] text-[var(--text-muted)]">
-                          红盘 {fmtPct(ind.up_ratio, 0, false)} · 额 {fmtNum(ind.amount_yi, 1)}亿{ind.limit_down > 0 ? ` · ${ind.limit_down}跌停` : ''}
-                        </div>
-                      </div>
-                      <span className={`font-bold text-sm shrink-0 ${pctColorClass(ind.avg_pct)}`}>{fmtPct(ind.avg_pct)}</span>
-                    </div>
-                  ))}
+                <div className="flex items-center gap-2.5">
+                  {allIndsCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllIndustries((v) => !v)}
+                      className={`text-xs px-2 py-0.5 rounded-lg border font-medium transition-colors ${
+                        showAllIndustries
+                          ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                          : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)] hover:text-[var(--accent)]'
+                      }`}
+                    >
+                      {showAllIndustries ? '返回强弱 Top 6' : `全部行业 (${allIndsCount})`}
+                    </button>
+                  )}
+                  <Link to="/market?tab=industry" className="text-xs text-[var(--accent)] hover:underline">
+                    申万行业象限 →
+                  </Link>
                 </div>
               </div>
+
+              {showAllIndustries ? (
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="relative flex-1 min-w-[150px]">
+                      <Search className="w-3.5 h-3.5 text-[var(--text-faint)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={indSearch}
+                        onChange={(e) => setIndSearch(e.target.value)}
+                        placeholder="搜索行业名称（如 软件服务 / 旅游）"
+                        className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </div>
+                    <div className="flex gap-1 p-0.5 rounded-lg bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-[11px] font-semibold">
+                      {([
+                        ['avg_pct', '按竞价均涨'],
+                        ['amount_yi', '按竞价额'],
+                        ['up_ratio', '按红盘率'],
+                      ] as const).map(([k, lbl]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setIndSort(k)}
+                          className={`px-2 py-1 rounded-md transition-colors ${
+                            indSort === k ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="max-h-[420px] overflow-y-auto pr-1 grid sm:grid-cols-2 gap-2 tabular-nums">
+                    {filteredAllIndustries.map((ind) => (
+                      <button
+                        type="button"
+                        key={ind.industry}
+                        onClick={() => openIndustryDrill(ind.industry)}
+                        className="w-full text-left p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:border-[var(--accent)] hover:bg-[var(--bg-surface)] transition-colors cursor-pointer group flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate flex items-center gap-1">
+                            <span className="truncate">{ind.industry}</span>
+                            <span className="text-[10px] font-normal text-[var(--text-faint)] shrink-0">({ind.count})</span>
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            红盘 {fmtPct(ind.up_ratio, 0, false)} · 额 {fmtNum(ind.amount_yi, 1)}亿
+                            {ind.limit_up > 0 ? ` · ${ind.limit_up}一字` : ''}
+                            {ind.limit_down > 0 ? ` · ${ind.limit_down}跌停` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className={`font-bold text-sm ${pctColorClass(ind.avg_pct)}`}>{fmtPct(ind.avg_pct)}</span>
+                          <ChevronRight className="w-3.5 h-3.5 text-[var(--text-faint)] group-hover:text-[var(--accent)] transition-transform group-hover:translate-x-0.5" />
+                        </div>
+                      </button>
+                    ))}
+                    {filteredAllIndustries.length === 0 && (
+                      <div className="col-span-2 py-8 text-center text-xs text-[var(--text-muted)]">未匹配到对应行业。</div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="grid sm:grid-cols-2 gap-3 tabular-nums">
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold text-up">竞价领涨 Top 6 行业</div>
+                    {strongInds.map((ind) => (
+                      <button
+                        type="button"
+                        key={ind.industry}
+                        onClick={() => openIndustryDrill(ind.industry)}
+                        className="w-full text-left p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:border-[var(--accent)] hover:bg-[var(--bg-surface)] transition-colors cursor-pointer group flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate flex items-center gap-1">
+                            <span className="truncate">{ind.industry}</span>
+                            <span className="text-[10px] font-normal text-[var(--text-faint)] shrink-0">({ind.count})</span>
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            红盘 {fmtPct(ind.up_ratio, 0, false)} · 额 {fmtNum(ind.amount_yi, 1)}亿{ind.limit_up > 0 ? ` · ${ind.limit_up}一字` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className={`font-bold text-sm ${pctColorClass(ind.avg_pct)}`}>{fmtPct(ind.avg_pct)}</span>
+                          <ChevronRight className="w-3.5 h-3.5 text-[var(--text-faint)] group-hover:text-[var(--accent)] transition-transform group-hover:translate-x-0.5" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="space-y-2">
+                    <div className="text-xs font-bold text-down">竞价领跌 / 核按钮集中 Top 6</div>
+                    {weakInds.map((ind) => (
+                      <button
+                        type="button"
+                        key={ind.industry}
+                        onClick={() => openIndustryDrill(ind.industry)}
+                        className="w-full text-left p-2.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:border-[var(--accent)] hover:bg-[var(--bg-surface)] transition-colors cursor-pointer group flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent)] truncate flex items-center gap-1">
+                            <span className="truncate">{ind.industry}</span>
+                            <span className="text-[10px] font-normal text-[var(--text-faint)] shrink-0">({ind.count})</span>
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)]">
+                            红盘 {fmtPct(ind.up_ratio, 0, false)} · 额 {fmtNum(ind.amount_yi, 1)}亿{ind.limit_down > 0 ? ` · ${ind.limit_down}跌停` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className={`font-bold text-sm ${pctColorClass(ind.avg_pct)}`}>{fmtPct(ind.avg_pct)}</span>
+                          <ChevronRight className="w-3.5 h-3.5 text-[var(--text-faint)] group-hover:text-[var(--accent)] transition-transform group-hover:translate-x-0.5" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Perspective 5: Watchlist Auction Health + Severe Abnormal Redline Check */}
@@ -762,6 +969,266 @@ export function AuctionPage() {
             </div>
           </section>
         </>
+      )}
+
+      {/* Industry Auction Constituent Drilldown Drawer */}
+      {drillIndustry && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/40 backdrop-blur-[1px] flex justify-end"
+          onClick={closeIndustryDrill}
+        >
+          <aside
+            className="w-full max-w-2xl h-full bg-[var(--bg-surface)] border-l border-[var(--border-subtle)] shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Drawer Header */}
+            <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-lg font-bold text-[var(--text-primary)] truncate">{drillIndustry}</h3>
+                  <span className="text-[11px] px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary)] font-medium">
+                    09:25 行业竞价成分股
+                  </span>
+                  {drillData?.trade_date && (
+                    <span className="text-xs text-[var(--text-muted)] tabular-nums">
+                      {drillData.trade_date}
+                      {drillData.can_compare_live && drillData.live_quote_time
+                        ? ` · 实时对照 ${String(drillData.live_quote_time).slice(11, 16)}`
+                        : ''}
+                    </span>
+                  )}
+                </div>
+                {drillData?.summary && (
+                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--text-secondary)] tabular-nums">
+                    <span>
+                      均涨{' '}
+                      <strong className={pctColorClass(drillData.summary.avg_pct)}>
+                        {fmtPct(drillData.summary.avg_pct)}
+                      </strong>
+                    </span>
+                    <span>
+                      红盘 <strong className="text-up">{drillData.summary.up}</strong> / 绿盘{' '}
+                      <strong className="text-down">{drillData.summary.down}</strong>（
+                      {fmtPct(drillData.summary.up_ratio, 0, false)}）
+                    </span>
+                    <span>
+                      竞价额 <strong>{fmtNum(drillData.summary.amount_yi, 2)}亿</strong>
+                    </span>
+                    {drillData.summary.limit_up > 0 && (
+                      <span className="text-up font-semibold">一字涨停 {drillData.summary.limit_up} 只</span>
+                    )}
+                    {drillData.summary.limit_down > 0 && (
+                      <span className="text-down font-semibold">一字跌停 {drillData.summary.limit_down} 只</span>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openIndustryDrill(drillIndustry, true)}
+                  className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-muted)]"
+                  title="刷新该行业竞价明细"
+                >
+                  <RefreshCw className={`w-4 h-4 ${drillLoading ? 'animate-spin' : ''}`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={closeIndustryDrill}
+                  className="p-1.5 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-muted)]"
+                  title="关闭 (Esc)"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Filter & Sort Controls */}
+            <div className="px-5 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative flex-1 min-w-[160px]">
+                  <Search className="w-3.5 h-3.5 text-[var(--text-faint)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={drillQuery}
+                    onChange={(e) => setDrillQuery(e.target.value)}
+                    placeholder="过滤成分股名称或代码..."
+                    className="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1 text-[11px] font-semibold">
+                  {([
+                    ['all', '全部'],
+                    ['up', '红盘'],
+                    ['up3', '高开≥3%'],
+                    ['down3', '深跌≤-3%'],
+                  ] as const).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setDrillFilter(k)}
+                      className={`px-2 py-1 rounded-lg border transition-colors ${
+                        drillFilter === k
+                          ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                          : 'bg-[var(--bg-surface)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[var(--text-muted)] mr-1">排序：</span>
+                  {(
+                    [
+                      ['auction_pct', '竞价涨幅'],
+                      ['auction_amount_yi', '竞价额'],
+                      ['auction_prev_ratio', '竞昨比'],
+                      ...(drillData?.can_compare_live
+                        ? ([
+                            ['live_pct', '现价涨幅'],
+                            ['delta_vs_auction', '较竞价差'],
+                          ] as const)
+                        : []),
+                    ] as readonly [DrillSortKey, string][]
+                  ).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setDrillSort(k)}
+                      className={`px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                        drillSort === k
+                          ? 'bg-[var(--accent)]/12 text-[var(--accent)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[var(--text-muted)] tabular-nums">
+                  显示 {drillStocks.length} / {drillData?.stocks?.length || 0} 只 · 点击任意标的看 K 线
+                </span>
+              </div>
+            </div>
+
+            {/* Constituent Table */}
+            <div className="flex-1 overflow-y-auto px-5 py-2">
+              {drillLoading && !drillData ? (
+                <div className="py-16 text-center text-xs text-[var(--text-muted)]">正在加载 {drillIndustry} 成分股竞价明细...</div>
+              ) : drillError ? (
+                <div className="py-12 text-center space-y-2">
+                  <div className="text-xs text-up">{drillError}</div>
+                  <button
+                    type="button"
+                    onClick={() => openIndustryDrill(drillIndustry, true)}
+                    className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold"
+                  >
+                    重试
+                  </button>
+                </div>
+              ) : drillStocks.length === 0 ? (
+                <div className="py-16 text-center text-xs text-[var(--text-muted)]">当前筛选条件下暂无成分股。</div>
+              ) : (
+                <table className="w-full text-xs sm:text-[13px] tabular-nums">
+                  <thead className="sticky top-0 bg-[var(--bg-surface)] z-10">
+                    <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                      <th className="py-2 pr-2">标的</th>
+                      <th className="py-2 pr-2 text-right">09:25 竞价</th>
+                      <th className="py-2 pr-2 text-right">竞价额</th>
+                      <th className="py-2 pr-2 text-right">竞昨比 / 量比</th>
+                      {drillData?.can_compare_live && <th className="py-2 pr-2 text-right">现价 / 较竞价</th>}
+                      <th className="py-2 text-right">自选</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
+                    {drillStocks.map((row) => {
+                      const watched = isWatched(row.code)
+                      return (
+                        <tr
+                          key={row.code}
+                          onClick={() => openStock(row.code)}
+                          className="hover:bg-[var(--bg-subtle)] cursor-pointer"
+                        >
+                          <td className="py-2.5 pr-2 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-bold text-[var(--text-primary)]">{row.name}</span>
+                              {row.limit_status === 'U' && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded badge-up font-bold">一字涨停</span>
+                              )}
+                              {row.limit_status === 'D' && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded badge-down font-bold">一字跌停</span>
+                              )}
+                              {row.boards && row.boards >= 2 && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded badge-up font-bold">{row.boards}板</span>
+                              )}
+                              {!row.trading && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded badge-neutral">停牌</span>
+                              )}
+                            </div>
+                            <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                              {row.code}
+                              {row.prev_boards >= 1 ? ` · 昨${row.prev_boards}板` : ''}
+                            </div>
+                          </td>
+                          <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                            <div className={`font-bold ${pctColorClass(row.auction_pct)}`}>{fmtPct(row.auction_pct)}</div>
+                            <div className="text-[11px] text-[var(--text-muted)]">{fmtNum(row.auction_price, 2)}</div>
+                          </td>
+                          <td className="py-2.5 pr-2 text-right font-semibold whitespace-nowrap">
+                            {row.auction_amount_yi != null ? `${fmtNum(row.auction_amount_yi, 2)}亿` : '—'}
+                          </td>
+                          <td className="py-2.5 pr-2 text-right whitespace-nowrap text-[var(--text-secondary)]">
+                            {row.auction_prev_ratio != null ? (
+                              <span className={row.auction_prev_ratio >= 10 ? 'text-up font-bold' : ''}>
+                                竞昨 {fmtNum(row.auction_prev_ratio, 1)}%
+                              </span>
+                            ) : row.volume_ratio != null ? (
+                              <span>量比 {fmtNum(row.volume_ratio, 1)}</span>
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          {drillData?.can_compare_live && (
+                            <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                              <div className="flex items-center justify-end gap-1">
+                                <span className={`font-bold ${pctColorClass(row.live_pct)}`}>{fmtPct(row.live_pct)}</span>
+                                {row.live_tag && (
+                                  <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${toneClass(row.live_tone)}`}>
+                                    {row.live_tag}
+                                  </span>
+                                )}
+                              </div>
+                              {row.delta_vs_auction != null && (
+                                <div className={`text-[11px] ${pctColorClass(row.delta_vs_auction)}`}>
+                                  较竞价 {fmtPct(row.delta_vs_auction)}
+                                </div>
+                              )}
+                            </td>
+                          )}
+                          <td className="py-2.5 text-right">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                toggleWatchlist(row.code)
+                              }}
+                              className="p-1 rounded-md hover:bg-[var(--bg-muted)]"
+                            >
+                              <Star className={`w-4 h-4 ${watched ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                            </button>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </aside>
+        </div>
       )}
     </div>
   )

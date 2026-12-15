@@ -207,6 +207,23 @@ def api_auction(request: Request) -> Response:
     return _json(auction_service.get_auction_hub(date_param=date_param, watchlist_codes=codes), cache_max_age=0)
 
 
+def api_auction_industry_stocks(request: Request) -> Response:
+    from urllib.parse import unquote
+    raw_name = request.path_params.get("industry_name", "")
+    industry_name = unquote(raw_name).strip()
+    date_param = (request.query_params.get("date") or "").strip() or None
+    force_refresh = request.query_params.get("refresh") == "1"
+    if force_refresh:
+        return _json(auction_service.get_auction_industry_stocks(industry_name, date_param=date_param), cache_max_age=0)
+    key = f"auction_ind:{date_param or 'latest'}:{industry_name}"
+    return _cached_json_response(
+        key,
+        5.0,
+        lambda: auction_service.get_auction_industry_stocks(industry_name, date_param=date_param),
+        cache_max_age=5,
+    )
+
+
 def api_themes(request: Request) -> Response:
     return _cached_json_response("themes:hub", 10.0, services.get_themes_hub, cache_max_age=15)
 
@@ -784,6 +801,7 @@ routes = [
     Route("/healthz", healthz, methods=["GET"]),
     Route("/api/v2/cockpit", api_cockpit, methods=["GET"]),
     Route("/api/v2/auction", api_auction, methods=["GET"]),
+    Route("/api/v2/auction/industry/{industry_name:str}", api_auction_industry_stocks, methods=["GET"]),
     Route("/api/v2/search", api_search, methods=["GET"]),
     Route("/api/v2/market", api_market, methods=["GET"]),
     Route("/api/v2/themes", api_themes, methods=["GET"]),

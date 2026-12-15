@@ -612,6 +612,21 @@ class TestApiV2(unittest.TestCase):
                 self.assertEqual(len(hub["radars"]["one_word_up"]), 1)
                 self.assertEqual(len(hub["radars"]["nuke_down"]), 1)
                 self.assertEqual(len(hub["personal"]["watchlist_auction"]), 1)
+                self.assertIn("all", hub["industries"])
+
+                # Industry constituent drilldown on frozen auction snapshot
+                drill = auction_service.get_auction_industry_stocks("酒店餐饮", date_param="20261215")
+                self.assertTrue(drill["ok"])
+                self.assertEqual(drill["industry"], "酒店餐饮")
+                self.assertEqual(drill["summary"]["count"], 1)
+                self.assertEqual(drill["stocks"][0]["code"], "000721.SZ")
+
+                from urllib.parse import quote
+                st_ind, data_ind = call_json("GET", f"/api/v2/auction/industry/{quote('电气设备')}?date=20261215&refresh=1")
+                self.assertEqual(st_ind, 200)
+                self.assertTrue(data_ind["ok"])
+                self.assertEqual(data_ind["stocks"][0]["code"], "300001.SZ")
+                self.assertEqual(data_ind["stocks"][0]["limit_status"], "U")
 
         st_a, data_a = call_json("GET", "/api/v2/auction")
         self.assertEqual(st_a, 200)
