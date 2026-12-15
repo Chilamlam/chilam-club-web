@@ -34,8 +34,8 @@ _key_cache_lock = threading.Lock()
 _key_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
 
 AGENT_TIERS: dict[str, dict[str, Any]] = {
-    "guest": {"label": "体验访客", "daily_limit": 60},
-    "free": {"label": "免费账号", "daily_limit": 120},
+    "guest": {"label": "体验访客", "daily_limit": 200},
+    "free": {"label": "免费账号", "daily_limit": 200},
     "basic": {"label": "基础会员", "daily_limit": 600},
     "pro": {"label": "进阶专业版", "daily_limit": 3000},
     "admin": {"label": "管理员", "daily_limit": 99999},
