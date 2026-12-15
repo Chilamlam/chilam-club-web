@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from typing import Any
 
 from starlette.requests import Request
@@ -217,7 +218,7 @@ def _rpc_error(req_id: Any, code: int, message: str, data: Any = None) -> dict[s
     return {"jsonrpc": "2.0", "id": req_id, "error": err}
 
 
-async def _handle_single_rpc(msg: dict[str, Any], base_url: str) -> dict[str, Any] | None:
+async def _handle_single_rpc(msg: dict[str, Any], base_url: str, ctx: dict[str, Any] | None = None) -> dict[str, Any] | None:
     req_id = msg.get("id")
     method = str(msg.get("method") or "")
     params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
@@ -263,8 +264,13 @@ async def _handle_single_rpc(msg: dict[str, Any], base_url: str) -> dict[str, An
         arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
         if name not in agent_core.TOOL_MAP:
             return _rpc_error(req_id, -32602, f"Unknown tool: {name}")
+        t0 = time.monotonic()
         try:
             result = await asyncio.to_thread(agent_core.dispatch_tool, name, arguments)
+            agent_auth.record_agent_call(
+                channel="mcp", tool=name, ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0,
+                ok=True, result=result, args=arguments,
+            )
             text = json.dumps(result, ensure_ascii=False)
             return _rpc_result(req_id, {
                 "content": [{"type": "text", "text": text}],
@@ -272,6 +278,10 @@ async def _handle_single_rpc(msg: dict[str, Any], base_url: str) -> dict[str, An
                 "isError": False,
             })
         except Exception as exc:
+            agent_auth.record_agent_call(
+                channel="mcp", tool=name, ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0,
+                ok=False, args=arguments, error=f"{type(exc).__name__}: {exc}",
+            )
             err_payload = {"ok": False, "tool": name, "error": f"{type(exc).__name__}: {exc}"}
             return _rpc_result(req_id, {
                 "content": [{"type": "text", "text": json.dumps(err_payload, ensure_ascii=False)}],
@@ -337,7 +347,7 @@ async def endpoint_mcp(request: Request) -> Response:
     elif isinstance(body, list) and any(isinstance(x, dict) and x.get("method") in ("tools/call", "resources/read") for x in body):
         calls_data = True
 
-    auth_err = _check_agent_auth(request, consume_quota=calls_data)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=calls_data)
     if auth_err:
         return auth_err
 
@@ -350,7 +360,7 @@ async def endpoint_mcp(request: Request) -> Response:
             if not isinstance(item, dict):
                 responses.append(_rpc_error(None, -32600, "Invalid Request"))
                 continue
-            r = await _handle_single_rpc(item, base_url)
+            r = await _handle_single_rpc(item, base_url, ctx)
             if r is not None:
                 responses.append(r)
         if not responses:
@@ -360,7 +370,7 @@ async def endpoint_mcp(request: Request) -> Response:
     if not isinstance(body, dict):
         return _json_resp(_rpc_error(None, -32600, "Invalid Request"), status_code=400)
 
-    r = await _handle_single_rpc(body, base_url)
+    r = await _handle_single_rpc(body, base_url, ctx)
     if r is None:
         return Response(status_code=202)
     return _json_resp(r)
@@ -404,7 +414,7 @@ def endpoint_agent_tools_schema(request: Request) -> JSONResponse:
 
 
 async def endpoint_agent_call_tool(request: Request) -> JSONResponse:
-    auth_err = _check_agent_auth(request, consume_quota=True)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     name = request.path_params["tool_name"]
@@ -421,10 +431,19 @@ async def endpoint_agent_call_tool(request: Request) -> JSONResponse:
     except Exception:
         return _json_resp({"ok": False, "error": "Invalid JSON body"}, status_code=400)
 
+    t0 = time.monotonic()
     try:
         res = await asyncio.to_thread(agent_core.dispatch_tool, name, args)
+        agent_auth.record_agent_call(
+            channel="rest_call", tool=name, ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0,
+            ok=True, result=res, args=args,
+        )
         return _json_resp(res)
     except Exception as exc:
+        agent_auth.record_agent_call(
+            channel="rest_call", tool=name, ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0,
+            ok=False, args=args, error=f"{type(exc).__name__}: {exc}",
+        )
         return _json_resp({"ok": False, "tool": name, "error": f"{type(exc).__name__}: {exc}"}, status_code=500)
 
 
@@ -609,6 +628,15 @@ async def endpoint_web_agent_revoke_key(request: Request) -> JSONResponse:
     return _json_resp({"ok": ok, "message": msg}, status_code=200 if ok else 400)
 
 
+async def endpoint_admin_agent_telemetry(request: Request) -> JSONResponse:
+    user = auth_web.current_user(request)
+    if not user or not user.get("is_admin"):
+        return _json_resp({"ok": False, "error": "需要管理员权限"}, status_code=403)
+    days = int(request.query_params.get("days", "7") or 7)
+    data = await asyncio.to_thread(agent_auth.get_agent_telemetry, days)
+    return _json_resp(data)
+
+
 def get_agent_routes() -> list[Route]:
     return [
         *agent_onboarding.get_onboarding_routes(),
@@ -627,4 +655,5 @@ def get_agent_routes() -> list[Route]:
         Route("/api/v2/agent/status", endpoint_web_agent_status, methods=["GET"]),
         Route("/api/v2/agent/keys", endpoint_web_agent_create_key, methods=["POST"]),
         Route("/api/v2/agent/keys/{key_id:str}", endpoint_web_agent_revoke_key, methods=["DELETE"]),
+        Route("/api/v2/admin/agent-telemetry", endpoint_admin_agent_telemetry, methods=["GET"]),
     ]

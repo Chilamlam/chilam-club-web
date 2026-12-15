@@ -27,7 +27,9 @@ import database
 CST = timezone(timedelta(hours=8))
 _BASE_CACHE = Path(os.environ.get("QP_CACHE_DIR") or (store.ROOT / "quantplay" / ".cache"))
 _QUOTA_DIR = _BASE_CACHE / "agent_quota"
+_AUDIT_DIR = _BASE_CACHE / "agent_audit"
 _quota_lock = threading.RLock()
+_audit_lock = threading.Lock()
 _key_cache_lock = threading.Lock()
 _key_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
 
@@ -357,3 +359,133 @@ def revoke_user_key(user_id: int, key_id: str) -> tuple[bool, str]:
     if isinstance(rows, list) and rows:
         return True, "密钥已吊销"
     return False, "未找到该有效密钥"
+
+
+# ==================== Lightweight Beta Audit Telemetry (JSONL) ====================
+
+def _summarize_args(args: dict[str, Any] | None) -> dict[str, Any]:
+    """Keep only tiny, non-sensitive diagnostic fields (never log API keys or long drafts)."""
+    if not isinstance(args, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for k in ("symbol", "pool", "trade_date", "asof", "action", "style", "theme", "query"):
+        v = args.get(k)
+        if v not in (None, ""):
+            out[k] = str(v)[:40]
+    wl = args.get("watchlist")
+    if isinstance(wl, list) and wl:
+        out["watchlist_n"] = len(wl)
+    elif isinstance(wl, str) and wl.strip():
+        out["watchlist_n"] = len([x for x in wl.split(",") if x.strip()])
+    return out
+
+
+def record_agent_call(
+    *,
+    channel: str,
+    tool: str,
+    ctx: dict[str, Any] | None,
+    elapsed_ms: float,
+    ok: bool = True,
+    result: dict[str, Any] | None = None,
+    args: dict[str, Any] | None = None,
+    error: str | None = None,
+) -> None:
+    """Append one compact JSONL telemetry event for beta observability (best-effort, never raises)."""
+    try:
+        now = datetime.now(CST)
+        day = now.strftime("%Y%m%d")
+        meta = (result or {}).get("meta") if isinstance(result, dict) else None
+        rec = {
+            "ts": now.strftime("%Y-%m-%d %H:%M:%S"),
+            "channel": channel,
+            "tool": tool,
+            "tier": (ctx or {}).get("tier") or "guest",
+            "caller": (ctx or {}).get("quota_key") or "guest:anon",
+            "ok": bool(ok),
+            "elapsed_ms": round(float(elapsed_ms), 1),
+            "freshness": (meta or {}).get("freshness_verdict") if isinstance(meta, dict) else None,
+            "quality": (meta or {}).get("data_quality") if isinstance(meta, dict) else None,
+            "args": _summarize_args(args),
+            "error": (str(error)[:180] if error else None),
+        }
+        line = json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n"
+        with _audit_lock:
+            _AUDIT_DIR.mkdir(parents=True, exist_ok=True)
+            with (_AUDIT_DIR / f"agent_calls_{day}.jsonl").open("a", encoding="utf-8") as fp:
+                fp.write(line)
+    except Exception:
+        pass
+
+
+def get_agent_telemetry(days: int = 7) -> dict[str, Any]:
+    """Aggregate beta usage telemetry for admin inspection."""
+    days = min(max(int(days or 7), 1), 30)
+    today = datetime.now(CST).date()
+    day_keys = [(today - timedelta(days=i)).strftime("%Y%m%d") for i in range(days)]
+
+    daily_trend: list[dict[str, Any]] = []
+    today_rows: list[dict[str, Any]] = []
+
+    for idx, dkey in enumerate(day_keys):
+        p = _AUDIT_DIR / f"agent_calls_{dkey}.jsonl"
+        rows: list[dict[str, Any]] = []
+        if p.is_file():
+            try:
+                for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
+                    if line.strip():
+                        rows.append(json.loads(line))
+            except Exception:
+                rows = []
+        if idx == 0:
+            today_rows = rows
+        daily_trend.append({
+            "date": f"{dkey[:4]}-{dkey[4:6]}-{dkey[6:]}",
+            "calls": len(rows),
+            "unique_callers": len({r.get("caller") for r in rows if r.get("caller")}),
+            "errors": sum(1 for r in rows if not r.get("ok")),
+        })
+
+    by_tool: dict[str, int] = {}
+    by_channel: dict[str, int] = {}
+    by_tier: dict[str, int] = {}
+    by_freshness: dict[str, int] = {}
+    top_symbols: dict[str, int] = {}
+    elapsed_vals: list[float] = []
+    errors_list: list[dict[str, Any]] = []
+
+    for r in today_rows:
+        t = str(r.get("tool") or "unknown")
+        by_tool[t] = by_tool.get(t, 0) + 1
+        ch = str(r.get("channel") or "unknown")
+        by_channel[ch] = by_channel.get(ch, 0) + 1
+        tr = str(r.get("tier") or "guest")
+        by_tier[tr] = by_tier.get(tr, 0) + 1
+        fr = str(r.get("freshness") or "n/a")
+        by_freshness[fr] = by_freshness.get(fr, 0) + 1
+        if r.get("elapsed_ms") is not None:
+            elapsed_vals.append(float(r["elapsed_ms"]))
+        sym = ((r.get("args") or {}).get("symbol") or "").strip()
+        if sym:
+            top_symbols[sym] = top_symbols.get(sym, 0) + 1
+        if not r.get("ok"):
+            errors_list.append(r)
+
+    return store.sanitize({
+        "generated_at": datetime.now(CST).strftime("%Y-%m-%d %H:%M:%S"),
+        "today": {
+            "date": f"{day_keys[0][:4]}-{day_keys[0][4:6]}-{day_keys[0][6:]}",
+            "total_calls": len(today_rows),
+            "unique_callers": len({r.get("caller") for r in today_rows if r.get("caller")}),
+            "error_count": len(errors_list),
+            "avg_elapsed_ms": round(sum(elapsed_vals) / len(elapsed_vals), 1) if elapsed_vals else 0.0,
+            "by_tool": dict(sorted(by_tool.items(), key=lambda kv: -kv[1])),
+            "by_channel": dict(sorted(by_channel.items(), key=lambda kv: -kv[1])),
+            "by_tier": dict(sorted(by_tier.items(), key=lambda kv: -kv[1])),
+            "by_freshness": dict(sorted(by_freshness.items(), key=lambda kv: -kv[1])),
+            "top_symbols": dict(sorted(top_symbols.items(), key=lambda kv: -kv[1])[:15]),
+            "recent_errors": errors_list[-15:],
+            "recent_calls": today_rows[-30:],
+        },
+        "daily_trend": list(reversed(daily_trend)),
+    })

@@ -9,13 +9,14 @@ user's first market review / stock dossier / backtest.
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse
 from starlette.routing import Route
 
-from api import agent_core, store
+from api import agent_auth, agent_core, store
 from api.store import ROOT
 
 
@@ -587,10 +588,14 @@ def _make_onboarding_prompts(base_url: str, api_key_hint: str = "") -> dict[str,
 
 
 def endpoint_agent_setup_md(request: Request) -> PlainTextResponse:
+    ctx, _ = agent_auth.authorize_agent_request(request, consume_quota=False)
+    agent_auth.record_agent_call(channel="onboarding", tool="agent-setup.md", ctx=ctx, elapsed_ms=0.5, ok=True)
     return PlainTextResponse(render_agent_setup_md(_base_url(request)), media_type="text/markdown; charset=utf-8")
 
 
 def endpoint_agent_client_py(request: Request) -> PlainTextResponse:
+    ctx, _ = agent_auth.authorize_agent_request(request, consume_quota=False)
+    agent_auth.record_agent_call(channel="onboarding", tool="client.py", ctx=ctx, elapsed_ms=0.5, ok=True)
     return PlainTextResponse(
         render_standalone_client_py(_base_url(request)),
         media_type="text/x-python; charset=utf-8",
@@ -613,29 +618,30 @@ def endpoint_onboarding_prompt(request: Request) -> JSONResponse:
 
 
 async def endpoint_brief_md(request: Request) -> PlainTextResponse | JSONResponse:
-    from api.agent_mcp import _check_agent_auth
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     td = request.query_params.get("date") or request.query_params.get("trade_date")
+    t0 = time.monotonic()
     md = await asyncio.to_thread(render_brief_md, td)
+    agent_auth.record_agent_call(channel="md", tool="brief.md", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, args={"trade_date": td})
     return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
 
 
 async def endpoint_stock_md(request: Request) -> PlainTextResponse | JSONResponse:
-    from api.agent_mcp import _check_agent_auth
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     sym = request.path_params["symbol"]
     inc_news = request.query_params.get("news", "0") == "1"
+    t0 = time.monotonic()
     md = await asyncio.to_thread(render_stock_md, sym, inc_news)
+    agent_auth.record_agent_call(channel="md", tool="stock.md", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, args={"symbol": sym})
     return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
 
 
 async def endpoint_abnormal_md(request: Request) -> PlainTextResponse | JSONResponse:
-    from api.agent_mcp import _check_agent_auth
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     sym = request.path_params["symbol"]
@@ -643,13 +649,14 @@ async def endpoint_abnormal_md(request: Request) -> PlainTextResponse | JSONResp
     idx_chg = float(request.query_params.get("index_chg", "0") or 0)
     daily_raw = request.query_params.get("daily_chg")
     daily_chg = float(daily_raw) if daily_raw not in (None, "") else None
+    t0 = time.monotonic()
     md = await asyncio.to_thread(render_abnormal_md, sym, asof, idx_chg, daily_chg)
+    agent_auth.record_agent_call(channel="md", tool="abnormal.md", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, args={"symbol": sym, "asof": asof})
     return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
 
 
 async def endpoint_backtest_md(request: Request) -> PlainTextResponse | JSONResponse:
-    from api.agent_mcp import _check_agent_auth
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     qp = request.query_params
@@ -667,13 +674,14 @@ async def endpoint_backtest_md(request: Request) -> PlainTextResponse | JSONResp
         "max_rank": int(qp["max_rank"]) if qp.get("max_rank") not in (None, "") else None,
         "cost_bps": float(qp.get("cost_bps", "25") or 25),
     }
+    t0 = time.monotonic()
     md = await asyncio.to_thread(render_backtest_md, args)
+    agent_auth.record_agent_call(channel="md", tool="backtest.md", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, args=args)
     return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
 
 
 async def endpoint_watch_md(request: Request) -> PlainTextResponse | JSONResponse:
-    from api.agent_mcp import _check_agent_auth
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     qp = request.query_params
@@ -685,7 +693,9 @@ async def endpoint_watch_md(request: Request) -> PlainTextResponse | JSONRespons
         "only_if_alert": qp.get("only_if_alert", "0") == "1",
         "reset_session": qp.get("reset", "0") == "1",
     }
+    t0 = time.monotonic()
     md = await asyncio.to_thread(render_watch_md, args)
+    agent_auth.record_agent_call(channel="md", tool="watch.md", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, args=args)
     return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
 
 

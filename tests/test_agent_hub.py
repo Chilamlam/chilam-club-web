@@ -464,9 +464,18 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
         self.assertIn("onboarding", body)
         self.assertIn("mcp_url", body)
 
-        # Unauthenticated key creation must return 401
+        # Unauthenticated key creation & admin telemetry must be rejected
         r_create = self.client.post("/api/v2/agent/keys", json={"name": "test"})
         self.assertEqual(r_create.status_code, 401)
+        r_tel = self.client.get("/api/v2/admin/agent-telemetry")
+        self.assertEqual(r_tel.status_code, 403)
+
+        # Telemetry aggregator records calls made in this test suite
+        from api import agent_auth
+        tel = agent_auth.get_agent_telemetry(days=3)
+        self.assertIn("today", tel)
+        self.assertIn("daily_trend", tel)
+        self.assertEqual(len(tel["daily_trend"]), 3)
 
         # Verify 09:26 auction timer & Caddy /mcp streaming config
         timer_txt = (ROOT / "deploy" / "chilam-intraday.timer").read_text(encoding="utf-8")
