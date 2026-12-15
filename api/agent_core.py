@@ -2312,6 +2312,11 @@ def get_intraday_watch(
                 rt_score = round_num(relay_temp.get("score"), 1)
                 rt_label = str(relay_temp.get("label") or "")
             live_relay_summary, _ = services._build_live_relay_summary(ladder_stocks, ladder_date, live_snap)
+        elif ladder_date == live_td and norm_date(derived.get("date")) == live_td:
+            eod_rt = derived.get("relay_temperature") if isinstance(derived, dict) else None
+            if isinstance(eod_rt, dict) and eod_rt.get("status") == "ok":
+                rt_score = round_num(eod_rt.get("score"), 1)
+                rt_label = str(eod_rt.get("label") or "")
 
     # 4. Load / compare against previous check for this session_id
     sid = str(session_id or "default").strip()[:64] or "default"
