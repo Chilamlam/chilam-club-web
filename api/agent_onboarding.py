@@ -59,6 +59,7 @@ python chilam_agent.py ping
 - `python chilam_agent.py abnormal --symbol 300703`（异动红线精确推演）
 - `python chilam_agent.py dossier --symbol 002242`（个股全息研报包）
 - `python chilam_agent.py backtest --pool rps --up-min 45 --horizons 1,3,5`（分体制事件研究回测）
+- `python chilam_agent.py watch --watchlist 300703,002242 --rule "300703:above=19.5,below=17.2"`（半实时盘中看盘哨兵；加 `--loop 300 --exit-on-alert` 可后台零 Token 盯盘，仅触警时退出唤醒你！）
 - `python chilam_agent.py lint --text "你的研报草稿"`（反幻觉与纪律质检）
 
 > 若你是 OpenAI / DeepSeek Function-Calling Harness，也可以直接拉取 `{base}/api/agent/v1/tools.json`（取 `openai_tools` 字段），并把所有工具调用 POST 到 `{base}/api/agent/v1/call/{{tool_name}}`。
@@ -70,10 +71,12 @@ python chilam_agent.py ping
 - 单股全息研报包：`{base}/api/agent/v1/stock/{{代码或名称}}.md`（例：`{base}/api/agent/v1/stock/300703.md`）
 - 个股异动红线与 5 日滚动表：`{base}/api/agent/v1/abnormal/{{代码或名称}}.md`（可选 `?index_chg=0&daily_chg=10`）
 - 战法池分体制回测：`{base}/api/agent/v1/backtest.md?pool=rps&up_min=45&horizons=1,3,5`
+- 半实时盘中看盘哨兵：`{base}/api/agent/v1/watch.md?watchlist=300703,002242&rules=300703:above=19.5,below=17.2`
 
 ---
 
 ## 第二步：必须遵守的投研纪律（请记住并在后续对话中始终执行）
+0. **【最高优先级铁律】时间诚实，严禁跨日张冠李戴**：每次拿到返回体后，**必须先检查 `meta.freshness_verdict`、`meta.trade_date`、`meta.clock_time` 和 `meta.agent_warning`**。只要 `freshness_verdict == "stale_archive"` 或存在 `agent_warning`，回答用户“今天/当前/最新”问题时，**必须在第一句话如实告知“当前站内数据仅更新至 YYYY-MM-DD（非今日盘面）”**，绝对禁止把历史归档日的数据说成“今天市场在炒什么”，也禁止把不同日期的模块数字拼成同一天的盘面！
 1. **先定体制再谈个股**：每次复盘或研讨个股前，先读市场体制与四维接力温度。
 2. **禁止心算异动红线**：凡涉及 10 日 100% / 30 日 200% / 3 日偏离阈值，必须调用本站异动接口，绝不自己估算。
 3. **严格防未来函数与诚实口径**：`null` 代表缺失而非 `0`；汇报回测时必须同时列出**样本数、覆盖率、交易成本和 `worst_5` 最差亏损案例**。
@@ -104,6 +107,7 @@ import argparse
 import json
 import os
 import sys
+import time
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -131,6 +135,10 @@ def _http_json(method: str, path: str, payload=None, *, base_url: str, api_key: 
 
 
 def main(argv=None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     p = argparse.ArgumentParser(description="Chilam Club Agent Client (Zero-Dependency)")
     p.add_argument("--base-url", default=os.environ.get("CHILAM_BASE_URL", DEFAULT_BASE_URL))
     p.add_argument("--api-key", default=os.environ.get("CHILAM_AGENT_API_KEY", ""))
@@ -181,6 +189,18 @@ def main(argv=None) -> int:
     p_lint = sub.add_parser("lint", help="Anti-hallucination discipline check on a draft")
     p_lint.add_argument("--text", required=True)
 
+    p_watch = sub.add_parser("watch", help="Semi-realtime intraday sentinel (supports zero-token --loop)")
+    p_watch.add_argument("--watchlist", default="", help="Comma-separated codes/names, e.g. 300703,002242")
+    p_watch.add_argument("--rule", action="append", default=[], help="Repeatable rule: '300703:above=19.5,below=17.2'")
+    p_watch.add_argument("--session-id", default="cli-watch")
+    p_watch.add_argument("--temp-delta", type=float, default=10.0)
+    p_watch.add_argument("--broken-rate", type=float, default=30.0)
+    p_watch.add_argument("--abnormal-room", type=float, default=2.0)
+    p_watch.add_argument("--no-live", action="store_true")
+    p_watch.add_argument("--only-if-alert", action="store_true")
+    p_watch.add_argument("--loop", type=int, default=0, help="Poll interval in seconds (e.g. 300 for 5-min watch)")
+    p_watch.add_argument("--exit-on-alert", action="store_true", help="Exit immediately when should_wake_agent is true")
+
     ns = p.parse_args(argv)
     base, key = ns.base_url.strip(), ns.api_key.strip()
 
@@ -214,6 +234,31 @@ def main(argv=None) -> int:
     elif ns.cmd == "lint":
         out = _http_json("POST", "/api/agent/v1/call/get_methodology_and_lint",
                          {{"action": "lint", "draft_text": ns.text}}, base_url=base, api_key=key)
+    elif ns.cmd == "watch":
+        wl = [x.strip() for x in ns.watchlist.split(",") if x.strip()]
+        payload = {{
+            "watchlist": wl,
+            "rules": ns.rule,
+            "session_id": ns.session_id,
+            "temp_delta_threshold": ns.temp_delta,
+            "broken_rate_threshold": ns.broken_rate,
+            "abnormal_room_pct": ns.abnormal_room,
+            "fetch_live_watchlist": not ns.no_live,
+            "only_if_alert": ns.only_if_alert or ns.loop > 0,
+        }}
+        if ns.loop <= 0:
+            out = _http_json("POST", "/api/agent/v1/call/get_intraday_watch", payload, base_url=base, api_key=key)
+        else:
+            while True:
+                out = _http_json("POST", "/api/agent/v1/call/get_intraday_watch", payload, base_url=base, api_key=key)
+                data = out.get("data") or {{}}
+                if data.get("should_wake_agent"):
+                    print(json.dumps(out, ensure_ascii=False, indent=2), flush=True)
+                    if ns.exit_on_alert:
+                        return 0
+                else:
+                    print(f"[watch] {{data.get('heartbeat') or '静默正常'}}", file=sys.stderr, flush=True)
+                time.sleep(max(ns.loop, 15))
     else:
         return 2
 
@@ -242,11 +287,12 @@ def render_brief_md(trade_date: str | None = None) -> str:
     td_data = tp.get("data") or {}
 
     lines = [
-        f"# Chilam Club 复盘简报（{rm.get('trade_date') or '最新'}）",
-        f"- 数据截止：`{rm.get('asof')}` | 模式：`{rm.get('session_mode')}` | 来源：`{rm.get('provenance')}`",
-        "",
-        "## 1. 市场体制与四维接力温度",
+        f"# Chilam Club 复盘简报（数据日：{rm.get('trade_date') or '最新'}）",
+        f"- 当前时钟：`{rm.get('clock_time')}` | 数据截止：`{rm.get('asof')}` | 新鲜度裁决：`{rm.get('freshness_verdict')}`（落后交易日：`{rm.get('lag_trading_days')}`）",
     ]
+    if rm.get("agent_warning"):
+        lines.extend(["", f"> **{rm['agent_warning']}**"])
+    lines.extend(["", "## 1. 市场体制与四维接力温度"])
 
     if rd.get("mode") == "historical_point_in_time":
         b = rd.get("breadth") or {}
@@ -274,7 +320,19 @@ def render_brief_md(trade_date: str | None = None) -> str:
         if mp.get("overlap_count") is not None:
             lines.append(f"- 主线延续度：Top10 概念与上日重合 `{mp['overlap_count']}/{mp.get('overlap_denominator', 10)}`")
 
-    lines.extend(["", "## 2. 当日涨停主线（同花顺归因 Top 8）"])
+    iht = td_data.get("intraday_hot_themes")
+    if isinstance(iht, dict) and iht.get("hot_industries"):
+        lines.extend(["", f"## 2. 盘中实时领涨方向（{iht.get('quote_time') or iht.get('data_date')}）"])
+        lines.append("| 行业方向 | 实时涨停 | 炸板 | 上涨占比 | 中位涨幅 | 领涨样本 |")
+        lines.append("| :--- | :---: | :---: | :---: | :---: | :--- |")
+        for row in iht["hot_industries"][:8]:
+            ldrs = ", ".join(f"{x['name']}({x['boards']}板)" for x in (row.get("leaders") or [])[:3]) or "—"
+            lines.append(
+                f"| {row['industry']} | {row['limit_up_count']} | {row['broken_count']} | "
+                f"{_fmt_val(row.get('up_ratio_pct'), '%')} | {_fmt_val(row.get('median_pct'), '%')} | {ldrs} |"
+            )
+
+    lines.extend(["", f"## {'3' if iht else '2'}. 收盘涨停主线（归档日 {td_data.get('eod_archive_date') or rm.get('trade_date')} · 同花顺归因 Top 8）"])
     themes = td_data.get("limit_themes") or []
     if themes:
         lines.append("| 题材 | 涨停家数 | 最高身位 | 领涨样本 |")
@@ -317,8 +375,12 @@ def render_stock_md(symbol: str, include_news: bool = False) -> str:
 
     lines = [
         f"# {d.get('name')} ({d.get('code')}) — 全息研报包",
-        f"- 数据日期：`{m.get('trade_date')}` | 所属行业：`{d.get('industry') or '未知'}`",
-        f"- 最新归档收盘：`{_fmt_val(q.get('local_close'))}`（涨跌幅 `{_fmt_val(q.get('local_pct_chg'), '%')}`，换手 `{_fmt_val(q.get('turnover_rate'), '%')}`，流通市值 `{_fmt_val(q.get('circ_mv_yi'), '亿')}`）",
+        f"- 当前时钟：`{m.get('clock_time')}` | 档案数据日期：`{m.get('trade_date')}` | 新鲜度：`{m.get('freshness_verdict')}` | 所属行业：`{d.get('industry') or '未知'}`",
+        f"- 最新归档收盘：`{_fmt_val(q.get('local_close'))}`（归档日 `{q.get('local_archive_date')}`，涨跌幅 `{_fmt_val(q.get('local_pct_chg'), '%')}`，换手 `{_fmt_val(q.get('turnover_rate'), '%')}`，流通市值 `{_fmt_val(q.get('circ_mv_yi'), '亿')}`）",
+    ]
+    if m.get("agent_warning"):
+        lines.extend(["", f"> **{m['agent_warning']}**"])
+    lines.extend([
         "",
         "## 1. 站内命中与池归属",
         f"- 标签：{', '.join(_fmt_tag(x) for x in (hits.get('badges') or [])) or '无'}",
@@ -328,7 +390,7 @@ def render_stock_md(symbol: str, include_news: bool = False) -> str:
         "## 2. 历史归档轨迹（防未来函数事实）",
         f"- 历史涨停归档次数：`{trail.get('limit_up_archive_count', 0)}` 次（历史最高 `{trail.get('max_archived_boards', 0)}` 板）",
         f"- 历史 RPS/突破入选次数：`{trail.get('scorecard_pick_count', 0)}` 次",
-    ]
+    ])
     if trail.get("recent_limit_ups"):
         rec = "; ".join(f"{x['date']}({x['limit_times']}板,{x['first_time']})" for x in trail["recent_limit_ups"][:6])
         lines.append(f"- 近期涨停记录：{rec}")
@@ -426,6 +488,68 @@ def render_backtest_md(args: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_watch_md(args: dict[str, Any]) -> str:
+    res = agent_core.dispatch_tool("get_intraday_watch", args)
+    m = res.get("meta") or {}
+    d = res.get("data") or {}
+    st = d.get("status") or {}
+    pulse = d.get("pulse") or {}
+    alerts = d.get("alerts") or []
+    wl = d.get("watchlist_board") or []
+
+    wake_badge = "🚨 触发告警（需要汇报）" if d.get("should_wake_agent") else "✅ 静默正常（无触发）"
+    lines = [
+        f"# Chilam Club 盘中看盘哨兵 — {wake_badge}",
+        f"- 北京时间：`{st.get('beijing_time')}` | 阶段：`{st.get('phase')}` | 建议窗口：`{st.get('recommended_anchor')}`",
+        f"- 全市场快照：`{st.get('snapshot_source')}` | 快照时刻：`{_fmt_val(st.get('snapshot_time'))}` | 过期标记：`{st.get('is_stale')}`",
+        "",
+    ]
+    if m.get("agent_warning"):
+        lines.extend([f"> **{m['agent_warning']}**", ""])
+
+    if alerts:
+        lines.append(f"## 1. 盘中异动告警（共 {len(alerts)} 条）")
+        for a in alerts:
+            sev = "🔴" if a.get("severity") == "high" else "🟠"
+            lines.append(f"- {sev} **{a.get('title')}**：{a.get('detail')}")
+        lines.append("")
+    else:
+        lines.append("## 1. 盘中异动告警\n- 当前无触发项，保持观察即可。\n")
+
+    if pulse:
+        rt = pulse.get("relay_temperature") or {}
+        lines.append("## 2. 当前盘面脉冲")
+        lines.append(
+            f"- 广度：涨 {_fmt_val(pulse.get('up'))} / 跌 {_fmt_val(pulse.get('down'))}（占比 {_fmt_val(pulse.get('up_ratio_pct'), '%')}） | "
+            f"涨停 {_fmt_val(pulse.get('limit_up'))} / 炸板 {_fmt_val(pulse.get('broken_count'))}（炸板率 {_fmt_val(pulse.get('broken_rate_pct'), '%')}） / 跌停 {_fmt_val(pulse.get('limit_down'))}"
+        )
+        if rt:
+            lines.append(f"- 四维接力温度：**{_fmt_val(rt.get('score'), '℃')} · {rt.get('label') or ''}**")
+        delta = pulse.get("delta_vs_prev")
+        if delta:
+            lines.append(
+                f"- 较上次巡检（{delta.get('elapsed_sec')}s 前）：温度变化 `{_fmt_val(delta.get('relay_temp_diff'), '℃')}`，"
+                f"涨停变化 `{_fmt_val(delta.get('limit_up_diff'))}`，跌停变化 `{_fmt_val(delta.get('limit_down_diff'))}`，炸板变化 `{_fmt_val(delta.get('broken_diff'))}`"
+            )
+        w_iht = pulse.get("intraday_hot_themes")
+        if isinstance(w_iht, dict) and w_iht.get("hot_industries"):
+            top_ind = "、".join(f"{x['industry']}({x['limit_up_count']}板)" for x in w_iht["hot_industries"][:5])
+            lines.append(f"- 盘中实时领涨方向：{top_ind}")
+        lines.append("")
+
+    if wl:
+        lines.extend(["## 3. 自选股盯盘状态", "| 代码 | 名称 | 现价 | 涨跌幅 | 状态 | 来源 | 异动触发价 |", "| :--- | :--- | :---: | :---: | :---: | :---: | :---: |"])
+        for row in wl:
+            lines.append(
+                f"| {row['code']} | {row['name']} | {_fmt_val(row.get('price'))} | {_fmt_val(row.get('pct_chg'), '%')} | "
+                f"{row.get('rule_status')} | {row.get('quote_source')} | {_fmt_val(row.get('abnormal_trigger_price'))} |"
+            )
+        lines.append("")
+
+    lines.append(f"> {agent_core.DISCLAIMER}")
+    return "\n".join(lines) + "\n"
+
+
 # ==================== HTTP Handlers ====================
 
 def _make_onboarding_prompts(base_url: str, api_key_hint: str = "") -> dict[str, Any]:
@@ -446,6 +570,11 @@ def _make_onboarding_prompts(base_url: str, api_key_hint: str = "") -> dict[str,
             "strategy_backtest": (
                 f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
                 f"接通后帮我做一次防未来函数回测：检验 rps 池前 20 名和 pool_10am_first 池在不同市场情绪档位下的 T+1 / T+3 / T+5 表现，重点告诉我哪些市场环境有效、哪些环境会亏大钱（附上最差亏损案例）。"
+            ),
+            "intraday_watch": (
+                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
+                f"然后用盘中看盘哨兵帮我盯盘：关注自选【把这里换成你的股票，例如 300703,002242】，"
+                f"设置条件【例如 300703:above=19.5,below=17.2】。请先查一次当前盘面脉冲和异动红线；如果支持后台盯盘，就用每 5 分钟零 Token 哨兵模式，只有触警或盘面突变时再叫我。"
             ),
         },
     }
@@ -536,6 +665,24 @@ async def endpoint_backtest_md(request: Request) -> PlainTextResponse | JSONResp
     return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
 
 
+async def endpoint_watch_md(request: Request) -> PlainTextResponse | JSONResponse:
+    from api.agent_mcp import _check_agent_auth
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    qp = request.query_params
+    args: dict[str, Any] = {
+        "watchlist": qp.get("watchlist"),
+        "rules": qp.get("rules"),
+        "session_id": qp.get("session_id") or "md-watch",
+        "fetch_live_watchlist": qp.get("live", "1") != "0",
+        "only_if_alert": qp.get("only_if_alert", "0") == "1",
+        "reset_session": qp.get("reset", "0") == "1",
+    }
+    md = await asyncio.to_thread(render_watch_md, args)
+    return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
+
+
 def get_onboarding_routes() -> list[Route]:
     return [
         Route("/agent-setup.md", endpoint_agent_setup_md, methods=["GET"]),
@@ -546,4 +693,5 @@ def get_onboarding_routes() -> list[Route]:
         Route("/api/agent/v1/stock/{symbol:str}.md", endpoint_stock_md, methods=["GET"]),
         Route("/api/agent/v1/abnormal/{symbol:str}.md", endpoint_abnormal_md, methods=["GET"]),
         Route("/api/agent/v1/backtest.md", endpoint_backtest_md, methods=["GET"]),
+        Route("/api/agent/v1/watch.md", endpoint_watch_md, methods=["GET"]),
     ]

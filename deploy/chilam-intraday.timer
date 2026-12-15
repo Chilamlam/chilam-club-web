@@ -2,6 +2,7 @@
 Description=Refresh the shared market snapshot every five trading minutes
 
 [Timer]
+OnCalendar=Mon..Fri *-*-* 09:26:00 Asia/Shanghai
 OnCalendar=Mon..Fri *-*-* 09:30,35,40,45,50,55:00 Asia/Shanghai
 OnCalendar=Mon..Fri *-*-* 10:00/5:00 Asia/Shanghai
 OnCalendar=Mon..Fri *-*-* 11:00,05,10,15,20,25,30:00 Asia/Shanghai

@@ -14,49 +14,25 @@ Supports:
 from __future__ import annotations
 
 import asyncio
-import hmac
 import json
-import os
 from typing import Any
 
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
-from api import agent_core, agent_onboarding, store
+from api import agent_auth, agent_core, agent_onboarding, auth_web, store
 
 SERVER_NAME = "chilam-club-agent"
 SERVER_VERSION = "0.1.0"
 SUPPORTED_MCP_VERSIONS = ("2025-03-26", "2024-11-05")
 
 
-# ==================== Lightweight Phase-1 Auth Guard ====================
+# ==================== Auth & Tiered Quota Guard ====================
 
-def _extract_api_key(request: Request) -> str:
-    auth_hdr = request.headers.get("authorization", "")
-    if auth_hdr.lower().startswith("bearer "):
-        return auth_hdr[7:].strip()
-    return (request.headers.get("x-api-key") or request.query_params.get("api_key") or "").strip()
-
-
-def _check_agent_auth(request: Request) -> JSONResponse | None:
-    """Optional shared-secret guard for Phase-1 preview.
-
-    When CHILAM_AGENT_API_KEY is unset (local dev), requests are allowed without a key.
-    When set (comma-separated keys supported), a matching Bearer or X-API-Key is required.
-    """
-    raw_keys = os.environ.get("CHILAM_AGENT_API_KEY", "").strip()
-    if not raw_keys:
-        return None
-    allowed = [k.strip() for k in raw_keys.split(",") if k.strip()]
-    provided = _extract_api_key(request)
-    if provided and any(hmac.compare_digest(provided, k) for k in allowed):
-        return None
-    return JSONResponse(
-        {"ok": False, "error": "Unauthorized: missing or invalid Agent API key (use Authorization: Bearer <key>)."},
-        status_code=401,
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+def _check_agent_auth(request: Request, *, consume_quota: bool = False) -> JSONResponse | None:
+    _, err = agent_auth.authorize_agent_request(request, consume_quota=consume_quota)
+    return err
 
 
 def _json_resp(payload: Any, status_code: int = 200) -> JSONResponse:
@@ -115,6 +91,14 @@ MCP_PROMPTS: list[dict[str, Any]] = [
             {"name": "hypothesis", "description": "要检验的具体研究假设。", "required": False},
         ],
     },
+    {
+        "name": "intraday_sentinel_watch",
+        "description": "半实时盘中哨兵巡检：检查接力温度突变、高标炸板/核按钮、严重异动贴线及用户自选触发/失效价位，只在真有异动时提醒。",
+        "arguments": [
+            {"name": "watchlist", "description": "逗号分隔的自选股代码或名称，如 300703,002242。", "required": False},
+            {"name": "rules", "description": "分号分隔的触发/失效规则，如 300703:above=19.5,below=17.2。", "required": False},
+        ],
+    },
 ]
 
 
@@ -132,13 +116,14 @@ def _render_llms_txt(base_url: str = "https://chilam.club") -> str:
         f"- **OpenAI / DeepSeek Function-Calling Tool Schema**: `{base}/api/agent/v1/tools.json`",
         f"- **Unified Tool Call Endpoint**: `POST {base}/api/agent/v1/call/{{tool_name}}`",
         "",
-        "## 核心工具清单（6 个高信噪比工具）",
+        "## 核心工具清单（7 个高信噪比工具）",
     ]
     for spec in agent_core.TOOL_SPECS:
         lines.append(f"- `{spec['name']}`: {spec['description']}")
     lines.extend([
         "",
         "## 强制数据口径与防幻觉规则（Agent 必须遵守）",
+        "0. **【最高优先级】时间诚实，禁止跨日张冠李戴**：先核对 `meta.freshness_verdict`、`meta.trade_date` 与 `meta.clock_time`。若为 `stale_archive` 或存在 `meta.agent_warning`，必须首句告知用户数据截止日期，绝不可把历史归档说成“今天实时盘面”。",
         "1. **先看体制再看个股**：任何复盘、个股研判或策略验证前，先调用 `get_market_regime` 确认当前生态。",
         "2. **严格防未来函数（Point-in-Time）**：传入历史 `trade_date` 时，工具仅读取当日及以前归档，绝不前填缺失值或偷看未来；`null` 表示缺失而非 `0`。",
         "3. **硬规则禁止心算**：凡涉及 10 日 100% / 30 日 200% / 3 日偏离异动边界，必须调用 `calc_abnormal_boundary`，严禁模型自行心算。",
@@ -204,6 +189,17 @@ def _build_mcp_prompt(name: str, args: dict[str, Any]) -> dict[str, Any]:
             f"4. 给出诚实的结论（哪些环境有效、哪些环境失效、是否存在一字板不可成交等样本边界），禁止夸大胜率。"
         )
         return {"description": "带市场体制过滤的策略假设检验", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
+
+    if name == "intraday_sentinel_watch":
+        wl = str(args.get("watchlist") or "").strip()
+        rl = str(args.get("rules") or "").strip()
+        text = (
+            f"请作为我的半实时盘中哨兵，调用 `get_intraday_watch(watchlist={wl!r}, rules={rl!r})` 检查当前盘面：\n"
+            f"1. 若 `should_wake_agent=false`，仅用一句话简短报平安（写明当前时段、最新快照时间与接力温度）；\n"
+            f"2. 若 `should_wake_agent=true`，逐条用大白话列出高优先级告警（情绪/炸板率突变、高标核按钮、异动贴线、自选触发或失效位），"
+            f"并对触警标的补查 `get_stock_dossier` 给出客观核对要点（严禁给出买卖建议）。"
+        )
+        return {"description": "半实时盘中哨兵巡检", "messages": [{"role": "user", "content": {"type": "text", "text": text}}]}
 
     raise KeyError(f"Unknown prompt: {name}")
 
@@ -309,12 +305,11 @@ async def _handle_single_rpc(msg: dict[str, Any], base_url: str) -> dict[str, An
 
 
 async def endpoint_mcp(request: Request) -> Response:
-    auth_err = _check_agent_auth(request)
-    if auth_err:
-        return auth_err
-
     base_url = str(request.base_url).rstrip("/")
     if request.method == "GET":
+        auth_err = _check_agent_auth(request, consume_quota=False)
+        if auth_err:
+            return auth_err
         return _json_resp({
             "service": SERVER_NAME,
             "version": SERVER_VERSION,
@@ -334,6 +329,17 @@ async def endpoint_mcp(request: Request) -> Response:
         body = await request.json()
     except Exception:
         return _json_resp(_rpc_error(None, -32700, "Parse error: invalid JSON"), status_code=400)
+
+    # Only charge daily quota when MCP request actually invokes tools/call or resources/read
+    calls_data = False
+    if isinstance(body, dict) and body.get("method") in ("tools/call", "resources/read"):
+        calls_data = True
+    elif isinstance(body, list) and any(isinstance(x, dict) and x.get("method") in ("tools/call", "resources/read") for x in body):
+        calls_data = True
+
+    auth_err = _check_agent_auth(request, consume_quota=calls_data)
+    if auth_err:
+        return auth_err
 
     # Support both single JSON-RPC object and batch array
     if isinstance(body, list):
@@ -398,7 +404,7 @@ def endpoint_agent_tools_schema(request: Request) -> JSONResponse:
 
 
 async def endpoint_agent_call_tool(request: Request) -> JSONResponse:
-    auth_err = _check_agent_auth(request)
+    auth_err = _check_agent_auth(request, consume_quota=True)
     if auth_err:
         return auth_err
     name = request.path_params["tool_name"]
@@ -504,6 +510,105 @@ async def endpoint_rest_methodology(request: Request) -> JSONResponse:
     return _json_resp(res)
 
 
+async def endpoint_rest_intraday_watch(request: Request) -> JSONResponse:
+    auth_err = _check_agent_auth(request)
+    if auth_err:
+        return auth_err
+    if request.method == "POST":
+        try:
+            raw = await request.body()
+            args = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+        except Exception:
+            return _json_resp({"ok": False, "error": "Invalid JSON body"}, status_code=400)
+        res = await asyncio.to_thread(agent_core.dispatch_tool, "get_intraday_watch", args if isinstance(args, dict) else {})
+        return _json_resp(res)
+    qp = request.query_params
+    args: dict[str, Any] = {
+        "watchlist": qp.get("watchlist"),
+        "rules": qp.get("rules"),
+        "session_id": qp.get("session_id") or "default",
+        "fetch_live_watchlist": qp.get("live", "1") != "0",
+        "only_if_alert": qp.get("only_if_alert", "0") == "1",
+        "reset_session": qp.get("reset", "0") == "1",
+    }
+    for qk, ak in (
+        ("temp_delta", "temp_delta_threshold"),
+        ("broken_rate", "broken_rate_threshold"),
+        ("abnormal_room", "abnormal_room_pct"),
+    ):
+        if qp.get(qk) not in (None, ""):
+            args[ak] = float(qp[qk])
+    res = await asyncio.to_thread(agent_core.dispatch_tool, "get_intraday_watch", args)
+    return _json_resp(res)
+
+
+# ==================== Web UI Personal API Key & Onboarding Status ====================
+
+async def endpoint_web_agent_status(request: Request) -> JSONResponse:
+    base_url = str(request.base_url).rstrip("/")
+    user = auth_web.current_user(request)
+    if not user:
+        ctx, _ = agent_auth.authorize_agent_request(request, consume_quota=False)
+        q_key = (ctx or {}).get("quota_key") or "guest:anon"
+        return _json_resp({
+            "logged_in": False,
+            "tier": "guest",
+            "quota": agent_auth.get_quota_status(q_key, "guest"),
+            "tiers": agent_auth.AGENT_TIERS,
+            "keys": [],
+            "key_table_ready": False,
+            "key_note": "登录后可生成个人专属密钥，享更高每日调用额度（免费 120 / 基础会员 600 / 专业版 3000 次/日）；未登录也可先用下方体验指令直接测试。",
+            "onboarding": agent_onboarding._make_onboarding_prompts(base_url),
+            "mcp_url": f"{base_url}/mcp",
+            "setup_url": f"{base_url}/agent-setup.md",
+            "tools_schema_url": f"{base_url}/api/agent/v1/tools.json",
+            "llms_txt_url": f"{base_url}/llms.txt",
+        })
+
+    profile = await asyncio.to_thread(auth_web.build_user_profile, user)
+    tier = agent_auth._tier_from_profile(profile)
+    keys, ready, note = await asyncio.to_thread(agent_auth.list_user_keys, user["user_id"])
+    return _json_resp({
+        "logged_in": True,
+        "tier": tier,
+        "quota": agent_auth.get_quota_status(f"user:{user['user_id']}", tier),
+        "tiers": agent_auth.AGENT_TIERS,
+        "keys": keys,
+        "key_table_ready": ready,
+        "key_note": note,
+        "onboarding": agent_onboarding._make_onboarding_prompts(base_url),
+        "mcp_url": f"{base_url}/mcp",
+        "setup_url": f"{base_url}/agent-setup.md",
+        "tools_schema_url": f"{base_url}/api/agent/v1/tools.json",
+        "llms_txt_url": f"{base_url}/llms.txt",
+    })
+
+
+async def endpoint_web_agent_create_key(request: Request) -> JSONResponse:
+    user = auth_web.current_user(request)
+    if not user:
+        return _json_resp({"ok": False, "error": "请先登录账号后再生成个人密钥"}, status_code=401)
+    try:
+        raw = await request.body()
+        body = json.loads(raw.decode("utf-8")) if raw.strip() else {}
+    except Exception:
+        body = {}
+    name = str(body.get("name") or "我的 Agent 密钥") if isinstance(body, dict) else "我的 Agent 密钥"
+    rec, err = await asyncio.to_thread(agent_auth.create_user_key, user["user_id"], name)
+    if err or not rec:
+        return _json_resp({"ok": False, "error": err or "创建失败"}, status_code=400)
+    return _json_resp({"ok": True, "key": rec})
+
+
+async def endpoint_web_agent_revoke_key(request: Request) -> JSONResponse:
+    user = auth_web.current_user(request)
+    if not user:
+        return _json_resp({"ok": False, "error": "请先登录账号"}, status_code=401)
+    key_id = request.path_params["key_id"]
+    ok, msg = await asyncio.to_thread(agent_auth.revoke_user_key, user["user_id"], key_id)
+    return _json_resp({"ok": ok, "message": msg}, status_code=200 if ok else 400)
+
+
 def get_agent_routes() -> list[Route]:
     return [
         *agent_onboarding.get_onboarding_routes(),
@@ -518,4 +623,8 @@ def get_agent_routes() -> list[Route]:
         Route("/api/agent/v1/stocks/{symbol:str}/dossier", endpoint_rest_stock_dossier, methods=["GET"]),
         Route("/api/agent/v1/backtest/event-study", endpoint_rest_event_study, methods=["POST"]),
         Route("/api/agent/v1/methodology", endpoint_rest_methodology, methods=["GET", "POST"]),
+        Route("/api/agent/v1/intraday/watch", endpoint_rest_intraday_watch, methods=["GET", "POST"]),
+        Route("/api/v2/agent/status", endpoint_web_agent_status, methods=["GET"]),
+        Route("/api/v2/agent/keys", endpoint_web_agent_create_key, methods=["POST"]),
+        Route("/api/v2/agent/keys/{key_id:str}", endpoint_web_agent_revoke_key, methods=["DELETE"]),
     ]

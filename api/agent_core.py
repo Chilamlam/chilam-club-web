@@ -13,11 +13,14 @@ strategy playbooks, and neutral-language guardrails:
 """
 from __future__ import annotations
 
+from datetime import datetime
 from functools import lru_cache
 import json
 import math
 from pathlib import Path
 import re
+import threading
+import time
 from typing import Any
 
 import numpy as np
@@ -67,6 +70,56 @@ def _fmt_date(raw: Any) -> str:
     return f"{d[:4]}-{d[4:6]}-{d[6:]}" if len(d) == 8 else str(raw or "")
 
 
+def _open_dates_raw() -> list[str]:
+    cal = load_json("data/trading_calendar.json", {})
+    raw_dates = cal.get("open_dates") or cal.get("dates") or cal.get("trading_days") or (cal if isinstance(cal, list) else [])
+    return sorted({norm_date(d) for d in raw_dates if len(norm_date(d)) == 8})
+
+
+def _expected_trade_date(now_bj: datetime | None = None) -> tuple[str, str]:
+    """Return (expected_live_or_eod_date, expected_eod_date) in YYYYMMDD per A-share calendar."""
+    now_bj = now_bj or services.beijing_now()
+    today = now_bj.strftime("%Y%m%d")
+    hm = now_bj.strftime("%H:%M")
+    cal = _open_dates_raw()
+    if not cal:
+        return today, today
+    le_today = [d for d in cal if d <= today]
+    lt_today = [d for d in cal if d < today]
+    prev_td = lt_today[-1] if lt_today else (le_today[-1] if le_today else today)
+    if today in cal:
+        # Before 09:25 market hasn't opened yet; after 15:10 EOD should be today
+        exp_live = today if hm >= "09:25" else prev_td
+        exp_eod = today if hm >= "15:10" else prev_td
+        return exp_live, exp_eod
+    latest_open = le_today[-1] if le_today else cal[-1]
+    return latest_open, latest_open
+
+
+def _trading_day_lag(data_date_raw: str, ref_date_raw: str) -> int | None:
+    d = norm_date(data_date_raw)
+    r = norm_date(ref_date_raw)
+    if len(d) != 8 or len(r) != 8:
+        return None
+    if d >= r:
+        return 0
+    cal = _open_dates_raw()
+    if not cal:
+        return None
+    return sum(1 for x in cal if d < x <= r)
+
+
+def _are_adjacent_trading_days(prev_raw: str, curr_raw: str) -> bool:
+    p = norm_date(prev_raw)
+    c = norm_date(curr_raw)
+    if len(p) != 8 or len(c) != 8 or p >= c:
+        return False
+    cal = _open_dates_raw()
+    if p in cal and c in cal:
+        return cal.index(c) - cal.index(p) == 1
+    return False
+
+
 def _envelope(
     data: Any,
     *,
@@ -76,15 +129,57 @@ def _envelope(
     caveats: list[str] | None = None,
     data_quality: str = "complete",
     session_mode: str | None = None,
+    freshness_verdict: str | None = None,
+    agent_warning: str | None = None,
+    is_live_data: bool = False,
 ) -> dict[str, Any]:
-    sess = session_mode or services._session_mode().get("mode") or "postmarket"
+    now_bj = services.beijing_now()
+    clock_str = now_bj.strftime("%Y-%m-%d %H:%M:%S")
+    sess = session_mode or services._session_mode(now_bj).get("mode") or "postmarket"
+    td_raw = norm_date(trade_date)
+    exp_live, exp_eod = _expected_trade_date(now_bj)
+    ref_td = exp_live if (sess == "intraday" or is_live_data) else exp_eod
+    lag = _trading_day_lag(td_raw, ref_td) if td_raw else None
+
+    # Auto-classify freshness unless explicitly supplied (e.g. historical_pit / reference_only)
+    if freshness_verdict is None:
+        if sess == "historical_pit":
+            freshness_verdict = "historical_pit"
+        elif not td_raw:
+            freshness_verdict = "reference_only"
+        elif is_live_data and lag == 0:
+            freshness_verdict = "current_live"
+        elif lag == 0:
+            freshness_verdict = "current_eod"
+        else:
+            freshness_verdict = "stale_archive"
+
+    is_current = freshness_verdict in ("current_live", "current_eod")
+    warn = agent_warning
+    if warn is None and freshness_verdict == "stale_archive" and td_raw:
+        lag_txt = f"（落后 {lag} 个交易日）" if lag is not None and lag > 0 else ""
+        warn = (
+            f"⚠️ 时效警告：当前北京时间 {clock_str}，本结果数据仅更新至 {_fmt_date(td_raw)}{lag_txt}，"
+            f"并非当前交易日（{_fmt_date(ref_td)}）实时盘面！回复用户时必须在首句明示数据日期，严禁将历史归档说成“今天”。"
+        )
+
+    eff_quality = data_quality
+    if freshness_verdict == "stale_archive" and eff_quality == "complete":
+        eff_quality = "stale"
+
     return sanitize({
         "meta": {
-            "asof": asof,
-            "trade_date": _fmt_date(trade_date),
+            "clock_time": clock_str,
+            "asof": asof or _fmt_date(td_raw),
+            "trade_date": _fmt_date(td_raw),
+            "expected_trade_date": _fmt_date(ref_td),
+            "lag_trading_days": lag,
+            "is_current_day": is_current,
+            "freshness_verdict": freshness_verdict,
             "session_mode": sess,
-            "data_quality": data_quality,
+            "data_quality": eff_quality,
             "provenance": provenance,
+            "agent_warning": warn,
             "caveats": caveats or [],
             "disclaimer": DISCLAIMER,
         },
@@ -256,93 +351,290 @@ def get_market_regime(trade_date: str | None = None, include_capital: bool = Tru
             session_mode="historical_pit",
         )
 
-    # Latest / live branch
-    cockpit = services.get_cockpit([])
-    mkt = services.get_market_overview()
-    themes = services.get_themes_hub()
+    # Latest / live branch — strictly enforce date alignment, NEVER mix stale intraday with EOD!
+    now_bj = services.beijing_now()
+    sess = services._session_mode(now_bj)
+    is_trading = str(sess.get("phase") or "") in ("集合竞价", "交易中")
+    exp_live, _ = _expected_trade_date(now_bj)
 
-    thermo = cockpit.get("thermometer") or {}
-    derived = mkt.get("derived") or {}
-    relay = mkt.get("relay_temperature") or {}
-    rot = themes.get("rotation") or {}
-    ind_sig = themes.get("industry_signal") or {}
-    pub = cockpit.get("publication") or {}
-    asof_raw = norm_date(thermo.get("date") or pub.get("asof_raw") or latest_avail)
+    live_snap = services.live_mod.read_file("market-live.json")
+    live_td, live_qt, live_map = services._live_stock_map(live_snap)
+    live_stale, live_age_min = _compute_staleness(live_qt, live_td, now_bj, is_trading)
+    # A snapshot is valid live ONLY if its trade_date matches expected current trading day and is not stale
+    live_is_valid = bool(live_map) and bool(live_td) and (live_td == exp_live) and (not live_stale)
+
+    derived = load_json("data/sentiment/derived.json", {})
+    ladder = load_json("data/limit_ladder.json", {})
+    ladder_date = norm_date(ladder.get("date"))
+    rot = load_json("data/sector_rotation/analysis.json", {})
+    ind_sig = load_json("data/industry_signal/signal.json", {})
+    pub = services._publication_overview()
+    eod_date_raw = norm_date(derived.get("date") or ladder_date or pub.get("asof_raw") or latest_avail)
+
+    stale_intraday_snapshot = None
+    if live_map and not live_is_valid:
+        stale_intraday_snapshot = {
+            "trade_date": _fmt_date(live_td),
+            "quote_time": live_qt or None,
+            "age_min": live_age_min,
+            "ignored_reason": (
+                f"本地盘中快照停留在 {_fmt_date(live_td)} {live_qt[-8:] if len(live_qt) >= 8 else ''}，"
+                f"并非当前预期交易日 {_fmt_date(exp_live)}，已隔离防止跨日混算。"
+            ),
+        }
+
+    # Build thermometer strictly from EITHER verified current live snapshot OR consistent EOD archive
+    if live_is_valid:
+        s_live = (live_snap or {}).get("summary") or {}
+        up_c = s_live.get("up")
+        dn_c = s_live.get("down")
+        tot_c = (int(up_c) + int(dn_c)) if (up_c is not None and dn_c is not None) else 0
+        up_r = round_num(int(up_c) / tot_c * 100.0, 1) if tot_c > 0 else None
+        amt_yi = round_num(s_live.get("amount_yi"), 2)
+        is_partial_day = bool(live_qt and live_qt[11:16] < "15:00")
+        thermometer = {
+            "data_date": _fmt_date(live_td),
+            "quote_time": live_qt,
+            "is_live": True,
+            "is_intraday_partial_volume": is_partial_day,
+            "up": int(up_c) if up_c is not None else None,
+            "down": int(dn_c) if dn_c is not None else None,
+            "up_ratio_pct": up_r,
+            "limit_up": s_live.get("limit_up"),
+            "limit_down": s_live.get("limit_down"),
+            "broken": s_live.get("broken"),
+            "amount_yi": amt_yi,
+            "vol_ratio_20d": None if is_partial_day else (breadth_map.get(live_td) or {}).get("vol_ratio_20d"),
+            "median_pct": round_num(s_live.get("median_pct"), 2),
+        }
+        # Only compute live relay temperature if yesterday's ladder is the EXACT adjacent trading day!
+        if _are_adjacent_trading_days(ladder_date, live_td):
+            relay = services._resolve_relay_temperature(
+                derived, ladder.get("stocks") or [], ladder_date, live_snap, use_live=True, is_closing_snapshot=False
+            )
+        else:
+            relay = None
+        primary_td = live_td
+        primary_asof = live_qt or _fmt_date(live_td)
+    else:
+        b_eod = breadth_map.get(eod_date_raw) or {}
+        thermometer = {
+            "data_date": _fmt_date(eod_date_raw),
+            "quote_time": None,
+            "is_live": False,
+            "is_intraday_partial_volume": False,
+            "up": b_eod.get("up"),
+            "down": b_eod.get("down"),
+            "up_ratio_pct": b_eod.get("up_ratio_pct"),
+            "limit_up": b_eod.get("limit_up"),
+            "limit_down": b_eod.get("limit_down"),
+            "broken": None,
+            "amount_yi": b_eod.get("amount_yi"),
+            "vol_ratio_20d": b_eod.get("vol_ratio_20d"),
+            "median_pct": b_eod.get("median_pct"),
+        }
+        # Strictly EOD relay_temperature (never cross-join stale 12/08 live snap onto 12/02 ladder!)
+        eod_rt = derived.get("relay_temperature") if isinstance(derived, dict) else None
+        relay = eod_rt if (isinstance(eod_rt, dict) and eod_rt.get("status") == "ok") else None
+        primary_td = eod_date_raw
+        primary_asof = _fmt_date(eod_date_raw)
+
+    # Compact promotion rates (drop per-stock 44-item member lists to save ~80% tokens)
+    raw_promo = derived.get("promotion") or {}
+    compact_promo = None
+    if isinstance(raw_promo, dict):
+        compact_rates = {}
+        for rk, rv in (raw_promo.get("rates") or {}).items():
+            if isinstance(rv, dict):
+                compact_rates[rk] = {
+                    "base": rv.get("base"),
+                    "promoted": rv.get("promoted"),
+                    "not_promoted": rv.get("not_promoted"),
+                    "rate_pct": round_num(float(rv["rate"]) * 100.0, 1) if rv.get("rate") is not None else None,
+                }
+        compact_promo = {
+            "status": raw_promo.get("status"),
+            "prev_date": _fmt_date(raw_promo.get("prev_date")),
+            "date": _fmt_date(raw_promo.get("date")),
+            "rates": compact_rates,
+        }
+
+    rt_components = None
+    if isinstance(relay, dict) and isinstance(relay.get("components"), dict):
+        rt_components = {
+            ck: {"score": round_num(cv.get("score"), 1), "weight": cv.get("weight")}
+            for ck, cv in relay["components"].items()
+            if isinstance(cv, dict)
+        }
+
+    phase_eod = (derived.get("phase") or {}).get("name") if isinstance(derived.get("phase"), dict) else derived.get("phase")
+    promo_12 = ((compact_promo or {}).get("rates") or {}).get("1进2", {}).get("rate_pct")
+    prem_med = round_num((derived.get("premium") or {}).get("median_pct"), 2) if isinstance(derived.get("premium"), dict) else None
+    plain_read = services._plain_market_read(
+        thermometer.get("up_ratio_pct"),
+        thermometer.get("vol_ratio_20d"),
+        str(phase_eod or ""),
+        promo_12,
+        prem_med,
+        rot.get("overlap_count"),
+        relay_temp=relay,
+    )
 
     data: dict[str, Any] = {
-        "mode": "latest_live_or_eod",
-        "session": cockpit.get("session") or {},
-        "plain_read": cockpit.get("plain_read") or {},
-        "thermometer": {
-            "date": thermo.get("date"),
-            "is_live": bool(thermo.get("is_live")),
-            "up": thermo.get("up"),
-            "down": thermo.get("down"),
-            "up_ratio_pct": thermo.get("up_ratio"),
-            "limit_up": thermo.get("limit_up"),
-            "limit_down": thermo.get("limit_down"),
-            "amount_yi": thermo.get("amount_yi"),
-            "vol_ratio_20d": thermo.get("vol_ratio"),
-            "median_pct": thermo.get("median_pct"),
-        },
+        "mode": "current_live" if live_is_valid else "eod_archive",
+        "session": sess,
+        "stale_intraday_snapshot": stale_intraday_snapshot,
+        "plain_read": plain_read,
+        "thermometer": thermometer,
         "relay_temperature": {
+            "data_date": _fmt_date(relay.get("date") or primary_td),
             "score": relay.get("score"),
             "label": relay.get("label"),
             "tone": relay.get("tone"),
-            "is_live": relay.get("is_live"),
+            "phase": relay.get("phase") or phase_eod,
+            "is_live": bool(live_is_valid and relay.get("is_live")),
             "summary": relay.get("summary"),
-            "dimensions": relay.get("dimensions"),
+            "dimensions": rt_components,
         } if isinstance(relay, dict) and relay.get("status") == "ok" else None,
         "sentiment_cycle": {
-            "date": _fmt_date(derived.get("date")),
-            "phase": (derived.get("phase") or {}).get("name") if isinstance(derived.get("phase"), dict) else derived.get("phase"),
-            "promotion": derived.get("promotion"),
+            "data_date": _fmt_date(derived.get("date")),
+            "phase": phase_eod,
+            "promotion": compact_promo,
             "premium": derived.get("premium"),
             "ladder_gap": derived.get("ladder_gap"),
         },
         "mainline_persistence": {
-            "date": rot.get("date"),
+            "data_date": _fmt_date(rot.get("date")),
             "overlap_count": rot.get("overlap_count"),
-            "overlap_denominator": rot.get("overlap_denominator"),
-            "top_median_pct": rot.get("top_median_pct"),
-            "universe_median_pct": rot.get("universe_median_pct"),
+            "overlap_denominator": rot.get("overlap_denominator") or 10,
+            "top_median_pct": round_num(rot.get("top_median_pct"), 2),
+            "universe_median_pct": round_num(rot.get("universe_median_pct"), 2),
             "top5_concepts": (rot.get("top") or [])[:5],
+            "industry_signal_date": _fmt_date(ind_sig.get("date")),
             "industry_signal_hits": (ind_sig.get("picks") or [])[:8],
         },
     }
 
     if include_capital:
         funding = load_json("data/funding/status.json", {})
-        etf_flows = mkt.get("etf_flows") or {}
-        futures = mkt.get("futures_basis") or {}
+        etf_flows_raw = load_json("data/observatory/etf_flows.json", {})
+        mkt_etf = services.get_market_overview().get("etf_flows") if etf_flows_raw else None
+        compact_etf = None
+        if isinstance(mkt_etf, dict):
+            etf_items = [x for x in (mkt_etf.get("items") or []) if isinstance(x, dict) and x.get("flow_yi") is not None]
+            top_in = sorted([x for x in etf_items if float(x["flow_yi"]) > 0], key=lambda x: -float(x["flow_yi"]))[:4]
+            top_out = sorted([x for x in etf_items if float(x["flow_yi"]) < 0], key=lambda x: float(x["flow_yi"]))[:4]
+            compact_etf = {
+                "data_date": _fmt_date(mkt_etf.get("date")),
+                "covered": mkt_etf.get("covered"),
+                "total": mkt_etf.get("total"),
+                "net_flow_yi": mkt_etf.get("net_flow_yi"),
+                "top_inflows": top_in,
+                "top_outflows": top_out,
+            }
+        futures = load_json("data/observatory/futures.json", {})
         cta = load_json("data/observatory/cta_positions.json", {})
         data["capital_flows"] = {
             "margin_funding": {
-                "date": _fmt_date(funding.get("date")),
+                "data_date": _fmt_date(funding.get("date")),
                 "balance_yi": round_num(funding.get("rzye_yi") or funding.get("total_yi"), 2),
                 "change_yi": round_num(funding.get("chg_yi") or funding.get("delta_yi"), 2),
                 "status": funding.get("status"),
             } if funding else None,
-            "wide_etf_flows": etf_flows if isinstance(etf_flows, dict) else None,
-            "futures_basis_date": futures.get("date") if isinstance(futures, dict) else None,
+            "wide_etf_flows": compact_etf,
+            "futures_basis_date": _fmt_date(futures.get("date")) if isinstance(futures, dict) else None,
             "cta_updated_at": cta.get("updated_at") if isinstance(cta, dict) else None,
         }
 
     caveats = [
         "状态标签与接力温度仅描述客观盘面结构特征，不构成择时或买卖信号。",
     ]
+    if stale_intraday_snapshot:
+        caveats.append(stale_intraday_snapshot["ignored_reason"])
+    if live_is_valid and not _are_adjacent_trading_days(ladder_date, live_td):
+        caveats.append(f"连板天梯归档日({_fmt_date(ladder_date)})与当日({_fmt_date(live_td)})不相邻，已禁用跨日接力温度推算。")
     stale = [m["label"] for m in (pub.get("modules") or []) if m.get("stale")]
     if stale:
-        caveats.append(f"部分模块日期滞后（{', '.join(stale)}），交叉判断时请注意数据日期对齐。")
+        caveats.append(f"部分模块日期滞后（{', '.join(stale)}），交叉判断时请逐项核对各自的 data_date。")
 
     return _envelope(
         data,
-        asof=str((cockpit.get("session") or {}).get("beijing_time") or _fmt_date(asof_raw)),
-        trade_date=asof_raw,
-        provenance="live_and_eod_structured_snapshot",
-        data_quality="partial" if stale else "complete",
+        asof=primary_asof,
+        trade_date=primary_td,
+        provenance="current_live_snapshot" if live_is_valid else "latest_eod_archive",
+        data_quality="partial" if (stale or stale_intraday_snapshot) else "complete",
         caveats=caveats,
+        is_live_data=live_is_valid,
     )
+
+
+def _extract_intraday_hot_themes(live_snap: dict[str, Any] | None, *, is_valid_live: bool, limit: int = 10) -> dict[str, Any] | None:
+    """Aggregate live intraday leading industries & limit-up leaders from fresh market-live.json."""
+    if not is_valid_live or not isinstance(live_snap, dict) or not live_snap.get("stocks"):
+        return None
+    live_td = norm_date(live_snap.get("trade_date"))
+    quote_time = str(live_snap.get("quote_time") or "")[:19].replace("T", " ")
+
+    by_ind: dict[str, dict[str, Any]] = {}
+    high_boards: list[dict[str, Any]] = []
+    total_zt = 0
+    total_zb = 0
+
+    for row in live_snap.get("stocks") or []:
+        if not isinstance(row, dict):
+            continue
+        ind = str(row.get("industry") or "").strip() or "其他"
+        pct = round_num(row.get("pct_chg"), 2)
+        amt = float(row.get("amount_yi") or 0.0)
+        ls = str(row.get("limit_status") or "").upper()
+        boards = int(row.get("boards") or 0)
+        code = norm_symbol(row.get("ts_code") or row.get("code") or "")
+        name = str(row.get("name") or code)
+
+        b = by_ind.setdefault(ind, {"industry": ind, "pcts": [], "up": 0, "total": 0, "zt": 0, "zb": 0, "amt_yi": 0.0, "leaders": []})
+        b["total"] += 1
+        b["amt_yi"] += amt
+        if pct is not None:
+            b["pcts"].append(pct)
+            if pct > 0:
+                b["up"] += 1
+        if ls == "U":
+            total_zt += 1
+            b["zt"] += 1
+            b["leaders"].append({"code": code, "name": name, "boards": max(boards, 1), "pct_chg": pct})
+            if boards >= 2:
+                high_boards.append({"code": code, "name": name, "industry": ind, "boards": boards, "pct_chg": pct})
+        elif ls == "Z":
+            total_zb += 1
+            b["zb"] += 1
+
+    ranked = []
+    for b in by_ind.values():
+        if b["total"] == 0:
+            continue
+        med_pct = round_num(float(np.median(b["pcts"])), 2) if b["pcts"] else None
+        up_r = round_num(b["up"] / b["total"] * 100.0, 1)
+        b["leaders"].sort(key=lambda x: (-x["boards"], -(x["pct_chg"] or 0)))
+        ranked.append({
+            "industry": b["industry"],
+            "limit_up_count": b["zt"],
+            "broken_count": b["zb"],
+            "up_ratio_pct": up_r,
+            "median_pct": med_pct,
+            "amount_yi": round_num(b["amt_yi"], 2),
+            "leaders": b["leaders"][:4],
+        })
+    ranked.sort(key=lambda x: (-x["limit_up_count"], -(x["median_pct"] or -999), -(x["amount_yi"] or 0)))
+    high_boards.sort(key=lambda x: (-x["boards"], -(x["pct_chg"] or 0)))
+
+    return {
+        "data_date": _fmt_date(live_td),
+        "quote_time": quote_time or None,
+        "total_limit_up": total_zt,
+        "total_broken": total_zb,
+        "hot_industries": ranked[:limit],
+        "live_high_boards": high_boards[:12],
+    }
 
 
 # ==================== TOOL 2: get_theme_and_pools ====================
@@ -517,9 +809,43 @@ def get_theme_and_pools(
     if is_hist and not ep_raw and not th_raw:
         caveats.append(f"历史日期 {_fmt_date(req_d)} 无归档文件；可用晚间池日期最近 10 个: {ep_hist_dates[:10]}。")
 
+    # Pre-aggregate compound THS tags (split by '+' / '、') so Agents immediately see hot themes
+    kw_buckets: dict[str, dict[str, Any]] = {}
+    for g in theme_groups:
+        raw_t = str(g.get("theme") or "")
+        parts = [p.strip() for p in re.split(r"[+、/]", raw_t) if p.strip() and p.strip() != "其他"]
+        for kw_tag in parts:
+            b = kw_buckets.setdefault(kw_tag, {"keyword": kw_tag, "count": 0, "max_height": 0, "leaders": []})
+            b["count"] += int(g.get("count") or 0)
+            mh = int(g.get("max_height") or 0)
+            if mh > b["max_height"]:
+                b["max_height"] = mh
+            ldr = g.get("leader") or {}
+            if ldr.get("name") and len(b["leaders"]) < 4:
+                b["leaders"].append(f"{ldr['name']}({ldr.get('limit_times', 1)}板)")
+    theme_keyword_rank = sorted(
+        kw_buckets.values(),
+        key=lambda x: (-x["count"], -x["max_height"], x["keyword"]),
+    )[:15]
+
+    # Include live intraday hot industries when latest and today's 5-min snapshot is genuinely fresh
+    intraday_hot_themes = None
+    if not is_hist:
+        now_bj = services.beijing_now()
+        exp_live, _ = _expected_trade_date(now_bj)
+        is_trading = str(services._session_mode(now_bj).get("phase") or "") in ("集合竞价", "交易中")
+        lsnap = services.live_mod.read_file("market-live.json")
+        ltd, lqt, lmap = services._live_stock_map(lsnap)
+        lstale, _ = _compute_staleness(lqt, ltd, now_bj, is_trading)
+        lvalid = bool(lmap) and bool(ltd) and (ltd == exp_live) and (not lstale)
+        intraday_hot_themes = _extract_intraday_hot_themes(lsnap, is_valid_live=lvalid, limit=min(limit, 12))
+
     return _envelope(
         {
+            "intraday_hot_themes": intraday_hot_themes,
+            "eod_archive_date": _fmt_date(used_date),
             "theme_source": theme_source_note,
+            "theme_keyword_rank": theme_keyword_rank,
             "limit_themes": theme_groups[:limit],
             "ladder_by_height": sorted_ladder,
             "strategy_pools": pools_out,
@@ -824,17 +1150,26 @@ def get_stock_dossier(
     name = (local_info or {}).get("name") or ts_code
     industry = (local_info or {}).get("industry") or ""
 
-    # 1. Merge latest market-live.json snapshot if available (zero network cost)
+    # 1. Merge latest market-live.json snapshot ONLY with explicit staleness tagging (never mask old dates!)
+    now_bj = services.beijing_now()
+    exp_live, _ = _expected_trade_date(now_bj)
     live_snap = services.live_mod.read_file("market-live.json")
-    live_td, _, live_map = services._live_stock_map(live_snap)
+    live_td, live_qt, live_map = services._live_stock_map(live_snap)
+    live_is_today = bool(live_td and live_td == exp_live)
     live_row = live_map.get(ts_code) or live_map.get(short)
+    ladder = load_json("data/limit_ladder.json", {})
+    eod_anchor_date = norm_date(ladder.get("date") or load_json("data/evening_plan/latest.json", {}).get("date"))
     quote_block: dict[str, Any] = {
+        "local_archive_date": _fmt_date(eod_anchor_date),
         "local_close": (local_info or {}).get("close"),
         "local_pct_chg": (local_info or {}).get("pct_chg"),
         "turnover_rate": (local_info or {}).get("turnover_rate"),
         "circ_mv_yi": (local_info or {}).get("circ_mv_yi"),
         "live_snapshot": {
             "trade_date": _fmt_date(live_td),
+            "quote_time": live_qt or None,
+            "is_current_day": live_is_today,
+            "is_stale": not live_is_today,
             "price": live_row.get("price"),
             "pct_chg": live_row.get("pct_chg"),
             "limit_status": live_row.get("limit_status"),
@@ -959,8 +1294,8 @@ def get_stock_dossier(
         except Exception as exc:
             lhb_block = {"error": str(exc)}
 
-    # Check AI mining cache if already computed
-    asof_raw = norm_date(live_td or ladder_date or ep.get("date"))
+    # Anchor dossier trade_date to live_td ONLY if live_td is genuinely current; otherwise EOD archive date!
+    asof_raw = norm_date((live_td if live_is_today else None) or ladder_date or ep.get("date"))
     dossier = {
         "found": True,
         "code": ts_code,
@@ -989,9 +1324,10 @@ def get_stock_dossier(
     }
     return _envelope(
         dossier,
-        asof=_fmt_date(asof_raw),
+        asof=(live_qt if live_is_today and live_qt else _fmt_date(asof_raw)),
         trade_date=asof_raw,
         provenance="stock_holographic_dossier",
+        is_live_data=live_is_today,
         caveats=[
             "个股研报包仅整合站内公开行情、归档轨迹、异动规则与题材标签，不包含财报现金流核验或私有账户风险。",
             "如需深度研讨，请结合 get_methodology_and_lint 补全触发条件、失效条件与反证证据。",
@@ -1171,7 +1507,7 @@ def run_pool_event_study(
     # 3. Compute forward adjusted-close returns per horizon
     horizon_stats: dict[str, Any] = {}
     primary_h = horizons[0]
-    primary_records: list[dict[str, Any]] = []
+    cases_by_horizon: dict[str, dict[str, list[dict[str, Any]]]] = {}
 
     for h in horizons:
         rets_gross: list[float] = []
@@ -1180,6 +1516,7 @@ def run_pool_event_study(
         missing_th = 0
         insufficient_future = 0
         bucket_rets: dict[str, list[float]] = {}
+        h_records: list[dict[str, Any]] = []
 
         for sig in filtered_signals:
             d0 = sig["date"]
@@ -1205,17 +1542,22 @@ def run_pool_event_study(
             rets_gross.append(gross)
             rets_net.append(net)
             bucket_rets.setdefault(sig["regime_bucket"], []).append(net)
-            if h == primary_h:
-                primary_records.append({
-                    "signal_date": _fmt_date(d0),
-                    "exit_date": _fmt_date(dh),
-                    "ts_code": sig["ts_code"],
-                    "name": sig["name"],
-                    "gross_ret_pct": round_num(gross, 2),
-                    "net_ret_pct": round_num(net, 2),
-                    "up_ratio_pct": sig["up_ratio_pct"],
-                    "regime_bucket": sig["regime_bucket"],
-                })
+            h_records.append({
+                "signal_date": _fmt_date(d0),
+                "exit_date": _fmt_date(dh),
+                "ts_code": sig["ts_code"],
+                "name": sig["name"],
+                "gross_ret_pct": round_num(gross, 2),
+                "net_ret_pct": round_num(net, 2),
+                "up_ratio_pct": sig["up_ratio_pct"],
+                "regime_bucket": sig["regime_bucket"],
+            })
+
+        h_records.sort(key=lambda x: x["net_ret_pct"])
+        cases_by_horizon[f"T+{h}"] = {
+            "worst_5": h_records[:5],
+            "best_3": list(reversed(h_records[-3:])) if h_records else [],
+        }
 
         arr_g = np.array(rets_gross, dtype=float)
         arr_n = np.array(rets_net, dtype=float)
@@ -1257,9 +1599,9 @@ def run_pool_event_study(
             "by_regime_bucket": by_bucket,
         }
 
-    primary_records.sort(key=lambda x: x["net_ret_pct"])
-    worst_5 = primary_records[:5]
-    best_5 = list(reversed(primary_records[-5:])) if primary_records else []
+    prim_key = f"T+{primary_h}"
+    worst_5 = (cases_by_horizon.get(prim_key) or {}).get("worst_5") or []
+    best_5 = (cases_by_horizon.get(prim_key) or {}).get("best_3") or []
 
     signal_dates = sorted({s["date"] for s in filtered_signals})
     asof_d = cal_dates[-1] if cal_dates else ""
@@ -1288,9 +1630,10 @@ def run_pool_event_study(
             },
             "horizons": horizon_stats,
             "anti_bias_cases": {
-                "primary_horizon": f"T+{primary_h}",
+                "primary_horizon": prim_key,
                 "worst_5": worst_5,
-                "best_5": best_5,
+                "best_3": best_5,
+                "by_horizon": cases_by_horizon,
             },
         },
         asof=_fmt_date(asof_d),
@@ -1413,6 +1756,534 @@ def get_methodology_and_lint(
         trade_date="",
         provenance="methodology_181_and_playbooks",
         caveats=["方法论与战法模板属于研究假设与观察流程，不能直接等同于已验证胜率的自动交易信号。"],
+    )
+
+
+# ==================== TOOL 7: get_intraday_watch (盘中半实时看盘哨兵) ====================
+
+_WATCH_LOCK = threading.Lock()
+_WATCH_SESSIONS: dict[str, dict[str, Any]] = {}
+
+
+def _parse_watch_rules(raw_rules: Any) -> list[dict[str, Any]]:
+    """Normalize dict rules or shorthand strings like '300703:above=19.5,below=17.2,pct_below=-4'."""
+    if not raw_rules:
+        return []
+    if isinstance(raw_rules, str):
+        raw_rules = [x.strip() for x in raw_rules.split(";") if x.strip()]
+    if not isinstance(raw_rules, list):
+        return []
+
+    parsed: list[dict[str, Any]] = []
+    for item in raw_rules:
+        if isinstance(item, dict):
+            sym = str(item.get("symbol") or item.get("code") or "").strip()
+            if not sym:
+                continue
+            ts_code, info = _resolve_symbol_query(sym)
+            parsed.append({
+                "symbol": ts_code or sym.upper(),
+                "name": (info or {}).get("name") or str(item.get("name") or sym),
+                "trigger_above": float(item["trigger_above"]) if item.get("trigger_above") is not None else (
+                    float(item["above"]) if item.get("above") is not None else None
+                ),
+                "invalidate_below": float(item["invalidate_below"]) if item.get("invalidate_below") is not None else (
+                    float(item["below"]) if item.get("below") is not None else None
+                ),
+                "pct_above": float(item["pct_above"]) if item.get("pct_above") is not None else None,
+                "pct_below": float(item["pct_below"]) if item.get("pct_below") is not None else None,
+                "note": str(item.get("note") or ""),
+            })
+        elif isinstance(item, str) and ":" in item:
+            sym_part, cond_part = item.split(":", 1)
+            ts_code, info = _resolve_symbol_query(sym_part.strip())
+            if not ts_code:
+                continue
+            rec: dict[str, Any] = {
+                "symbol": ts_code,
+                "name": (info or {}).get("name") or sym_part.strip(),
+                "trigger_above": None,
+                "invalidate_below": None,
+                "pct_above": None,
+                "pct_below": None,
+                "note": "",
+            }
+            for kv in cond_part.split(","):
+                if "=" not in kv:
+                    continue
+                k, v = kv.split("=", 1)
+                k = k.strip().lower()
+                v = v.strip()
+                try:
+                    if k in ("above", "trigger_above", "trigger"):
+                        rec["trigger_above"] = float(v)
+                    elif k in ("below", "invalidate_below", "invalidate", "stop"):
+                        rec["invalidate_below"] = float(v)
+                    elif k in ("pct_above", "up"):
+                        rec["pct_above"] = float(v)
+                    elif k in ("pct_below", "down"):
+                        rec["pct_below"] = float(v)
+                    elif k == "note":
+                        rec["note"] = v
+                except ValueError:
+                    continue
+            parsed.append(rec)
+    return parsed
+
+
+def _recommended_anchor(now_hm: str, phase_name: str) -> str:
+    if phase_name in ("休市", "日历待更新"):
+        return "非交易日（休市静默）"
+    if "09:20" <= now_hm < "09:30":
+        return "集合竞价体检 (09:25-09:29)"
+    if "09:30" <= now_hm <= "10:05":
+        return "开盘黄金30分 (09:30-10:05)"
+    if "11:15" <= now_hm <= "11:30":
+        return "午盘前小结 (11:25)"
+    if "11:30" < now_hm < "13:00":
+        return "午间休市（静默）"
+    if "13:00" <= now_hm <= "13:20":
+        return "午后开盘承接 (13:05-13:20)"
+    if "14:35" <= now_hm <= "14:58":
+        return "尾盘确认窗口 (14:40-14:55)"
+    if now_hm >= "15:00":
+        return "已收盘（可转盘后复盘）"
+    return "盘中常规巡检"
+
+
+def _compute_staleness(quote_time: str, live_td: str, now_bj: datetime, is_trading: bool) -> tuple[bool, float | None]:
+    if not quote_time:
+        return (is_trading, None)
+    today_raw = now_bj.strftime("%Y%m%d")
+    if is_trading and live_td and live_td != today_raw:
+        return (True, None)
+    try:
+        clean = quote_time.replace("T", " ")[:19]
+        qt_dt = datetime.strptime(clean, "%Y-%m-%d %H:%M:%S")
+        now_naive = now_bj.replace(tzinfo=None)
+        age_min = (now_naive - qt_dt).total_seconds() / 60.0
+        return (is_trading and age_min > 10.0, round_num(age_min, 1))
+    except Exception:
+        return (False, None)
+
+
+def get_intraday_watch(
+    watchlist: list[str] | str | None = None,
+    rules: list[Any] | str | None = None,
+    session_id: str = "default",
+    temp_delta_threshold: float = 10.0,
+    broken_rate_threshold: float = 30.0,
+    abnormal_room_pct: float = 2.0,
+    fetch_live_watchlist: bool = True,
+    only_if_alert: bool = False,
+    reset_session: bool = False,
+    _override_live_snap: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Semi-realtime intraday watchdog: zero-token server-side delta & alert filter.
+
+    Only sets ``should_wake_agent=True`` when concrete rule triggers, severe abnormal
+    pin-line alerts, high-board shocks, or sharp regime swings occur.
+    """
+    now_bj = services.beijing_now()
+    now_hm = now_bj.strftime("%H:%M")
+    sess = services._session_mode(now_bj)
+    phase_name = str(sess.get("phase") or "")
+    is_trading = phase_name in ("集合竞价", "交易中")
+
+    # Parse watchlist + rules
+    if isinstance(watchlist, str):
+        wl_raw = [x.strip() for x in watchlist.split(",") if x.strip()]
+    elif isinstance(watchlist, list):
+        wl_raw = [str(x).strip() for x in watchlist if str(x).strip()]
+    else:
+        wl_raw = []
+
+    parsed_rules = _parse_watch_rules(rules)
+    watched_codes: list[str] = []
+    watched_names: dict[str, str] = {}
+    for sym in wl_raw:
+        ts_code, info = _resolve_symbol_query(sym)
+        if ts_code and ts_code not in watched_codes:
+            watched_codes.append(ts_code)
+            watched_names[ts_code] = (info or {}).get("name") or sym
+    for r in parsed_rules:
+        if r["symbol"] not in watched_codes:
+            watched_codes.append(r["symbol"])
+            watched_names[r["symbol"]] = r["name"]
+
+    # 1. Read shared 5-min full-market snapshot & verify strict date alignment
+    exp_live, _ = _expected_trade_date(now_bj)
+    live_snap = _override_live_snap if _override_live_snap is not None else services.live_mod.read_file("market-live.json")
+    live_td, quote_time, live_map = services._live_stock_map(live_snap)
+    is_stale, age_min = _compute_staleness(quote_time, live_td, now_bj, is_trading)
+    if live_td and live_td != exp_live:
+        is_stale = True
+    market_snap_fresh = bool(live_map) and not is_stale
+    snapshot_source = "market_live_5m" if market_snap_fresh else ("stale_market_live_5m" if live_map else "eod_archive_only")
+
+    # 2. Optional 30s-cached Tencent batch quotes for short watchlist (keeps local testing live!)
+    live_batch: dict[str, dict[str, Any]] = {}
+    batch_quote_time: str | None = None
+    if fetch_live_watchlist and watched_codes and not market_snap_fresh:
+        try:
+            live_batch = services.fetch_batch_quotes(watched_codes[:30], ttl=30.0) or {}
+            if live_batch:
+                batch_quote_time = now_bj.strftime("%Y-%m-%d %H:%M:%S")
+                if not live_map:
+                    snapshot_source = "live_batch_quotes"
+        except Exception:
+            live_batch = {}
+
+    # 3. Extract market pulse & relay temperature ONLY when market snapshot is fresh (NEVER fake old pulse as live!)
+    derived = load_json("data/sentiment/derived.json", {})
+    ladder = load_json("data/limit_ladder.json", {})
+    ladder_stocks = ladder.get("stocks") or []
+    ladder_date = norm_date(ladder.get("date"))
+
+    up_cnt = down_cnt = up_ratio = limit_up = limit_down = broken_cnt = broken_rate = amount_yi = None
+    rt_score = None
+    rt_label = ""
+    live_relay_summary = None
+
+    if market_snap_fresh:
+        s_live = (live_snap or {}).get("summary") or {}
+        up_cnt = s_live.get("up")
+        down_cnt = s_live.get("down")
+        if up_cnt is not None and down_cnt is not None and (int(up_cnt) + int(down_cnt)) > 0:
+            up_ratio = round_num(int(up_cnt) / (int(up_cnt) + int(down_cnt)) * 100.0, 2)
+        limit_up = s_live.get("limit_up")
+        limit_down = s_live.get("limit_down")
+        broken_cnt = s_live.get("broken")
+        if limit_up is not None and broken_cnt is not None and (int(limit_up) + int(broken_cnt)) > 0:
+            broken_rate = round_num(int(broken_cnt) / (int(limit_up) + int(broken_cnt)) * 100.0, 1)
+        amount_yi = round_num(s_live.get("amount_yi"), 2) if s_live.get("amount_yi") is not None else None
+
+        if _are_adjacent_trading_days(ladder_date, live_td):
+            relay_temp = services._resolve_relay_temperature(
+                derived,
+                ladder_stocks,
+                ladder_date,
+                live_snap,
+                use_live=True,
+                is_closing_snapshot=False,
+            )
+            if isinstance(relay_temp, dict) and relay_temp.get("status") == "ok":
+                rt_score = round_num(relay_temp.get("score"), 1)
+                rt_label = str(relay_temp.get("label") or "")
+            live_relay_summary, _ = services._build_live_relay_summary(ladder_stocks, ladder_date, live_snap)
+
+    # 4. Load / compare against previous check for this session_id
+    sid = str(session_id or "default").strip()[:64] or "default"
+    now_mono = time.monotonic()
+    with _WATCH_LOCK:
+        if reset_session:
+            _WATCH_SESSIONS.pop(sid, None)
+        prev = _WATCH_SESSIONS.get(sid)
+
+    delta_vs_prev: dict[str, Any] | None = None
+    if prev:
+        delta_vs_prev = {
+            "elapsed_sec": round_num(now_mono - prev["ts"], 1),
+            "relay_temp_diff": round_num(rt_score - prev["rt_score"], 1) if (rt_score is not None and prev.get("rt_score") is not None) else None,
+            "up_ratio_diff": round_num(up_ratio - prev["up_ratio"], 2) if (up_ratio is not None and prev.get("up_ratio") is not None) else None,
+            "limit_up_diff": (int(limit_up) - int(prev["limit_up"])) if (limit_up is not None and prev.get("limit_up") is not None) else None,
+            "limit_down_diff": (int(limit_down) - int(prev["limit_down"])) if (limit_down is not None and prev.get("limit_down") is not None) else None,
+            "broken_diff": (int(broken_cnt) - int(prev["broken_cnt"])) if (broken_cnt is not None and prev.get("broken_cnt") is not None) else None,
+        }
+
+    alerts: list[dict[str, Any]] = []
+    suppressed_stale_market_alerts = 0
+
+    # --- Alert Class 1: Market Regime Swings (only when full-market snapshot is fresh!) ---
+    if market_snap_fresh:
+        if delta_vs_prev and delta_vs_prev.get("relay_temp_diff") is not None:
+            diff_t = float(delta_vs_prev["relay_temp_diff"])
+            if abs(diff_t) >= float(temp_delta_threshold):
+                alerts.append({
+                    "type": "regime_swing",
+                    "scope": "market",
+                    "severity": "high",
+                    "title": f"四维接力温度骤{'升' if diff_t > 0 else '降'} {diff_t:+.1f}℃",
+                    "detail": f"当前 {rt_score}℃（{rt_label}），较上次巡检（{prev.get('rt_score')}℃）变化 {diff_t:+.1f}℃。",
+                    "metric": {"current": rt_score, "previous": prev.get("rt_score"), "diff": diff_t},
+                })
+        if broken_rate is not None and broken_rate >= float(broken_rate_threshold):
+            prev_br = prev.get("broken_rate") if prev else None
+            if prev_br is None or prev_br < float(broken_rate_threshold) or (broken_rate - prev_br) >= 5.0:
+                alerts.append({
+                    "type": "broken_rate_high",
+                    "scope": "market",
+                    "severity": "high" if broken_rate >= 40.0 else "medium",
+                    "title": f"盘中炸板率偏高：{broken_rate:.1f}%",
+                    "detail": f"当前涨停 {limit_up} 家、炸板 {broken_cnt} 家，封板稳定性走弱，追高容错率下降。",
+                    "metric": {"broken_rate_pct": broken_rate, "limit_up": limit_up, "broken": broken_cnt},
+                })
+        if delta_vs_prev and delta_vs_prev.get("limit_down_diff") is not None and int(delta_vs_prev["limit_down_diff"]) >= 5:
+            ld_diff = int(delta_vs_prev["limit_down_diff"])
+            alerts.append({
+                "type": "limit_down_surge",
+                "scope": "market",
+                "severity": "high",
+                "title": f"跌停家数快速增加 +{ld_diff} 家",
+                "detail": f"当前跌停 {limit_down} 家（上次巡检 {prev.get('limit_down')} 家），注意流动性风险扩散。",
+                "metric": {"limit_down": limit_down, "diff": ld_diff},
+            })
+
+    # --- Alert Class 2: Yesterday High-Board (>=2B) Intraday Shock (suppressed if market snapshot is stale) ---
+    cur_hb_statuses: dict[str, str] = {}
+    prev_hb_statuses: dict[str, str] = (prev or {}).get("hb_statuses") or {}
+    if live_map:
+        for s in ladder_stocks:
+            lt = int(s.get("limit_times") or 1)
+            if lt < 2:
+                continue
+            code = norm_symbol(s.get("code", ""))
+            lr = live_map.get(code)
+            if not lr:
+                continue
+            tag_info = services._live_relay_tag(lt, lr)
+            st = tag_info.get("live_status") or ("BIG_LOSS" if (tag_info.get("live_pct") is not None and tag_info["live_pct"] <= -5.0) else "OK")
+            cur_hb_statuses[code] = st
+            is_shock = st in ("D", "Z", "BIG_LOSS")
+            if is_shock and prev_hb_statuses.get(code) != st:
+                if not market_snap_fresh:
+                    suppressed_stale_market_alerts += 1
+                    continue
+                alerts.append({
+                    "type": "high_board_shock",
+                    "scope": "market",
+                    "severity": "high" if (lt >= 3 or st == "D") else "medium",
+                    "symbol": code,
+                    "name": s.get("name") or code,
+                    "title": f"昨日{lt}板高标 {s.get('name')} 出现「{tag_info['live_tag']}」",
+                    "detail": f"现价 {tag_info['live_price']}（{tag_info['live_pct']:+.2f}%），较上次状态变化：{prev_hb_statuses.get(code) or '首次检测'} → {st}。",
+                    "metric": {"prev_boards": lt, "price": tag_info["live_price"], "pct_chg": tag_info["live_pct"], "status": st},
+                })
+
+    # --- Alert Class 3: Severe Abnormal Pin-Line Watch ---
+    abn_mon = load_json("data/speculation/abnormal_monitor.json", {})
+    abn_pin_map: dict[str, dict[str, Any]] = {}
+    for item in (abn_mon.get("today_watch") or abn_mon.get("tomorrow_watch") or []):
+        tc = str(item.get("ts_code") or "").upper()
+        if tc:
+            abn_pin_map[tc] = item
+    for tc, item in abn_pin_map.items():
+        trig_px = item.get("trigger_price")
+        lr = live_map.get(tc) or live_batch.get(tc)
+        cur_px = round_num((lr or {}).get("price"), 2)
+        if trig_px and cur_px and cur_px > 0:
+            room_pct = round_num((float(trig_px) / cur_px - 1.0) * 100.0, 2)
+            if room_pct is not None and room_pct <= float(abnormal_room_pct):
+                alerts.append({
+                    "type": "abnormal_pin_line",
+                    "severity": "high" if room_pct <= 0.5 else "medium",
+                    "symbol": tc,
+                    "name": item.get("name") or tc,
+                    "title": f"{item.get('name') or tc} 逼近严重异动红线（余量 {room_pct:+.2f}%）",
+                    "detail": f"现价 {cur_px} vs 异动触发价 {trig_px}（{item.get('rule') or '严重异动'}），需核对监管异动与承接。",
+                    "metric": {"price": cur_px, "trigger_price": trig_px, "room_pct": room_pct},
+                })
+
+    # --- Alert Class 4: User Watchlist & Trigger / Invalidation Rules ---
+    stocks_idx, _ = store.get_indexes()
+    local_idx = {s["code"]: s for s in stocks_idx}
+    rule_by_code: dict[str, list[dict[str, Any]]] = {}
+    for r in parsed_rules:
+        rule_by_code.setdefault(r["symbol"], []).append(r)
+
+    watchlist_board: list[dict[str, Any]] = []
+    for code in watched_codes:
+        lr = live_map.get(code)
+        br = live_batch.get(code)
+        loc = local_idx.get(code) or {}
+        if br and br.get("price") is not None and (is_stale or not lr or lr.get("price") is None):
+            px = round_num(br.get("price"), 2)
+            pct = round_num(br.get("pct_chg"), 2)
+            ls = ""
+            q_src = "live_batch_30s"
+        elif lr and lr.get("price") is not None:
+            px = round_num(lr.get("price"), 2)
+            pct = round_num(lr.get("pct_chg"), 2)
+            ls = str(lr.get("limit_status") or "")
+            q_src = "market_live_5m"
+        else:
+            px = round_num(loc.get("close"), 2)
+            pct = round_num(loc.get("pct_chg"), 2)
+            ls = ""
+            q_src = "eod_archive"
+
+        name = watched_names.get(code) or loc.get("name") or code
+        abn_info = abn_pin_map.get(code)
+        rule_status = "watching"
+        for r in rule_by_code.get(code, []):
+            if px is not None and r.get("invalidate_below") is not None and px <= float(r["invalidate_below"]):
+                rule_status = "invalidated"
+                alerts.append({
+                    "type": "rule_invalidated",
+                    "scope": "watchlist",
+                    "severity": "high",
+                    "symbol": code,
+                    "name": name,
+                    "title": f"【失效预警】{name} ({code}) 跌破预设失效位 {r['invalidate_below']}",
+                    "detail": f"现价 {px}（{pct if pct is not None else '—'}%）已触及失效下限 {r['invalidate_below']}。{r.get('note') or ''}".strip(),
+                    "metric": {"price": px, "pct_chg": pct, "invalidate_below": r["invalidate_below"]},
+                })
+            if px is not None and r.get("trigger_above") is not None and px >= float(r["trigger_above"]):
+                if rule_status != "invalidated":
+                    rule_status = "triggered"
+                alerts.append({
+                    "type": "rule_triggered",
+                    "scope": "watchlist",
+                    "severity": "high",
+                    "symbol": code,
+                    "name": name,
+                    "title": f"【触发观察】{name} ({code}) 突破预设触发位 {r['trigger_above']}",
+                    "detail": f"现价 {px}（{pct if pct is not None else '—'}%）已站上触发位 {r['trigger_above']}，请核对量能承接。{r.get('note') or ''}".strip(),
+                    "metric": {"price": px, "pct_chg": pct, "trigger_above": r["trigger_above"]},
+                })
+            if pct is not None and r.get("pct_below") is not None and pct <= float(r["pct_below"]):
+                rule_status = "invalidated"
+                alerts.append({
+                    "type": "rule_invalidated",
+                    "scope": "watchlist",
+                    "severity": "high",
+                    "symbol": code,
+                    "name": name,
+                    "title": f"【跌幅警戒】{name} ({code}) 跌幅达 {pct:+.2f}%（≤ {r['pct_below']}%）",
+                    "detail": f"现价 {px}，触及预设跌幅警戒线。{r.get('note') or ''}".strip(),
+                    "metric": {"price": px, "pct_chg": pct, "pct_below": r["pct_below"]},
+                })
+            if pct is not None and r.get("pct_above") is not None and pct >= float(r["pct_above"]):
+                if rule_status != "invalidated":
+                    rule_status = "triggered"
+                alerts.append({
+                    "type": "rule_triggered",
+                    "scope": "watchlist",
+                    "severity": "medium",
+                    "symbol": code,
+                    "name": name,
+                    "title": f"【涨幅触发】{name} ({code}) 涨幅达 {pct:+.2f}%（≥ {r['pct_above']}%）",
+                    "detail": f"现价 {px}，触及预设涨幅观察条件。{r.get('note') or ''}".strip(),
+                    "metric": {"price": px, "pct_chg": pct, "pct_above": r["pct_above"]},
+                })
+
+        watchlist_board.append({
+            "code": code,
+            "name": name,
+            "price": px,
+            "pct_chg": pct,
+            "limit_status": ls,
+            "quote_source": q_src,
+            "quote_time": (batch_quote_time if q_src == "live_batch_30s" else (quote_time if q_src == "market_live_5m" else _fmt_date(ladder_date))),
+            "rule_status": rule_status,
+            "abnormal_trigger_price": (abn_info or {}).get("trigger_price"),
+        })
+
+    # Persist current check baseline for next delta poll
+    with _WATCH_LOCK:
+        if len(_WATCH_SESSIONS) >= 128 and sid not in _WATCH_SESSIONS:
+            oldest_key = min(_WATCH_SESSIONS, key=lambda k: _WATCH_SESSIONS[k]["ts"])
+            _WATCH_SESSIONS.pop(oldest_key, None)
+        _WATCH_SESSIONS[sid] = {
+            "ts": now_mono,
+            "rt_score": rt_score,
+            "up_ratio": up_ratio,
+            "limit_up": limit_up,
+            "limit_down": limit_down,
+            "broken_cnt": broken_cnt,
+            "broken_rate": broken_rate,
+            "hb_statuses": cur_hb_statuses,
+        }
+
+    sev_rank = {"high": 0, "medium": 1, "info": 2}
+    alerts.sort(key=lambda a: sev_rank.get(a.get("severity", "info"), 2))
+    should_wake = len(alerts) > 0
+
+    status_block = {
+        "session_id": sid,
+        "beijing_time": now_bj.strftime("%Y-%m-%d %H:%M:%S"),
+        "phase": phase_name,
+        "is_trading_session": is_trading,
+        "recommended_anchor": _recommended_anchor(now_hm, phase_name),
+        "snapshot_source": snapshot_source,
+        "snapshot_time": quote_time or None,
+        "snapshot_age_min": age_min,
+        "is_stale": is_stale,
+        "suppressed_stale_market_alerts": suppressed_stale_market_alerts,
+    }
+
+    caveats = [
+        "看盘哨兵仅做客观盘面异动提醒与个人预设条件核验，不构成自动交易指令或买卖建议。",
+        "全市场截面为 5 分钟级半实时快照，适合情绪拐点、炸板潮、异动贴线与尾盘确认，不适用于毫秒级打板排单。",
+    ]
+    if is_stale:
+        caveats.append("当前交易时段内全市场快照存在延迟或未就绪，请结合盘口实价核对。")
+
+    has_fresh_watchlist = bool(live_batch)
+    eff_trade_date = (exp_live if (market_snap_fresh or has_fresh_watchlist) else (live_td or ladder_date))
+    eff_asof = (quote_time if market_snap_fresh else (batch_quote_time or quote_time or _fmt_date(ladder_date)))
+    watch_warn = None
+    if not market_snap_fresh:
+        if has_fresh_watchlist:
+            watch_warn = (
+                f"⚠️ 全市场 5 分钟快照已过期（本地快照停留在 {quote_time or '无'}，已隔离不计入今日盘面脉冲），"
+                f"但自选股报价已通过 30 秒实时通道刷新至 {batch_quote_time}。"
+            )
+        else:
+            watch_warn = (
+                f"⚠️ 全市场 5 分钟快照已过期（本地快照停留在 {quote_time or '无'}），当前无今日实时盘面数据。"
+            )
+
+    if only_if_alert and not should_wake:
+        return _envelope(
+            {
+                "should_wake_agent": False,
+                "alert_count": 0,
+                "alerts": [],
+                "status": status_block,
+                "heartbeat": f"静默正常 | {phase_name} | 接力温度 {rt_score if rt_score is not None else '—'}℃ | 自选 {len(watchlist_board)} 只无触发",
+            },
+            asof=eff_asof,
+            trade_date=eff_trade_date,
+            provenance="intraday_watch_heartbeat",
+            data_quality="partial" if (not market_snap_fresh and has_fresh_watchlist) else ("stale" if is_stale else "complete"),
+            caveats=caveats,
+            is_live_data=market_snap_fresh or has_fresh_watchlist,
+            agent_warning=watch_warn,
+        )
+
+    payload = {
+        "should_wake_agent": should_wake,
+        "alert_count": len(alerts),
+        "alerts": alerts,
+        "status": status_block,
+        "pulse": {
+            "market_snapshot_valid": market_snap_fresh,
+            "stale_snapshot_time": (quote_time if (live_map and not market_snap_fresh) else None),
+            "up": up_cnt,
+            "down": down_cnt,
+            "up_ratio_pct": up_ratio,
+            "limit_up": limit_up,
+            "limit_down": limit_down,
+            "broken_count": broken_cnt,
+            "broken_rate_pct": broken_rate,
+            "amount_yi": amount_yi,
+            "relay_temperature": {"score": rt_score, "label": rt_label} if rt_score is not None else None,
+            "live_relay_summary": live_relay_summary,
+            "intraday_hot_themes": _extract_intraday_hot_themes(live_snap, is_valid_live=market_snap_fresh, limit=8),
+            "delta_vs_prev": delta_vs_prev,
+        },
+        "watchlist_board": watchlist_board,
+    }
+    return _envelope(
+        payload,
+        asof=eff_asof,
+        trade_date=eff_trade_date,
+        provenance=f"intraday_watch:{snapshot_source}",
+        data_quality="partial" if (not market_snap_fresh and has_fresh_watchlist) else ("stale" if is_stale else "complete"),
+        caveats=caveats,
+        is_live_data=market_snap_fresh or has_fresh_watchlist,
+        agent_warning=watch_warn,
     )
 
 
@@ -1562,6 +2433,41 @@ TOOL_SPECS: list[dict[str, Any]] = [
             style=args.get("style"),
             draft_text=args.get("draft_text"),
             limit=int(args.get("limit", 5) or 5),
+        ),
+    },
+    {
+        "name": "get_intraday_watch",
+        "description": (
+            "半实时盘中看盘哨兵（零 Token 服务端差分过滤）：基于 5 分钟全市场共享快照与 30 秒级自选行情，"
+            "检测四维接力温度突变、炸板率跃升、昨日连板高标炸板/核按钮、严重异动贴线，以及用户自选股触发/失效价位。"
+            "仅当 should_wake_agent=true 时才需唤醒大模型向用户汇报，大幅节省 Token。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "watchlist": {"type": "array", "items": {"type": "string"}, "description": "可选，自选股票代码或名称列表，如 ['300703', '002242']。"},
+                "rules": {
+                    "type": "array",
+                    "description": "可选，价格/涨跌幅触发与失效规则列表，支持对象 {symbol, trigger_above, invalidate_below, pct_above, pct_below, note} 或简写字符串 '300703:above=19.5,below=17.2'。",
+                },
+                "session_id": {"type": "string", "description": "巡检会话标识（用于与上次巡检做增量对比），默认 'default'。", "default": "default"},
+                "temp_delta_threshold": {"type": "number", "description": "接力温度突变告警阈值（℃），默认 10。", "default": 10.0},
+                "broken_rate_threshold": {"type": "number", "description": "炸板率偏高告警阈值（%），默认 30。", "default": 30.0},
+                "abnormal_room_pct": {"type": "number", "description": "距离严重异动红线的贴线预警余量（%），默认 2.0。", "default": 2.0},
+                "fetch_live_watchlist": {"type": "boolean", "description": "本地无全市场快照时是否自动抓取 30 秒缓存自选实时价，默认 true。", "default": True},
+                "only_if_alert": {"type": "boolean", "description": "为 true 且无告警时返回极简心跳以节省上下文 Token。", "default": False},
+            },
+        },
+        "handler": lambda args: get_intraday_watch(
+            watchlist=args.get("watchlist"),
+            rules=args.get("rules"),
+            session_id=str(args.get("session_id") or "default"),
+            temp_delta_threshold=float(args.get("temp_delta_threshold", 10.0) or 10.0),
+            broken_rate_threshold=float(args.get("broken_rate_threshold", 30.0) or 30.0),
+            abnormal_room_pct=float(args.get("abnormal_room_pct", 2.0) or 2.0),
+            fetch_live_watchlist=bool(args.get("fetch_live_watchlist", True)),
+            only_if_alert=bool(args.get("only_if_alert", False)),
+            reset_session=bool(args.get("reset_session", False)),
         ),
     },
 ]

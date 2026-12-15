@@ -1,0 +1,359 @@
+"""Personal API Key authentication, Supabase persistence, and tiered daily quota for Agent Hub.
+
+Supports 3 seamless modes:
+1. Shared secret key (`CHILAM_AGENT_API_KEY` env var) -> admin tier
+2. Personal User API Key (`ck_live_...` verified via Supabase `agent_api_keys`) -> user's VIP tier
+3. Open/Guest preview mode (when `CHILAM_AGENT_REQUIRE_KEY` is not '1' and no shared key set) -> guest tier
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import secrets
+import threading
+import time
+from typing import Any
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+
+from api import auth_web, store
+import database
+
+CST = timezone(timedelta(hours=8))
+_BASE_CACHE = Path(os.environ.get("QP_CACHE_DIR") or (store.ROOT / "quantplay" / ".cache"))
+_QUOTA_DIR = _BASE_CACHE / "agent_quota"
+_quota_lock = threading.RLock()
+_key_cache_lock = threading.Lock()
+_key_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
+
+AGENT_TIERS: dict[str, dict[str, Any]] = {
+    "guest": {"label": "体验访客", "daily_limit": 60},
+    "free": {"label": "免费账号", "daily_limit": 120},
+    "basic": {"label": "基础会员", "daily_limit": 600},
+    "pro": {"label": "进阶专业版", "daily_limit": 3000},
+    "admin": {"label": "管理员", "daily_limit": 99999},
+}
+
+
+def _today_str() -> str:
+    return datetime.now(CST).strftime("%Y%m%d")
+
+
+def _hash_key(raw_key: str) -> str:
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+
+
+def extract_api_key(request: Request) -> str:
+    auth_hdr = request.headers.get("authorization", "")
+    if auth_hdr.lower().startswith("bearer "):
+        return auth_hdr[7:].strip()
+    return (request.headers.get("x-api-key") or request.query_params.get("api_key") or "").strip()
+
+
+def _client_ip(request: Request) -> str:
+    fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    if fwd:
+        return fwd
+    return request.client.host if request.client else "local"
+
+
+def _tier_from_profile(profile: dict[str, Any] | None) -> str:
+    if not profile or not profile.get("logged_in"):
+        return "guest"
+    if profile.get("is_admin"):
+        return "admin"
+    if profile.get("is_vip"):
+        return "pro" if profile.get("vip_tier") == "pro" else "basic"
+    return "free"
+
+
+def _lookup_personal_key(raw_key: str) -> dict[str, Any] | None:
+    if not raw_key.startswith("ck_live_") or not auth_web.is_supabase_configured():
+        return None
+    khash = _hash_key(raw_key)
+    now = time.monotonic()
+    with _key_cache_lock:
+        hit = _key_cache.get(khash)
+        if hit and now < hit[0]:
+            return hit[1]
+
+    rows, err = database._supabase_request(
+        "GET",
+        "agent_api_keys",
+        params={"key_hash": f"eq.{khash}", "revoked_at": "is.null", "select": "id,user_id,name,key_prefix,scopes", "limit": 1},
+        return_error=True,
+        retries=1,
+        timeout=4,
+    )
+    ctx: dict[str, Any] | None = None
+    if not err and isinstance(rows, list) and rows:
+        rec = rows[0]
+        uid = int(rec["user_id"])
+        u = database.get_user_by_id(uid) if hasattr(database, "get_user_by_id") else None
+        if u:
+            prof = auth_web.build_user_profile({
+                "user_id": uid,
+                "email": str(u.get("email") or ""),
+                "is_admin": bool(u.get("is_admin", False)),
+            })
+            tier = _tier_from_profile(prof)
+            ctx = {
+                "auth_type": "personal_key",
+                "key_id": str(rec["id"]),
+                "user_id": uid,
+                "email": prof.get("email") or "",
+                "tier": tier,
+                "quota_key": f"user:{uid}",
+                "scopes": rec.get("scopes") or ["read:market", "read:backtest", "read:watch"],
+            }
+        else:
+            ctx = {
+                "auth_type": "personal_key",
+                "key_id": str(rec["id"]),
+                "user_id": uid,
+                "email": "",
+                "tier": "free",
+                "quota_key": f"user:{uid}",
+                "scopes": rec.get("scopes") or ["read:market", "read:backtest", "read:watch"],
+            }
+        # Best-effort async touch of last_used_at (never block tool response)
+        threading.Thread(
+            target=lambda kid=str(rec["id"]): database._supabase_request(
+                "PATCH",
+                "agent_api_keys",
+                params={"id": f"eq.{kid}"},
+                json_data={"last_used_at": datetime.now(timezone.utc).isoformat()},
+                retries=1,
+                timeout=3,
+            ),
+            daemon=True,
+        ).start()
+
+    with _key_cache_lock:
+        if len(_key_cache) > 512:
+            _key_cache.clear()
+        _key_cache[khash] = (now + (60.0 if ctx else 15.0), ctx)
+    return ctx
+
+
+def _read_quota_day(day: str) -> dict[str, int]:
+    p = _QUOTA_DIR / f"agent_{day}.json"
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_quota_day(day: str, data: dict[str, int]) -> None:
+    try:
+        _QUOTA_DIR.mkdir(parents=True, exist_ok=True)
+        p = _QUOTA_DIR / f"agent_{day}.json"
+        tmp = p.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(p)
+    except OSError:
+        pass
+
+
+def get_quota_status(quota_key: str, tier: str) -> dict[str, Any]:
+    day = _today_str()
+    cfg = AGENT_TIERS.get(tier, AGENT_TIERS["guest"])
+    with _quota_lock:
+        used = int(_read_quota_day(day).get(quota_key, 0))
+    limit = int(cfg["daily_limit"])
+    return {
+        "date": day,
+        "tier": tier,
+        "tier_label": cfg["label"],
+        "used": used,
+        "daily_limit": limit,
+        "remaining": max(0, limit - used),
+    }
+
+
+def _consume_quota(quota_key: str, tier: str) -> tuple[bool, dict[str, Any]]:
+    day = _today_str()
+    cfg = AGENT_TIERS.get(tier, AGENT_TIERS["guest"])
+    limit = int(cfg["daily_limit"])
+    with _quota_lock:
+        data = _read_quota_day(day)
+        used = int(data.get(quota_key, 0))
+        if used >= limit:
+            return False, {
+                "date": day,
+                "tier": tier,
+                "tier_label": cfg["label"],
+                "used": used,
+                "daily_limit": limit,
+                "remaining": 0,
+            }
+        data[quota_key] = used + 1
+        _write_quota_day(day, data)
+        return True, {
+            "date": day,
+            "tier": tier,
+            "tier_label": cfg["label"],
+            "used": used + 1,
+            "daily_limit": limit,
+            "remaining": max(0, limit - used - 1),
+        }
+
+
+def authorize_agent_request(request: Request, *, consume_quota: bool = False) -> tuple[dict[str, Any] | None, JSONResponse | None]:
+    """Authenticate an Agent request and optionally charge 1 unit against its daily quota."""
+    provided = extract_api_key(request)
+    raw_env_keys = os.environ.get("CHILAM_AGENT_API_KEY", "").strip()
+    require_key = os.environ.get("CHILAM_AGENT_REQUIRE_KEY", "").strip() == "1" or bool(raw_env_keys)
+
+    ctx: dict[str, Any] | None = None
+
+    # 1. Shared env secret key(s)
+    if provided and raw_env_keys:
+        allowed = [k.strip() for k in raw_env_keys.split(",") if k.strip()]
+        if any(hmac.compare_digest(provided, k) for k in allowed):
+            ctx = {"auth_type": "env_key", "tier": "admin", "quota_key": "env:admin", "user_id": None}
+
+    # 2. Personal Supabase API Key (ck_live_...)
+    if ctx is None and provided.startswith("ck_live_"):
+        ctx = _lookup_personal_key(provided)
+        if ctx is None:
+            return None, JSONResponse(
+                {"ok": False, "error": "无效或已吊销的个人 Agent API Key，请在网页端重新生成。"},
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    # 3. Invalid non-empty key when shared key is configured
+    if ctx is None and provided:
+        return None, JSONResponse(
+            {"ok": False, "error": "Unauthorized: invalid Agent API key (use Authorization: Bearer <key>)."},
+            status_code=401,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    # 4. No key provided
+    if ctx is None:
+        if require_key:
+            return None, JSONResponse(
+                {"ok": False, "error": "Unauthorized: missing Agent API key (use Authorization: Bearer <key>)."},
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        # Check if browser cookie user is logged in (convenient when testing from browser)
+        cookie_user = auth_web.current_user(request)
+        if cookie_user:
+            prof = auth_web.build_user_profile(cookie_user)
+            tier = _tier_from_profile(prof)
+            ctx = {"auth_type": "cookie", "user_id": cookie_user["user_id"], "tier": tier, "quota_key": f"user:{cookie_user['user_id']}"}
+        else:
+            ip_h = hashlib.sha256(f"chilam-agent-guest:{_client_ip(request)}".encode("utf-8")).hexdigest()[:16]
+            ctx = {"auth_type": "guest", "user_id": None, "tier": "guest", "quota_key": f"guest:{ip_h}"}
+
+    if consume_quota:
+        ok, qinfo = _consume_quota(ctx["quota_key"], ctx["tier"])
+        ctx["quota"] = qinfo
+        if not ok:
+            return None, JSONResponse(
+                {
+                    "ok": False,
+                    "error": f"今日 Agent 调用配额已达上限（{qinfo['tier_label']} {qinfo['daily_limit']} 次/日），次日零点重置或升级会员提升额度。",
+                    "quota": qinfo,
+                },
+                status_code=429,
+            )
+
+    return ctx, None
+
+
+# ==================== Web UI Key Management Helpers ====================
+
+def list_user_keys(user_id: int) -> tuple[list[dict[str, Any]], bool, str]:
+    """Return (keys, table_ready, note)."""
+    if not auth_web.is_supabase_configured():
+        return [], False, "当前为本地开发模式（未配置 Supabase），可直接免密钥体验所有 Agent 接口。"
+    rows, err = database._supabase_request(
+        "GET",
+        "agent_api_keys",
+        params={
+            "user_id": f"eq.{int(user_id)}",
+            "revoked_at": "is.null",
+            "select": "id,name,key_prefix,scopes,last_used_at,created_at",
+            "order": "created_at.desc",
+            "limit": 20,
+        },
+        return_error=True,
+        retries=1,
+        timeout=5,
+    )
+    if err:
+        msg = str(err.get("message") or "")
+        if "agent_api_keys" in msg or err.get("status") in (404, 400):
+            return [], False, "管理员需在 Supabase 执行一次 init_agent_api_keys.sql 后启用个人专属密钥；当前公开体验通道仍可直接使用。"
+        return [], False, f"读取密钥失败：{msg}"
+    return (rows if isinstance(rows, list) else []), True, ""
+
+
+def create_user_key(user_id: int, name: str = "我的 Agent 密钥") -> tuple[dict[str, Any] | None, str | None]:
+    if not auth_web.is_supabase_configured():
+        return None, "当前本地环境未配置 Supabase，本地测试无需密钥，直接复制接入指令即可。"
+    existing, ready, note = list_user_keys(user_id)
+    if not ready:
+        return None, note or "密钥服务尚未初始化"
+    if len(existing) >= 5:
+        return None, "每个账号最多保留 5 个有效密钥，请先吊销旧密钥再新建。"
+
+    raw_key = "ck_live_" + secrets.token_urlsafe(24)
+    kprefix = raw_key[:14]
+    khash = _hash_key(raw_key)
+    clean_name = (str(name or "").strip() or "我的 Agent 密钥")[:40]
+    rows, err = database._supabase_request(
+        "POST",
+        "agent_api_keys",
+        json_data={
+            "user_id": int(user_id),
+            "name": clean_name,
+            "key_prefix": kprefix,
+            "key_hash": khash,
+            "scopes": ["read:market", "read:backtest", "read:watch"],
+        },
+        return_error=True,
+        retries=1,
+        timeout=5,
+    )
+    if err or not isinstance(rows, list) or not rows:
+        return None, f"创建密钥失败：{(err or {}).get('message') or '请确认已执行 init_agent_api_keys.sql'}"
+    rec = rows[0]
+    return {
+        "id": rec["id"],
+        "name": rec["name"],
+        "key_prefix": rec["key_prefix"],
+        "raw_key": raw_key,
+        "created_at": rec.get("created_at"),
+    }, None
+
+
+def revoke_user_key(user_id: int, key_id: str) -> tuple[bool, str]:
+    if not auth_web.is_supabase_configured():
+        return False, "未配置 Supabase"
+    rows, err = database._supabase_request(
+        "PATCH",
+        "agent_api_keys",
+        params={"id": f"eq.{key_id}", "user_id": f"eq.{int(user_id)}", "revoked_at": "is.null"},
+        json_data={"revoked_at": datetime.now(timezone.utc).isoformat()},
+        return_error=True,
+        retries=1,
+        timeout=5,
+    )
+    if err:
+        return False, f"吊销失败：{err.get('message')}"
+    with _key_cache_lock:
+        _key_cache.clear()
+    if isinstance(rows, list) and rows:
+        return True, "密钥已吊销"
+    return False, "未找到该有效密钥"

@@ -1,0 +1,188 @@
+"""Lightweight CLI for calling Chilam Club Agent tools (local in-process or over HTTP).
+
+Designed for terminal-based coding agents & DeepSeek harnesses that invoke shell tools.
+
+Examples:
+  python tools_agent_cli.py regime
+  python tools_agent_cli.py pools --pool pool_10am_first --limit 10
+  python tools_agent_cli.py abnormal --symbol 300703 --index-chg 0
+  python tools_agent_cli.py dossier --symbol 002242
+  python tools_agent_cli.py backtest --pool rps --up-min 45 --horizons 1,3,5
+  python tools_agent_cli.py methodology --query "#128"
+  python tools_agent_cli.py lint --text "截至2026-12-02收盘，主力洗盘必然涨停..."
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sys
+import time
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def _dispatch(tool_name: str, args: dict[str, Any], base_url: str | None, api_key: str | None) -> dict[str, Any]:
+    if base_url:
+        import requests
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        resp = requests.post(
+            f"{base_url.rstrip('/')}/api/agent/v1/call/{tool_name}",
+            headers=headers,
+            json=args,
+            timeout=30,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+    from api import agent_core
+    return agent_core.dispatch_tool(tool_name, args)
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    parser = argparse.ArgumentParser(description="Chilam Club Agent CLI")
+    parser.add_argument("--base-url", default=os.environ.get("CHILAM_BASE_URL", ""), help="Optional HTTP base URL (e.g. http://127.0.0.1:8000). Default: local in-process.")
+    parser.add_argument("--api-key", default=os.environ.get("CHILAM_AGENT_API_KEY", ""), help="Optional Bearer API key for remote HTTP mode.")
+
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    p_reg = sub.add_parser("regime", help="Get market regime & relay temperature fingerprint")
+    p_reg.add_argument("--date", default=None)
+    p_reg.add_argument("--no-capital", action="store_true")
+
+    p_pool = sub.add_parser("pools", help="Get THS theme attribution, ladder, and strategy pools")
+    p_pool.add_argument("--date", default=None)
+    p_pool.add_argument("--pool", default=None)
+    p_pool.add_argument("--theme", default=None)
+    p_pool.add_argument("--limit", type=int, default=15)
+
+    p_abn = sub.add_parser("abnormal", help="Calculate A-share abnormal fluctuation boundaries")
+    p_abn.add_argument("--symbol", default=None)
+    p_abn.add_argument("--asof", default=None)
+    p_abn.add_argument("--index-chg", type=float, default=0.0)
+    p_abn.add_argument("--daily-chg", type=float, default=None)
+    p_abn.add_argument("--no-candidates", action="store_true")
+
+    p_dos = sub.add_parser("dossier", help="Get compact holographic stock dossier")
+    p_dos.add_argument("--symbol", required=True)
+    p_dos.add_argument("--live", action="store_true")
+    p_dos.add_argument("--news", action="store_true")
+    p_dos.add_argument("--lhb", action="store_true")
+
+    p_bt = sub.add_parser("backtest", help="Run Point-in-Time regime-conditioned pool event study")
+    p_bt.add_argument("--pool", default="rps")
+    p_bt.add_argument("--horizons", default="1,3,5")
+    p_bt.add_argument("--start", default=None)
+    p_bt.add_argument("--end", default=None)
+    p_bt.add_argument("--up-min", type=float, default=None)
+    p_bt.add_argument("--up-max", type=float, default=None)
+    p_bt.add_argument("--lu-min", type=int, default=None)
+    p_bt.add_argument("--lu-max", type=int, default=None)
+    p_bt.add_argument("--max-rank", type=int, default=None)
+    p_bt.add_argument("--cost-bps", type=float, default=25.0)
+
+    p_meth = sub.add_parser("methodology", help="Search 181 methodology & strategy playbooks")
+    p_meth.add_argument("--query", default=None)
+    p_meth.add_argument("--style", default=None)
+    p_meth.add_argument("--limit", type=int, default=5)
+
+    p_lint = sub.add_parser("lint", help="Lint a research note draft for anti-hallucination discipline")
+    p_lint.add_argument("--text", required=True)
+
+    p_watch = sub.add_parser("watch", help="Semi-realtime intraday sentinel (supports zero-token --loop)")
+    p_watch.add_argument("--watchlist", default="", help="Comma-separated codes/names, e.g. 300703,002242")
+    p_watch.add_argument("--rule", action="append", default=[], help="Repeatable rule: '300703:above=19.5,below=17.2'")
+    p_watch.add_argument("--session-id", default="local-watch")
+    p_watch.add_argument("--temp-delta", type=float, default=10.0)
+    p_watch.add_argument("--broken-rate", type=float, default=30.0)
+    p_watch.add_argument("--abnormal-room", type=float, default=2.0)
+    p_watch.add_argument("--no-live", action="store_true")
+    p_watch.add_argument("--only-if-alert", action="store_true")
+    p_watch.add_argument("--loop", type=int, default=0, help="Poll interval in seconds (e.g. 300 for 5-min watch)")
+    p_watch.add_argument("--exit-on-alert", action="store_true", help="Exit immediately once should_wake_agent is true")
+
+    ns = parser.parse_args(argv)
+    base_url = ns.base_url.strip() or None
+    api_key = ns.api_key.strip() or None
+
+    if ns.cmd == "regime":
+        out = _dispatch("get_market_regime", {"trade_date": ns.date, "include_capital": not ns.no_capital}, base_url, api_key)
+    elif ns.cmd == "pools":
+        out = _dispatch("get_theme_and_pools", {"trade_date": ns.date, "pool": ns.pool, "theme": ns.theme, "limit": ns.limit}, base_url, api_key)
+    elif ns.cmd == "abnormal":
+        out = _dispatch("calc_abnormal_boundary", {
+            "symbol": ns.symbol,
+            "asof": ns.asof,
+            "assume_index_chg": ns.index_chg,
+            "assume_daily_chg": ns.daily_chg,
+            "include_candidates": not ns.no_candidates,
+        }, base_url, api_key)
+    elif ns.cmd == "dossier":
+        out = _dispatch("get_stock_dossier", {
+            "symbol": ns.symbol,
+            "include_live": ns.live,
+            "include_news": ns.news,
+            "include_lhb": ns.lhb,
+        }, base_url, api_key)
+    elif ns.cmd == "backtest":
+        horizons = [int(x.strip()) for x in ns.horizons.split(",") if x.strip().isdigit()]
+        out = _dispatch("run_pool_event_study", {
+            "pool": ns.pool,
+            "horizon_days": horizons or [1, 3, 5],
+            "start_date": ns.start,
+            "end_date": ns.end,
+            "up_ratio_min": ns.up_min,
+            "up_ratio_max": ns.up_max,
+            "limit_up_min": ns.lu_min,
+            "limit_up_max": ns.lu_max,
+            "max_rank": ns.max_rank,
+            "cost_bps": ns.cost_bps,
+        }, base_url, api_key)
+    elif ns.cmd == "methodology":
+        out = _dispatch("get_methodology_and_lint", {"action": "search", "query": ns.query, "style": ns.style, "limit": ns.limit}, base_url, api_key)
+    elif ns.cmd == "lint":
+        out = _dispatch("get_methodology_and_lint", {"action": "lint", "draft_text": ns.text}, base_url, api_key)
+    elif ns.cmd == "watch":
+        wl = [x.strip() for x in ns.watchlist.split(",") if x.strip()]
+        payload = {
+            "watchlist": wl,
+            "rules": ns.rule,
+            "session_id": ns.session_id,
+            "temp_delta_threshold": ns.temp_delta,
+            "broken_rate_threshold": ns.broken_rate,
+            "abnormal_room_pct": ns.abnormal_room,
+            "fetch_live_watchlist": not ns.no_live,
+            "only_if_alert": ns.only_if_alert or ns.loop > 0,
+        }
+        if ns.loop <= 0:
+            out = _dispatch("get_intraday_watch", payload, base_url, api_key)
+        else:
+            while True:
+                out = _dispatch("get_intraday_watch", payload, base_url, api_key)
+                data = out.get("data") or {}
+                if data.get("should_wake_agent"):
+                    print(json.dumps(out, ensure_ascii=False, indent=2), flush=True)
+                    if ns.exit_on_alert:
+                        return 0
+                else:
+                    print(f"[watch] {data.get('heartbeat') or '静默正常'}", file=sys.stderr, flush=True)
+                time.sleep(max(ns.loop, 15))
+    else:
+        raise SystemExit(2)
+
+    print(json.dumps(out, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
