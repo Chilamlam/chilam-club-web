@@ -4,6 +4,7 @@ import { AppProvider } from './context/AppContext'
 import { AppShell } from './components/AppShell'
 import { CockpitPage } from './pages/CockpitPage'
 
+const AuctionPage = lazy(() => import('./pages/AuctionPage').then((m) => ({ default: m.AuctionPage })))
 const MarketThemesPage = lazy(() => import('./pages/MarketThemesPage').then((m) => ({ default: m.MarketThemesPage })))
 const StocksPage = lazy(() => import('./pages/StocksPage').then((m) => ({ default: m.StocksPage })))
 const ReviewPage = lazy(() => import('./pages/ReviewPage').then((m) => ({ default: m.ReviewPage })))
@@ -28,6 +29,7 @@ export default function App() {
           <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route path="/" element={<CockpitPage />} />
+              <Route path="/auction" element={<AuctionPage />} />
               <Route path="/market" element={<MarketThemesPage />} />
               <Route path="/stocks" element={<StocksPage />} />
               <Route path="/review" element={<ReviewPage />} />

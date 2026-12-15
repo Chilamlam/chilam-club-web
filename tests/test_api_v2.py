@@ -574,6 +574,49 @@ class TestApiV2(unittest.TestCase):
             self.assertTrue(data_vip["ok"])
             self.assertEqual(data_vip["items"]["600519.SH"]["price"], 1520.0)
 
+    def test_auction_freeze_and_hub_service(self):
+        import tempfile
+        from unittest.mock import patch
+        from api import auction_service
+        from quantplay.server import intraday_data as I
+
+        with tempfile.TemporaryDirectory() as tmpd:
+            tmp_cache = Path(tmpd)
+            fake_snap = {
+                "trade_date": "2026-12-15",
+                "previous_date": "20261214",
+                "is_auction": True,
+                "phase": "集合竞价",
+                "collected_at": "2026-12-15T09:25:07+08:00",
+                "quote_time": "2026-12-15T09:25:00+08:00",
+                "summary": {"up": 941, "down": 3925, "flat": 588, "amount_yi": 115.35, "up5": 23, "down5": 19, "limit_up": 8, "limit_down": 3, "high_board": 4, "breadth_pct": 19.3},
+                "indexes": [{"code": "sh000001", "name": "上证指数", "price": 3600.0, "pct_chg": -0.65}],
+                "sectors": [],
+                "stocks": [
+                    {"ts_code": "000721.SZ", "code": "000721", "name": "西安饮食", "industry": "酒店餐饮", "price": 10.5, "pre_close": 10.05, "pct_chg": 4.48, "amount_yi": 0.85, "turnover_rate": 1.2, "limit_status": "", "boards": None, "previous_boards": 6, "trading": True},
+                    {"ts_code": "600519.SH", "code": "600519", "name": "贵州茅台", "industry": "白酒", "price": 1535.8, "pre_close": 1539.8, "pct_chg": -0.26, "amount_yi": 0.31, "turnover_rate": 0.01, "limit_status": "", "boards": None, "previous_boards": 0, "trading": True},
+                    {"ts_code": "300001.SZ", "code": "300001", "name": "一字龙", "industry": "电气设备", "price": 24.0, "pre_close": 20.0, "pct_chg": 20.0, "amount_yi": 0.42, "turnover_rate": 0.5, "limit_status": "U", "boards": 4, "previous_boards": 3, "trading": True},
+                    {"ts_code": "000002.SZ", "code": "000002", "name": "核按钮股", "industry": "房地产", "price": 9.0, "pre_close": 10.0, "pct_chg": -10.0, "amount_yi": 0.55, "turnover_rate": 0.8, "limit_status": "D", "boards": None, "previous_boards": 2, "trading": True},
+                ],
+            }
+            with patch.object(I, "CACHE", tmp_cache):
+                I.freeze_auction_snapshot(fake_snap)
+                self.assertTrue((tmp_cache / "market-auction-latest.json").is_file())
+                self.assertTrue((tmp_cache / "auction_history" / "20261215.json.gz").is_file())
+                self.assertTrue((tmp_cache / "auction_history" / "summary_index.json").is_file())
+                hub = auction_service.get_auction_hub(watchlist_codes=["600519.SH"])
+                self.assertTrue(hub["ready"])
+                self.assertEqual(hub["meta"]["trade_date"], "2026-12-15")
+                self.assertEqual(len(hub["prev_ladder_exam"]), 3)
+                self.assertEqual(hub["prev_ladder_exam"][0]["code"], "000721.SZ")
+                self.assertEqual(len(hub["radars"]["one_word_up"]), 1)
+                self.assertEqual(len(hub["radars"]["nuke_down"]), 1)
+                self.assertEqual(len(hub["personal"]["watchlist_auction"]), 1)
+
+        st_a, data_a = call_json("GET", "/api/v2/auction")
+        self.assertEqual(st_a, 200)
+        self.assertIn("ready", data_a)
+
 
 if __name__ == "__main__":
     unittest.main()

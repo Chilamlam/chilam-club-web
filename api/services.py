@@ -696,9 +696,11 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
         relay_temp=relay_temp,
     )
 
+    from api import auction_service as _auc_svc
     return sanitize({
         "session": session,
         "publication": pub,
+        "auction_banner": _auc_svc.get_auction_banner_summary(),
         "thermometer": {
             "is_live": bool(use_live and not is_closing_snapshot),
             "is_auction": is_auction_snap,
@@ -890,9 +892,11 @@ def get_market_overview() -> dict[str, Any]:
         is_closing_snapshot=is_closing_snapshot,
     )
 
+    from api import auction_service as _auc_svc
     return sanitize({
         "session": session,
         "publication": pub,
+        "auction_banner": _auc_svc.get_auction_banner_summary(),
         "live": live_snap if live_snap else None,
         "derived": derived,
         "relay_temperature": relay_temp,

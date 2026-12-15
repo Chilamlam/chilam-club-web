@@ -6,6 +6,7 @@ CNY. Missing, stale, truncated and wrong-date samples never become zero counts.
 from __future__ import annotations
 
 import datetime as dt
+import gzip
 import json
 import math
 import os
@@ -86,9 +87,102 @@ def read_file(name):
 def write_file(name, value):
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / name
+    path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix('.%s.%s.tmp' % (os.getpid(), threading.get_ident()))
     temp.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False), encoding='utf-8')
     temp.replace(path)
+
+
+def freeze_auction_snapshot(snapshot):
+    """Freeze and archive the 09:25 call-auction snapshot (retained for ~1 year / 260 sessions)."""
+    if not isinstance(snapshot, dict) or not snapshot.get('is_auction'):
+        return
+    td = str(snapshot.get('trade_date') or '').replace('-', '')
+    if len(td) != 8 or not td.isdigit():
+        return
+    arch_dir = CACHE / 'auction_history'
+    arch_dir.mkdir(parents=True, exist_ok=True)
+
+    # Compact per-stock records for fast 1-year storage (~150KB gzipped/day)
+    compact_stocks = []
+    pcts = []
+    for r in snapshot.get('stocks') or []:
+        if not isinstance(r, dict):
+            continue
+        p = r.get('pct_chg')
+        if p is not None and r.get('trading'):
+            pcts.append(float(p))
+        compact_stocks.append({
+            'ts_code': r.get('ts_code'),
+            'code': r.get('code'),
+            'name': r.get('name'),
+            'industry': r.get('industry') or '未分类',
+            'price': r.get('price'),
+            'pre_close': r.get('pre_close'),
+            'pct_chg': p,
+            'amount_yi': r.get('amount_yi'),
+            'turnover_rate': r.get('turnover_rate'),
+            'limit_status': r.get('limit_status'),
+            'boards': r.get('boards'),
+            'previous_boards': r.get('previous_boards'),
+            'trading': bool(r.get('trading')),
+        })
+    pcts.sort()
+    med_pct = round(pcts[len(pcts) // 2], 2) if pcts else 0.0
+    summary = dict(snapshot.get('summary') or {})
+    summary['median_pct'] = med_pct
+
+    frozen = {
+        'version': 1,
+        'trade_date': snapshot.get('trade_date'),
+        'previous_date': snapshot.get('previous_date'),
+        'collected_at': snapshot.get('collected_at'),
+        'quote_time': snapshot.get('quote_time'),
+        'source': '09:25实时竞价定格',
+        'summary': summary,
+        'indexes': snapshot.get('indexes') or [],
+        'sectors': snapshot.get('sectors') or [],
+        'stocks': compact_stocks,
+    }
+
+    # Write latest uncompressed for instant reads + gzipped daily archive
+    write_file('market-auction-latest.json', frozen)
+    gz_path = arch_dir / f'{td}.json.gz'
+    tmp_gz = arch_dir / f'{td}.{os.getpid()}.tmp.gz'
+    raw_bytes = json.dumps(frozen, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
+    with gzip.open(tmp_gz, 'wb', compresslevel=5) as f:
+        f.write(raw_bytes)
+    tmp_gz.replace(gz_path)
+
+    # Update rolling 260-day summary index
+    idx_path = arch_dir / 'summary_index.json'
+    try:
+        idx_data = json.loads(idx_path.read_text(encoding='utf-8')) if idx_path.is_file() else {}
+        if not isinstance(idx_data, dict):
+            idx_data = {}
+    except Exception:
+        idx_data = {}
+    idx_data[td] = {
+        'date': snapshot.get('trade_date'),
+        'up': summary.get('up'),
+        'down': summary.get('down'),
+        'flat': summary.get('flat'),
+        'breadth_pct': summary.get('breadth_pct'),
+        'median_pct': med_pct,
+        'amount_yi': summary.get('amount_yi'),
+        'up5': summary.get('up5'),
+        'down5': summary.get('down5'),
+        'limit_up': summary.get('limit_up'),
+        'limit_down': summary.get('limit_down'),
+        'high_board': summary.get('high_board'),
+        'source': 'live_0925',
+    }
+    # Keep newest 260 trading days (~1 full year)
+    keep_keys = sorted(idx_data.keys())[-260:]
+    idx_trimmed = {k: idx_data[k] for k in keep_keys}
+    write_file('auction_history/summary_index.json', idx_trimmed)
+    for old_gz in sorted(arch_dir.glob('????????.json.gz'))[:-260]:
+        old_gz.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -313,6 +407,11 @@ def collect(T, force=False, now=None, min_interval_sec=None):
             result['collection_seconds']=round(time.monotonic()-begin,3)
             result['quote_requests']=calls
             write_file('market-live.json',result)
+            if result.get('is_auction'):
+                try:
+                    freeze_auction_snapshot(result)
+                except Exception:
+                    pass
             state=dict(status='ok' if not result['errors'] else 'partial',phase=result.get('phase'),attempted_at=now.isoformat(),failures=0,
                        collected_at=result['collected_at'],seconds=result['collection_seconds'],coverage=result['coverage'],summary=result['summary'])
             write_file('market-live-status.json',state)

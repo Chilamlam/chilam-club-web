@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   Compass,
+  Sunrise,
   Flame,
   Filter,
   ClipboardCheck,
@@ -24,6 +25,7 @@ import { StockDrawer } from './StockDrawer'
 
 const NAV_ITEMS = [
   { to: '/', label: '今日驾驶舱', short: '驾驶舱', hint: '10 秒定调全天盘面', icon: Compass },
+  { to: '/auction', label: '集合竞价台', short: '竞价', hint: '09:25 定格快照与全天对照', icon: Sunrise },
   { to: '/market', label: '盘面与主线', short: '盘面', hint: '情绪、题材周期与行业信号', icon: Flame },
   { to: '/stocks', label: '选股与诊股', short: '选股', hint: '连板、RPS、突破与 K 线', icon: Filter },
   { to: '/review', label: '盘后复盘台', short: '复盘', hint: '收盘摘要、计划与战绩', icon: ClipboardCheck },
@@ -642,7 +644,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-[var(--bg-surface)]/95 backdrop-blur-md border-t border-[var(--border-subtle)] grid grid-cols-6 px-1 py-1.5">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-50 bg-[var(--bg-surface)]/95 backdrop-blur-md border-t border-[var(--border-subtle)] grid grid-cols-7 px-1 py-1.5">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon
           return (

@@ -92,11 +92,34 @@ export function CockpitPage() {
   const pub = data?.publication || {}
   const st = data?.short_term || {}
   const tr = data?.trend || {}
+  const aucBanner = data?.auction_banner
   const wlItems: any[] = data?.watchlist_health || []
   const upPct = Math.min(100, Math.max(0, t.up_ratio ?? 50))
 
   return (
     <div className="space-y-5">
+      {/* Morning 09:15~09:45 Prominent Auction Quick-Jump Banner */}
+      {aucBanner && (aucBanner.state === 'waiting' || aucBanner.prominent) && (
+        <Link
+          to="/auction"
+          className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-400/50 bg-amber-500/10 hover:bg-amber-500/15 transition-colors text-xs sm:text-sm"
+        >
+          <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-200">
+            <Zap className="w-4 h-4 text-amber-500 shrink-0" />
+            {aucBanner.state === 'waiting' ? (
+              <span>{aucBanner.message} · 点击进入集合竞价台预热</span>
+            ) : (
+              <span>
+                ⚡ 今日 {aucBanner.trade_date} 09:25 竞价快照已定格（成交 {fmtYi(aucBanner.amount_yi, 1)} · 红盘 {fmtPct(aucBanner.breadth_pct, 1, false)} · 一字涨停 {aucBanner.limit_up} / 跌停 {aucBanner.limit_down}）
+              </span>
+            )}
+          </div>
+          <span className="inline-flex items-center gap-1 font-bold text-amber-700 dark:text-amber-300 shrink-0">
+            进入集合竞价全景台 <ArrowRight className="w-3.5 h-3.5" />
+          </span>
+        </Link>
+      )}
+
       {/* Top Session & Plain-Language Market Read Hero */}
       <section className="card p-5 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -149,6 +172,13 @@ export function CockpitPage() {
                 {autoRefresh ? '30秒自动同步中' : '已暂停自动同步'}
               </button>
             )}
+            <Link
+              to="/auction"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]/30"
+              title="查看 09:25 竞价快照与全天实时对照"
+            >
+              <Zap className="w-3.5 h-3.5" /> 09:25 竞价台
+            </Link>
             <button
               onClick={() => setShowMethod((v) => !v)}
               className="px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"

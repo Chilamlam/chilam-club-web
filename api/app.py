@@ -30,7 +30,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import ai_mining, auth_web, industry_drill, portal, resilient_feeds, services, store  # noqa: E402
+from api import agent_mcp, ai_mining, auction_service, auth_web, industry_drill, portal, resilient_feeds, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -183,6 +183,28 @@ def api_market(request: Request) -> Response:
     if request.query_params.get("refresh") == "1":
         return _json(services.get_market_overview(), cache_max_age=0)
     return _cached_json_response("market:overview", 5.0, services.get_market_overview, cache_max_age=5)
+
+
+def api_auction(request: Request) -> Response:
+    date_param = (request.query_params.get("date") or "").strip() or None
+    raw_wl = request.query_params.get("watchlist", "")
+    codes = [c.strip() for c in raw_wl.split(",") if c.strip()]
+    user = auth_web.current_user(request)
+    if user and not codes and auth_web.is_supabase_configured():
+        try:
+            codes = database.get_user_watchlist(user["user_id"]) or []
+        except Exception:
+            pass
+    force_refresh = request.query_params.get("refresh") == "1"
+    if not codes and not force_refresh:
+        key = f"auction:{date_param or 'latest'}"
+        return _cached_json_response(
+            key,
+            5.0,
+            lambda: auction_service.get_auction_hub(date_param=date_param, watchlist_codes=[]),
+            cache_max_age=5,
+        )
+    return _json(auction_service.get_auction_hub(date_param=date_param, watchlist_codes=codes), cache_max_age=0)
 
 
 def api_themes(request: Request) -> Response:
@@ -761,6 +783,7 @@ async def spa_fallback(request: Request) -> Response:
 routes = [
     Route("/healthz", healthz, methods=["GET"]),
     Route("/api/v2/cockpit", api_cockpit, methods=["GET"]),
+    Route("/api/v2/auction", api_auction, methods=["GET"]),
     Route("/api/v2/search", api_search, methods=["GET"]),
     Route("/api/v2/market", api_market, methods=["GET"]),
     Route("/api/v2/themes", api_themes, methods=["GET"]),
@@ -807,6 +830,7 @@ routes = [
     Route("/api/v2/admin/feedback/{fb_id:int}/handle", api_admin_handle_feedback, methods=["POST"]),
     Route("/api/v2/admin/settings", api_admin_save_settings, methods=["PUT"]),
     Route("/api/v2/admin/push/preview", api_admin_push_preview, methods=["POST"]),
+    *agent_mcp.get_agent_routes(),
 ]
 
 if (WEB_DIST / "assets").is_dir():
