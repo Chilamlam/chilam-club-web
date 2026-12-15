@@ -14,13 +14,14 @@ import {
   KeyRound,
   Copy,
   ChevronRight,
+  Sparkles,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet, apiSend } from '../lib/api'
 
 type AdminTab = 'users' | 'payments' | 'feedback' | 'push_settings'
 type UserFilter = 'all' | 'vip' | 'pro' | 'wx'
-type FeedbackFilter = 'all' | 'unhandled' | 'handled'
+type FeedbackFilter = 'all' | 'unhandled' | 'wish' | 'handled'
 
 export function AdminPage() {
   const { user, setAuthOpen, showToast } = useApp()
@@ -103,10 +104,16 @@ export function AdminPage() {
     })
   }, [data, userSearch, userFilter])
 
+  const wishCount = useMemo(() => {
+    const list: any[] = data?.feedback || []
+    return list.filter((f) => String(f.section || '').startsWith('许愿池')).length
+  }, [data])
+
   const filteredFeedback = useMemo(() => {
     const list: any[] = [...(data?.feedback || [])]
     list.sort((a, b) => Number(Boolean(a.handled)) - Number(Boolean(b.handled)))
     if (feedbackFilter === 'unhandled') return list.filter((f) => !f.handled)
+    if (feedbackFilter === 'wish') return list.filter((f) => String(f.section || '').startsWith('许愿池'))
     if (feedbackFilter === 'handled') return list.filter((f) => Boolean(f.handled))
     return list
   }, [data, feedbackFilter])
@@ -583,18 +590,19 @@ export function AdminPage() {
       {tab === 'feedback' && (
         <div className="card p-4 sm:p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-bold text-sm">用户反馈与数据纠错收件箱</h2>
-            <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs">
+            <h2 className="font-bold text-sm">用户反馈与许愿池收件箱</h2>
+            <div className="flex flex-wrap items-center gap-1 p-0.5 rounded-lg bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs">
               {([
                 ['all', `全部 (${(data?.feedback || []).length})`],
                 ['unhandled', `未处理 (${s.unhandled_feedback ?? 0})`],
+                ['wish', `✨ 许愿池 (${wishCount})`],
                 ['handled', `已处理 (${Math.max(0, (data?.feedback || []).length - (s.unhandled_feedback || 0))})`],
               ] as const).map(([fk, label]) => (
                 <button
                   key={fk}
                   type="button"
                   onClick={() => setFeedbackFilter(fk)}
-                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                     feedbackFilter === fk ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)]'
                   }`}
                 >
@@ -605,41 +613,56 @@ export function AdminPage() {
           </div>
           {filteredFeedback.length === 0 ? (
             <div className="py-8 text-center text-xs text-[var(--text-muted)]">
-              {feedbackFilter === 'unhandled' ? '当前没有未处理的反馈。' : '暂无用户反馈。'}
+              {feedbackFilter === 'unhandled'
+                ? '当前没有未处理的反馈。'
+                : feedbackFilter === 'wish'
+                  ? '暂无许愿池需求。'
+                  : '暂无用户反馈。'}
             </div>
           ) : (
             <div className="divide-y divide-[var(--border-subtle)] text-xs">
-              {filteredFeedback.map((f: any) => (
-                <div key={f.id} className="py-3 flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1 flex-1 min-w-[240px]">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="px-2 py-0.5 rounded badge-accent font-semibold">{f.category || '建议'}</span>
-                      <span className="text-[var(--text-muted)]">页面：{f.page || '—'}</span>
-                      {f.section && <span className="text-[var(--text-muted)]">模块：{f.section}</span>}
-                      <span className="text-[var(--text-faint)]">{String(f.created_at || '').slice(0, 16).replace('T', ' ')}</span>
-                      {f.handled ? (
-                        <span className="px-1.5 py-0.5 rounded badge-down font-semibold">
-                          已处理{f.handled_by ? ` · ${f.handled_by}` : ''}
-                        </span>
-                      ) : (
-                        <span className="px-1.5 py-0.5 rounded badge-signal font-semibold">待处理</span>
-                      )}
+              {filteredFeedback.map((f: any) => {
+                const sec = String(f.section || '')
+                const isWish = sec.startsWith('许愿池')
+                const wishTopic = isWish ? sec.replace(/^许愿池\s*[·・:-]?\s*/, '') : ''
+                return (
+                  <div key={f.id} className="py-3 flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1 flex-1 min-w-[240px]">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {isWish ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-300 font-semibold">
+                            <Sparkles className="w-3 h-3" /> 许愿池{wishTopic ? ` · ${wishTopic}` : ''}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded badge-accent font-semibold">{f.category || '建议'}</span>
+                        )}
+                        <span className="text-[var(--text-muted)]">页面：{f.page || '—'}</span>
+                        {!isWish && f.section && <span className="text-[var(--text-muted)]">模块：{f.section}</span>}
+                        <span className="text-[var(--text-faint)]">{String(f.created_at || '').slice(0, 16).replace('T', ' ')}</span>
+                        {f.handled ? (
+                          <span className="px-1.5 py-0.5 rounded badge-down font-semibold">
+                            已处理{f.handled_by ? ` · ${f.handled_by}` : ''}
+                          </span>
+                        ) : (
+                          <span className="px-1.5 py-0.5 rounded badge-signal font-semibold">待处理</span>
+                        )}
+                      </div>
+                      <p className="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap">{f.message}</p>
+                      {f.contact && <div className="text-[11px] text-[var(--text-muted)]">联系方式：{f.contact}</div>}
                     </div>
-                    <p className="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap">{f.message}</p>
-                    {f.contact && <div className="text-[11px] text-[var(--text-muted)]">联系方式：{f.contact}</div>}
+                    {!f.handled && (
+                      <button
+                        type="button"
+                        disabled={handlingFbId === f.id}
+                        onClick={() => handleFeedbackDone(f.id)}
+                        className="px-3 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-semibold hover:bg-[var(--accent)] hover:text-white cursor-pointer disabled:opacity-50"
+                      >
+                        {handlingFbId === f.id ? '处理中…' : '标记已处理'}
+                      </button>
+                    )}
                   </div>
-                  {!f.handled && (
-                    <button
-                      type="button"
-                      disabled={handlingFbId === f.id}
-                      onClick={() => handleFeedbackDone(f.id)}
-                      className="px-3 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] font-semibold hover:bg-[var(--accent)] hover:text-white cursor-pointer disabled:opacity-50"
-                    >
-                      {handlingFbId === f.id ? '处理中…' : '标记已处理'}
-                    </button>
-                  )}
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>

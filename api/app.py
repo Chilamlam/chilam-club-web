@@ -527,14 +527,33 @@ async def api_feedback_submit(request: Request) -> JSONResponse:
     import hashlib
     from uuid import uuid4
     body = await request.json()
-    category = str(body.get("category") or "功能建议").strip()
+    if not isinstance(body, dict):
+        body = {}
+    kind = str(body.get("kind") or "").strip().lower()
+    section = str(body.get("section") or "").strip()[:160]
+    is_wish = kind == "wish" or section.startswith("许愿池")
+    raw_category = str(body.get("category") or "功能建议").strip()
+    legacy_category_map = {
+        "数据异常": "数据有误",
+        "界面问题": "页面报错",
+    }
+    category = legacy_category_map.get(raw_category, raw_category)
+    if category not in database.SITE_FEEDBACK_CATEGORIES:
+        category = "功能建议" if is_wish else "其他"
+    if is_wish and not section:
+        section = "许愿池"
     message = str(body.get("message") or "").strip()
     page = str(body.get("page") or "今日驾驶舱").strip()
     contact = str(body.get("contact") or "").strip()
     if len(message) < 5:
-        return _json({"ok": False, "error": "请至少填写 5 个字的具体反馈内容。"}, status_code=400)
+        prompt = "请至少填写 5 个字的功能愿望描述。" if is_wish else "请至少填写 5 个字的具体反馈内容。"
+        return _json({"ok": False, "error": prompt}, status_code=400)
     if not auth_web.is_supabase_configured():
-        return _json({"ok": True, "mode": "local_preview", "message": "本地预览模式下已校验通过，上线后将直接写入反馈收件箱。"})
+        return _json({
+            "ok": True,
+            "mode": "local_preview",
+            "message": "本地预览模式下已校验通过，上线后将直接写入许愿池。" if is_wish else "本地预览模式下已校验通过，上线后将直接写入反馈收件箱。",
+        })
     user = auth_web.current_user(request)
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "local")
     visitor_key = hashlib.sha256(f"chilam-v2-fb:{client_ip}".encode("utf-8")).hexdigest()
@@ -543,16 +562,26 @@ async def api_feedback_submit(request: Request) -> JSONResponse:
             category=category,
             message=message[:1000],
             page=page[:80],
+            section=section,
             contact=contact[:120],
             user_id=user["user_id"] if user else None,
             visitor_key=None if user else visitor_key,
             session_key=uuid4().hex,
         )
         if err or not row:
-            return _json({"ok": False, "error": "反馈写入失败，请稍后重试。"}, status_code=502)
-        return _json({"ok": True, "message": "感谢反馈，已收到并记录！"})
+            err_code = str(err.get("code") or "") if isinstance(err, dict) else ""
+            err_msg = str(err.get("message") or "").strip() if isinstance(err, dict) else ""
+            if "RATE_LIMIT" in err_code:
+                return _json({"ok": False, "error": err_msg or "提交过于频繁，请稍后再试。"}, status_code=429)
+            if err_code in ("INVALID_CATEGORY", "MESSAGE_TOO_SHORT", "MESSAGE_TOO_LONG"):
+                return _json({"ok": False, "error": err_msg or "提交内容格式不符合要求。"}, status_code=400)
+            return _json({"ok": False, "error": err_msg or ("愿望提交失败，请稍后重试。" if is_wish else "反馈写入失败，请稍后重试。")}, status_code=502)
+        return _json({
+            "ok": True,
+            "message": "愿望已投入许愿池，站长会认真评估每一条功能建议！" if is_wish else "感谢反馈，已收到并记录！",
+        })
     except Exception:
-        return _json({"ok": False, "error": "反馈提交暂时失败，请稍后重试。"}, status_code=500)
+        return _json({"ok": False, "error": "愿望提交暂时失败，请稍后重试。" if is_wish else "反馈提交暂时失败，请稍后重试。"}, status_code=500)
 
 
 # ==================== Member Self-Service (Push Binding, Prefs, Orders) ====================

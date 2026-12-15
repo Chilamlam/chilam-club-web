@@ -103,6 +103,8 @@ interface AppContextValue {
   setPasswordOpen: (v: boolean) => void
   feedbackOpen: boolean
   setFeedbackOpen: (v: boolean) => void
+  wishOpen: boolean
+  setWishOpen: (v: boolean) => void
   theme: 'light' | 'dark'
   toggleTheme: () => void
   toast: string | null
@@ -123,6 +125,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [authOpen, setAuthOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
   const [feedbackOpen, setFeedbackOpen] = useState(false)
+  const [wishOpen, setWishOpen] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme())
   const [toast, setToast] = useState<string | null>(null)
   const [stockAiMap, setStockAiMap] = useState<Record<string, StockAiTask>>(() => loadSavedStockAi())
@@ -246,6 +249,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } else if (e.key === 'Escape') {
         setSearchOpen(false)
         setDrawerSymbol(null)
+        setFeedbackOpen(false)
+        setWishOpen(false)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -341,6 +346,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setPasswordOpen,
         feedbackOpen,
         setFeedbackOpen,
+        wishOpen,
+        setWishOpen,
         theme,
         toggleTheme,
         toast,

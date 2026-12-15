@@ -13,6 +13,7 @@ import {
   Moon,
   User,
   MessageSquarePlus,
+  Sparkles,
   Crown,
   X,
   LogOut,
@@ -376,10 +377,171 @@ function ChangePasswordModal() {
   )
 }
 
-function FeedbackModal() {
-  const { feedbackOpen, setFeedbackOpen, showToast } = useApp()
+const WISH_TOPICS = [
+  '新指标 / 选股工具',
+  '盘中盯盘 / 竞价',
+  '复盘 / 题材推演',
+  'AI 分析升级',
+  '推送 / 提醒方式',
+  '体验 / 其他脑洞',
+] as const
+
+function WishPoolModal() {
+  const { wishOpen, setWishOpen, setFeedbackOpen, showToast } = useApp()
   const loc = useLocation()
-  const [category, setCategory] = useState('功能建议')
+  const [topic, setTopic] = useState<string>(WISH_TOPICS[0])
+  const [idea, setIdea] = useState('')
+  const [scenario, setScenario] = useState('')
+  const [contact, setContact] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  if (!wishOpen) return null
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErr('')
+    const trimmedIdea = idea.trim()
+    if (trimmedIdea.length < 5) {
+      setErr('请至少填写 5 个字，简单说说你想要什么功能或升级。')
+      return
+    }
+    const trimmedScenario = scenario.trim()
+    const fullMessage = trimmedScenario
+      ? `${trimmedIdea}\n\n【使用场景】${trimmedScenario}`
+      : trimmedIdea
+    setBusy(true)
+    try {
+      const res = await apiSend<{ message?: string }>('/api/v2/feedback', 'POST', {
+        kind: 'wish',
+        category: '功能建议',
+        section: `许愿池 · ${topic}`,
+        message: fullMessage,
+        contact: contact.trim(),
+        page: loc.pathname,
+      })
+      setIdea('')
+      setScenario('')
+      setWishOpen(false)
+      showToast(res.message || '愿望已投入许愿池，站长会认真评估每一条功能建议！')
+    } catch (ex: any) {
+      setErr(ex.message || '提交失败，请稍后重试')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[106] bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4" onClick={() => setWishOpen(false)}>
+      <div className="w-full max-w-lg card p-6 space-y-4" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-500 grid place-items-center shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </span>
+              <h3 className="text-base font-bold">功能许愿池</h3>
+            </div>
+            <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">
+              网站功能持续由大家一起共创——把你最想要的新工具、指标或升级想法投进来，高频好点子会优先排期实现。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWishOpen(false)}
+            className="p-1 rounded-lg hover:bg-[var(--bg-muted)] shrink-0"
+            aria-label="关闭许愿池"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <form onSubmit={submit} className="space-y-3.5">
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">希望升级的方向</label>
+            <div className="flex flex-wrap gap-1.5">
+              {WISH_TOPICS.map((item) => (
+                <button
+                  key={item}
+                  type="button"
+                  onClick={() => setTopic(item)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                    topic === item
+                      ? 'bg-amber-500/15 border-amber-500/50 text-amber-600 dark:text-amber-300 font-semibold'
+                      : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  {item}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">你最想要什么功能或升级？</label>
+            <textarea
+              required
+              minLength={5}
+              rows={3}
+              value={idea}
+              onChange={(e) => setIdea(e.target.value)}
+              placeholder="例如：希望增加「自选股盘中资金异动榜」、或者「把几个板块叠加看强弱走势」…"
+              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">使用场景 / 解决什么痛点（可选）</label>
+            <input
+              value={scenario}
+              onChange={(e) => setScenario(e.target.value)}
+              placeholder="例如：每天 9:25 看竞价时来不及逐个翻自选股"
+              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">联系方式（可选）</label>
+            <input
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+              placeholder="微信或邮箱，功能上线后可第一时间通知你体验"
+              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] px-3 py-2 text-sm outline-none focus:border-[var(--accent)]"
+            />
+          </div>
+
+          {err && <div className="text-xs text-up bg-[var(--up-soft)] px-3 py-2 rounded-lg">{err}</div>}
+
+          <button
+            disabled={busy}
+            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-sm font-semibold shadow-sm cursor-pointer disabled:opacity-50"
+          >
+            {busy ? '投递中…' : '✨ 投入许愿池'}
+          </button>
+
+          <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)] pt-0.5">
+            <span>自动附带当前页面（{loc.pathname}）</span>
+            <button
+              type="button"
+              onClick={() => {
+                setWishOpen(false)
+                setFeedbackOpen(true)
+              }}
+              className="text-[var(--accent)] hover:underline cursor-pointer"
+            >
+              遇到报错 / 数据纠错？去产品反馈 →
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+function FeedbackModal() {
+  const { feedbackOpen, setFeedbackOpen, setWishOpen, showToast } = useApp()
+  const loc = useLocation()
+  const [category, setCategory] = useState('数据有误')
   const [message, setMessage] = useState('')
   const [contact, setContact] = useState('')
   const [err, setErr] = useState('')
@@ -428,10 +590,12 @@ function FeedbackModal() {
               onChange={(e) => setCategory(e.target.value)}
               className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] px-3 py-2 text-sm outline-none"
             >
-              <option value="功能建议">功能建议</option>
-              <option value="数据异常">数据异常 / 口径疑问</option>
+              <option value="数据有误">数据有误 / 口径疑问</option>
+              <option value="页面报错">页面报错 / 排版适配问题</option>
               <option value="看不懂">指标说明看不懂</option>
-              <option value="界面问题">界面排版 / 手机适配问题</option>
+              <option value="找不到功能">找不到想用的功能</option>
+              <option value="功能建议">功能建议</option>
+              <option value="其他">其他</option>
             </select>
           </div>
           <div>
@@ -442,7 +606,7 @@ function FeedbackModal() {
               rows={3}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="告诉我们你在哪个功能遇到不便，或希望增加什么选股/复盘工具..."
+              placeholder="告诉我们你在哪个功能遇到不便、报错或数据偏差..."
               className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] px-3 py-2 text-sm outline-none"
             />
           </div>
@@ -462,6 +626,18 @@ function FeedbackModal() {
           >
             {busy ? '提交中…' : '提交反馈'}
           </button>
+          <div className="text-right text-[11px] text-[var(--text-muted)]">
+            <button
+              type="button"
+              onClick={() => {
+                setFeedbackOpen(false)
+                setWishOpen(true)
+              }}
+              className="text-amber-500 hover:underline cursor-pointer"
+            >
+              ✨ 有新功能脑洞？去功能许愿池 →
+            </button>
+          </div>
         </form>
       </div>
     </div>
@@ -469,7 +645,7 @@ function FeedbackModal() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, refreshUser, watchlist, setSearchOpen, setAuthOpen, setPasswordOpen, setFeedbackOpen, theme, toggleTheme, showToast } = useApp()
+  const { user, refreshUser, watchlist, setSearchOpen, setAuthOpen, setPasswordOpen, setFeedbackOpen, setWishOpen, theme, toggleTheme, showToast } = useApp()
 
   const logout = async () => {
     await apiSend('/api/v2/auth/logout', 'POST', {})
@@ -550,8 +726,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </NavLink>
 
           <button
+            onClick={() => setWishOpen(true)}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500/15 to-orange-500/10 hover:from-amber-500/25 hover:to-orange-500/20 border border-amber-400/25 text-xs text-amber-200 hover:text-white font-medium transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span className="truncate">许愿池</span>
+            </span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-400/15 text-amber-300 shrink-0">提新功能</span>
+          </button>
+
+          <button
             onClick={() => setFeedbackOpen(true)}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-white/8 text-xs text-[#a9bad4] hover:text-white transition-colors"
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-white/8 text-xs text-[#a9bad4] hover:text-white transition-colors cursor-pointer"
           >
             <MessageSquarePlus className="w-3.5 h-3.5 shrink-0" />
             <span>产品反馈 / 数据纠错</span>
@@ -588,6 +775,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
 
           <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => setWishOpen(true)}
+              title="功能许愿池 / 提升级建议"
+              className="lg:hidden inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border border-amber-400/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-300 text-xs font-semibold transition-colors"
+            >
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">许愿池</span>
+            </button>
+
             <button
               onClick={toggleTheme}
               title={theme === 'light' ? '切换深色模式' : '切换浅色模式'}
@@ -670,6 +866,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <AuthModal />
       <ChangePasswordModal />
       <FeedbackModal />
+      <WishPoolModal />
     </div>
   )
 }
