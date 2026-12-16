@@ -1,8 +1,8 @@
 {
   "producer": "seoul",
-  "run_id": "20261216T203500-0bdae454",
+  "run_id": "20261216T222000-59596f88",
   "date": "20261216",
-  "published_at": "2026-12-16T20:37:52.012758+08:00",
+  "published_at": "2026-12-16T22:22:41.844210+08:00",
   "degraded_steps": [
     "cta_positions",
     "etf_flows"
