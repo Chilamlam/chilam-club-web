@@ -30,7 +30,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import agent_mcp, ai_mining, auction_service, auth_web, industry_drill, portal, resilient_feeds, services, store  # noqa: E402
+from api import agent_mcp, ai_mining, auction_service, auth_web, industry_drill, portal, resilient_feeds, sector_moneyflow, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -166,6 +166,7 @@ def api_cockpit(request: Request) -> Response:
 def api_search(request: Request) -> JSONResponse:
     q = request.query_params.get("q", "")
     limit = min(max(int(request.query_params.get("limit", "16") or 16), 1), 40)
+    news_limit = min(max(int(request.query_params.get("news_limit", "8") or 8), 0), 20)
     items = store.search_universe(q, limit=limit)
     _, _, live_map = services._live_stock_map(services.live_mod.read_file("market-live.json"))
     if live_map:
@@ -176,13 +177,66 @@ def api_search(request: Request) -> JSONResponse:
                     it["close"] = store.round_num(lr.get("price"), 2)
                 if lr.get("pct_chg") is not None:
                     it["pct_chg"] = store.round_num(lr.get("pct_chg"), 2)
-    return _json({"query": q, "items": items})
+
+    news_items: list[dict] = []
+    news_archive_count = 0
+    news_keywords: list[str] = []
+    if news_limit > 0:
+        q_clean = str(q or "").strip()
+        extra_kws: list[str] = []
+        if q_clean and items:
+            # Smart expansion: searching by code ('600519') or pinyin ('gzmt'/'gt') also finds news mentioning the matched name!
+            for it in items[:2]:
+                nm = str(it.get("name") or "").strip()
+                if nm and nm.casefold() != q_clean.casefold():
+                    extra_kws.append(nm)
+        try:
+            # Ensure news archive has been warmed at least once if empty (non-blocking)
+            resilient_feeds.get_fast_news_cached_or_bg(limit=20)
+            nres = resilient_feeds.search_news_smart(
+                query=q_clean,
+                extra_keywords=extra_kws,
+                limit=news_limit if q_clean else min(news_limit, 6),
+            )
+            news_items = nres.get("items") or []
+            news_archive_count = int(nres.get("archive_count") or 0)
+            news_keywords = nres.get("keywords") or []
+        except Exception:
+            news_items = []
+
+    return _json({
+        "query": q,
+        "items": items,
+        "news": news_items,
+        "news_archive_count": news_archive_count,
+        "news_keywords": news_keywords,
+    })
 
 
 def api_market(request: Request) -> Response:
     if request.query_params.get("refresh") == "1":
         return _json(services.get_market_overview(), cache_max_age=0)
     return _cached_json_response("market:overview", 5.0, services.get_market_overview, cache_max_age=5)
+
+
+async def api_sector_moneyflow(request: Request) -> JSONResponse:
+    scope = str(request.query_params.get("scope") or "curated").strip().lower()
+    date_param = (request.query_params.get("date") or "").strip() or None
+    try:
+        days = int(request.query_params.get("days") or 1)
+    except ValueError:
+        days = 1
+    q = str(request.query_params.get("q") or "").strip()
+    force = request.query_params.get("refresh") == "1"
+    data = await asyncio.to_thread(
+        sector_moneyflow.get_sector_moneyflow,
+        scope=scope,
+        date_param=date_param,
+        days=days,
+        query=q,
+        force=force,
+    )
+    return _json(store.sanitize(data), cache_max_age=0 if force or data.get("is_live") else 60)
 
 
 def api_auction(request: Request) -> Response:
@@ -833,6 +887,7 @@ routes = [
     Route("/api/v2/auction/industry/{industry_name:str}", api_auction_industry_stocks, methods=["GET"]),
     Route("/api/v2/search", api_search, methods=["GET"]),
     Route("/api/v2/market", api_market, methods=["GET"]),
+    Route("/api/v2/market/sector-moneyflow", api_sector_moneyflow, methods=["GET"]),
     Route("/api/v2/themes", api_themes, methods=["GET"]),
     Route("/api/v2/themes/industry/{l2_code:str}/stocks", api_industry_stocks, methods=["GET"]),
     Route("/api/v2/themes/concept/{concept_key:str}/stocks", api_concept_stocks, methods=["GET"]),

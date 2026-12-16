@@ -1,19 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Flame, Layers, Radar, GitCompareArrows, ChevronDown, ChevronRight, Star, Zap, Newspaper, X } from 'lucide-react'
+import { Flame, Layers, Radar, GitCompareArrows, ChevronDown, ChevronRight, Star, Zap, Newspaper, X, ArrowLeftRight } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { EChart } from '../components/EChart'
 import { CatalystWorkbench } from '../components/CatalystWorkbench'
 import { StockNewsModal } from '../components/StockNewsModal'
+import { SectorMoneyFlowPanel } from '../components/SectorMoneyFlowPanel'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 
 export function MarketThemesPage() {
   const [params, setParams] = useSearchParams()
   const initialTab = (params.get('tab') as any) || 'mining'
-  const [tab, setTab] = useState<'mining' | 'sentiment' | 'themes' | 'industry' | 'cross'>(
-    ['mining', 'sentiment', 'themes', 'industry', 'cross'].includes(initialTab) ? initialTab : 'mining'
+  const [tab, setTab] = useState<'mining' | 'moneyflow' | 'sentiment' | 'themes' | 'industry' | 'cross'>(
+    ['mining', 'moneyflow', 'sentiment', 'themes', 'industry', 'cross'].includes(initialTab) ? initialTab : 'mining'
   )
   const { openStock, isWatched, toggleWatchlist } = useApp()
 
@@ -33,6 +34,7 @@ export function MarketThemesPage() {
 
   // Concept Constituent Drilldown state (for 10d rotation concepts & hot themes!)
   const [conceptDrillKey, setConceptDrillKey] = useState<string | null>(null)
+  const [conceptDrillLabel, setConceptDrillLabel] = useState<string>('')
   const [conceptDrillData, setConceptDrillData] = useState<any>(null)
   const [conceptDrillLoading, setConceptDrillLoading] = useState(false)
   const [conceptDrillSort, setConceptDrillSort] = useState<'default' | 'pct' | 'r10' | 'r20' | 'rps'>('default')
@@ -48,9 +50,11 @@ export function MarketThemesPage() {
       .finally(() => setDrillLoading(false))
   }
 
-  const openConceptDrill = (key: string) => {
+  const openConceptDrill = (key: string, label?: string) => {
     if (!key) return
     setConceptDrillKey(key)
+    setConceptDrillLabel(label || '')
+    setConceptDrillData(null)
     setConceptDrillLoading(true)
     setConceptDrillSort('default')
     apiGet(`/api/v2/themes/concept/${encodeURIComponent(key)}/stocks`)
@@ -77,7 +81,7 @@ export function MarketThemesPage() {
 
   useEffect(() => {
     const t = params.get('tab')
-    if (t && ['mining', 'sentiment', 'themes', 'industry', 'cross'].includes(t)) {
+    if (t && ['mining', 'moneyflow', 'sentiment', 'themes', 'industry', 'cross'].includes(t)) {
       setTab(t as any)
     }
     const cParam = params.get('concept')
@@ -251,12 +255,13 @@ export function MarketThemesPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight">盘面与主线</h1>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">整合市场情绪、主线轮动与涨停归因、申万行业低位高热信号与概念交集，去除旧版重复页面。</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">整合催化挖掘、每日及历史板块资金流向、市场情绪、主线轮动与涨停归因、申万行业低位高热信号与概念交集。</p>
         </div>
 
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
           {([
             ['mining', '⚡ 催化挖掘台', Zap],
+            ['moneyflow', '板块资金流向', ArrowLeftRight],
             ['sentiment', '情绪与量能', Flame],
             ['themes', '主线题材', Layers],
             ['industry', '行业低位信号', Radar],
@@ -291,7 +296,151 @@ export function MarketThemesPage() {
         />
       )}
 
-      {loading && tab !== 'mining' && <div className="h-64 card animate-pulse" />}
+      {tab === 'moneyflow' && (
+        <div className="space-y-4">
+          <SectorMoneyFlowPanel
+            onSelectBoard={(bkCode, boardName) => {
+              openConceptDrill(bkCode, boardName)
+            }}
+          />
+          {conceptDrillKey && (
+            <div
+              className="fixed inset-0 z-[105] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+              onClick={() => {
+                setConceptDrillKey(null)
+                setConceptDrillLabel('')
+                setConceptDrillData(null)
+              }}
+            >
+              <div
+                className="w-full max-w-4xl max-h-[82vh] overflow-y-auto card p-5 space-y-3 border-2 border-[var(--accent)]/40"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-bold text-base">
+                        {conceptDrillLabel || conceptDrillData?.concept?.name || conceptDrillKey} · 板块成分股
+                      </h3>
+                      {conceptDrillData?.concept?.code && (
+                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-muted)]">
+                          {conceptDrillData.concept.code}
+                        </span>
+                      )}
+                      {conceptDrillData?.count !== undefined && (
+                        <span className="text-xs px-2 py-0.5 rounded-full badge-accent font-semibold">
+                          共 {conceptDrillData.count} 只
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                      来源：{conceptDrillData?.source || '加载中...'} · 点击个股看 K 线与 AI 扩散，点右侧看近 7 日消息。
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {([
+                      ['default', '综合强度'],
+                      ['pct', '今日涨跌'],
+                      ['r10', '近10日'],
+                      ['r20', '近20日'],
+                      ['rps', 'RPS50'],
+                    ] as const).map(([sk, lbl]) => (
+                      <button
+                        key={sk}
+                        onClick={() => setConceptDrillSort(sk)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                          conceptDrillSort === sk
+                            ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                            : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                    <button
+                      onClick={() => {
+                        setConceptDrillKey(null)
+                        setConceptDrillData(null)
+                      }}
+                      className="p-1.5 rounded-lg hover:bg-[var(--bg-muted)] text-[var(--text-muted)]"
+                      title="关闭"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+
+                {conceptDrillLoading ? (
+                  <div className="py-10 text-center text-xs text-[var(--text-muted)]">正在加载板块成分股与最新行情…</div>
+                ) : sortedConceptStocks.length === 0 ? (
+                  <div className="py-10 text-center text-xs text-[var(--text-muted)]">暂未匹配到该板块的官方成分股明细。</div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs tabular-nums">
+                      <thead>
+                        <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                          <th className="py-2 pr-2">股票</th>
+                          <th className="py-2 pr-2 text-right">现价</th>
+                          <th className="py-2 pr-2 text-right">今日涨跌</th>
+                          <th className="py-2 pr-2 text-right">近10日</th>
+                          <th className="py-2 pr-2 text-right">近20日</th>
+                          <th className="py-2 pr-2 text-right">RPS50</th>
+                          <th className="py-2 text-right">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-subtle)]">
+                        {sortedConceptStocks.slice(0, 60).map((s: any) => (
+                          <tr
+                            key={s.code}
+                            onClick={() => openStock(s.code)}
+                            className="hover:bg-[var(--bg-subtle)] cursor-pointer"
+                          >
+                            <td className="py-2 pr-2">
+                              <span className="font-semibold text-[var(--text-primary)]">{s.name}</span>
+                              <span className="ml-1.5 font-mono text-[10px] text-[var(--text-faint)]">{s.code}</span>
+                            </td>
+                            <td className="py-2 pr-2 text-right">{fmtNum(s.close)}</td>
+                            <td className={`py-2 pr-2 text-right font-semibold ${pctColorClass(s.pct_chg)}`}>{fmtPct(s.pct_chg)}</td>
+                            <td className={`py-2 pr-2 text-right ${pctColorClass(s.ret_10d)}`}>{fmtPct(s.ret_10d)}</td>
+                            <td className={`py-2 pr-2 text-right ${pctColorClass(s.ret_20d)}`}>{fmtPct(s.ret_20d)}</td>
+                            <td className="py-2 pr-2 text-right">{s.rps50 != null ? fmtNum(s.rps50, 1) : '—'}</td>
+                            <td className="py-2 text-right whitespace-nowrap space-x-1">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  setNewsModalStock({ code: s.code, name: s.name })
+                                }}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-muted)] hover:text-[var(--accent)]"
+                                title="近7日公告与快讯"
+                              >
+                                <Newspaper className="w-3 h-3" /> 消息
+                              </button>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  toggleWatchlist(s.code)
+                                }}
+                                className={`inline-flex items-center px-1.5 py-0.5 rounded ${
+                                  isWatched(s.code) ? 'text-amber-500' : 'text-[var(--text-muted)]'
+                                }`}
+                                title="自选"
+                              >
+                                <Star className={`w-3.5 h-3.5 ${isWatched(s.code) ? 'fill-amber-500' : ''}`} />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {loading && tab !== 'mining' && tab !== 'moneyflow' && <div className="h-64 card animate-pulse" />}
 
       {/* TAB 1: Sentiment & Volume */}
       {!loading && tab === 'sentiment' && (() => {

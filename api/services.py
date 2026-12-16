@@ -1388,6 +1388,22 @@ def get_review_hub(digest_date: str | None = None) -> dict[str, Any]:
 
 def get_toolbox_data(section: str, params: dict[str, str]) -> dict[str, Any]:
     if section == "news":
+        q = str(params.get("q") or "").strip()
+        if q:
+            from api.resilient_feeds import get_fast_news_cached_or_bg, search_news_smart
+            if params.get("force") == "1":
+                get_fast_news(force=True, limit=50)
+            else:
+                get_fast_news_cached_or_bg(limit=20)
+            res = search_news_smart(q, limit=80)
+            return sanitize({
+                "status": "ok",
+                "query": q,
+                "archive_count": res.get("archive_count", 0),
+                "updated_at": res.get("updated_at", ""),
+                "items": res.get("items", []),
+                "note": f"已检索近 7 日共 {res.get('archive_count', 0)} 条快讯归档，命中 {len(res.get('items', []))} 条与「{q}」相关条目。",
+            })
         return sanitize(get_fast_news(force=params.get("force") == "1", limit=50))
     if section == "global":
         return sanitize(get_global_assets(force=params.get("force") == "1"))

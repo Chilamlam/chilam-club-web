@@ -178,11 +178,54 @@ def _append_rolling_7d_news(new_items: list[dict]) -> None:
         _write_disk_snapshot("news_archive_7d", {"updated_at": _now_iso(), "count": len(merged), "items": merged})
 
 
+def _merge_news_pool() -> tuple[list[dict], int, str]:
+    """Merge live fast_news and rolling 7-day archive, deduped and sorted newest-first."""
+    arch = _read_disk_snapshot("news_archive_7d") or {}
+    live = _read_disk_snapshot("fast_news") or {}
+    arch_items = arch.get("items") or []
+    live_items = live.get("items") or []
+    by_key: dict[str, dict] = {}
+    for row in list(live_items) + list(arch_items):
+        if not isinstance(row, dict):
+            continue
+        title = str(row.get("title") or "").strip()
+        if not title:
+            continue
+        rid = str(row.get("id") or "").strip()
+        key = rid or title[:64]
+        if key not in by_key:
+            by_key[key] = {
+                "id": rid or key,
+                "title": title,
+                "summary": str(row.get("summary") or "")[:200],
+                "time": str(row.get("time") or ""),
+                "url": str(row.get("url") or ""),
+                "source": str(row.get("source") or "财联社/东财快讯"),
+            }
+    merged = sorted(by_key.values(), key=lambda r: r.get("time") or "", reverse=True)
+    updated_at = str(live.get("fetched_at") or arch.get("updated_at") or "")
+    return merged, len(merged), updated_at
+
+
+def _valid_news_kw(raw: str) -> str:
+    s = str(raw or "").strip()
+    if not s:
+        return ""
+    # Allow single CJK character (e.g. 猪/铜/锂/煤), require >=2 chars for pure ASCII
+    has_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in s)
+    if has_cjk or len(s) >= 2:
+        return s
+    return ""
+
+
 def search_rolling_7d_news(keywords: list[str], limit: int = 15) -> dict[str, Any]:
     """Search the lightweight 7-day rolling fast-news archive (<5ms, zero DB)."""
-    kws = [str(k).strip().casefold() for k in keywords if str(k).strip() and len(str(k).strip()) >= 2]
-    snap = _read_disk_snapshot("news_archive_7d") or _read_disk_snapshot("fast_news") or {}
-    items = snap.get("items") or []
+    kws = []
+    for k in keywords:
+        vk = _valid_news_kw(k)
+        if vk and vk.casefold() not in kws:
+            kws.append(vk.casefold())
+    items, total_cnt, updated_at = _merge_news_pool()
     matched = []
     if kws:
         for row in items:
@@ -193,9 +236,98 @@ def search_rolling_7d_news(keywords: list[str], limit: int = 15) -> dict[str, An
                 if len(matched) >= limit:
                     break
     return {
-        "archive_count": len(items),
-        "updated_at": snap.get("updated_at") or snap.get("fetched_at") or "",
+        "archive_count": total_cnt,
+        "updated_at": updated_at,
         "items": matched,
+    }
+
+
+def search_news_smart(
+    query: str = "",
+    extra_keywords: list[str] | None = None,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Smart search across live fast news + 7-day archive for Ctrl+K & Toolbox News.
+
+    - Supports direct text, multi-token queries (e.g. '固态电池 宁德'), and expanded
+      stock/sector names (e.g. searching '600519' or 'gzmt' also matches '贵州茅台').
+    - Ranks full-phrase & title matches above summary-only & secondary-keyword hits,
+      breaking ties by recency.
+    """
+    items, total_cnt, updated_at = _merge_news_pool()
+    q_raw = str(query or "").strip()
+    if not q_raw and not extra_keywords:
+        return {
+            "archive_count": total_cnt,
+            "updated_at": updated_at,
+            "keywords": [],
+            "items": items[:limit],
+        }
+
+    primary_phrase = _valid_news_kw(q_raw)
+    tokens: list[str] = []
+    for tok in re.split(r"[\s,，、/+]+", q_raw):
+        vt = _valid_news_kw(tok)
+        if vt and vt.casefold() not in [t.casefold() for t in tokens]:
+            tokens.append(vt)
+
+    secondary: list[str] = []
+    for ek in (extra_keywords or []):
+        ve = _valid_news_kw(ek)
+        if ve and ve.casefold() not in [t.casefold() for t in tokens] and ve.casefold() != primary_phrase.casefold():
+            secondary.append(ve)
+
+    scored: list[tuple[int, str, dict]] = []
+    p_low = primary_phrase.casefold() if primary_phrase else ""
+    tok_lows = [(t, t.casefold()) for t in tokens]
+    sec_lows = [(s, s.casefold()) for s in secondary[:4]]
+
+    for row in items:
+        title_l = str(row.get("title") or "").casefold()
+        summ_l = str(row.get("summary") or "").casefold()
+        blob = f"{title_l} {summ_l}"
+        score = 99
+        hit_kw = ""
+
+        if p_low and p_low in title_l:
+            score, hit_kw = 0, primary_phrase
+        elif len(tok_lows) > 1 and all(tl in title_l for _, tl in tok_lows):
+            score, hit_kw = 1, primary_phrase
+        elif len(tok_lows) > 1 and all(tl in blob for _, tl in tok_lows):
+            score, hit_kw = 2, primary_phrase
+        elif p_low and p_low in summ_l:
+            score, hit_kw = 3, primary_phrase
+        else:
+            for orig, tl in tok_lows:
+                if tl in title_l:
+                    score, hit_kw = 4, orig
+                    break
+            if score == 99:
+                for orig, sl in sec_lows:
+                    if sl in title_l:
+                        score, hit_kw = 5, orig
+                        break
+            if score == 99:
+                for orig, tl in tok_lows:
+                    if tl in summ_l:
+                        score, hit_kw = 6, orig
+                        break
+            if score == 99:
+                for orig, sl in sec_lows:
+                    if sl in summ_l:
+                        score, hit_kw = 7, orig
+                        break
+
+        if score < 99:
+            scored.append((score, str(row.get("time") or ""), {**row, "matched_keyword": hit_kw}))
+
+    scored.sort(key=lambda x: (x[0], -int(re.sub(r"\D", "", x[1])[:14] or 0)))
+    used_kws = ([primary_phrase] if primary_phrase else []) + [s for s in secondary[:3]]
+    return {
+        "archive_count": total_cnt,
+        "updated_at": updated_at,
+        "keywords": used_kws,
+        "items": [r for _, _, r in scored[:limit]],
     }
 
 

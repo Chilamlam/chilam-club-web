@@ -789,8 +789,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             className="flex-1 min-w-0 max-w-xl flex items-center gap-2.5 px-3 sm:px-3.5 py-2 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs sm:text-sm text-[var(--text-muted)] transition-colors text-left"
           >
             <Search className="w-4 h-4 shrink-0" />
-            <span className="truncate sm:hidden">搜代码 / 拼音</span>
-            <span className="truncate hidden sm:inline">搜股票 / 行业板块 / 概念 / 拼音首字母（如 gzmt / ylqx / 600519）</span>
+            <span className="truncate sm:hidden">搜股票 / 板块 / 快讯</span>
+            <span className="truncate hidden sm:inline">智能搜索：股票 / 行业板块 / 概念 / 7×24 快讯（如 gzmt / 固态电池 / 央行）</span>
             <kbd className="hidden md:inline-block ml-auto px-2 py-0.5 text-[11px] font-mono rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-faint)]">
               Ctrl K
             </kbd>

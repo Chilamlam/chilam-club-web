@@ -15,7 +15,7 @@ export function ToolboxPage() {
   )
 
   const [news, setNews] = useState<any>(null)
-  const [newsQuery, setNewsQuery] = useState('')
+  const [newsQuery, setNewsQuery] = useState(() => params.get('q') || '')
   const [globalData, setGlobalData] = useState<any>(null)
   const [erpIndex, setErpIndex] = useState('000300')
   const [erpData, setErpData] = useState<any>(null)
@@ -34,6 +34,9 @@ export function ToolboxPage() {
   useEffect(() => {
     const t = params.get('tab')
     if (t && ['news', 'macro', 'funding', 'convertible', 'gurus', 'fib'].includes(t)) setTab(t as any)
+    const qp = params.get('q')
+    if (qp !== null && qp !== newsQuery) setNewsQuery(qp)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params])
 
   const switchTab = (next: typeof tab) => {
@@ -41,15 +44,28 @@ export function ToolboxPage() {
     setParams({ tab: next }, { replace: true })
   }
 
-  const loadNews = (force = false) => {
+  const loadNews = (force = false, qOverride?: string) => {
     setLoading(true)
-    apiGet(`/api/v2/toolbox/news${force ? '?force=1' : ''}`)
+    const qStr = (qOverride !== undefined ? qOverride : newsQuery).trim()
+    const qs = new URLSearchParams()
+    if (force) qs.set('force', '1')
+    if (qStr) qs.set('q', qStr)
+    const suffix = qs.toString() ? `?${qs.toString()}` : ''
+    apiGet(`/api/v2/toolbox/news${suffix}`)
       .then(setNews)
       .finally(() => setLoading(false))
   }
 
   useEffect(() => {
-    if (tab === 'news' && !news) loadNews(false)
+    if (tab !== 'news') return
+    const timer = window.setTimeout(() => {
+      loadNews(false, newsQuery)
+    }, newsQuery.trim() ? 220 : 0)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, newsQuery])
+
+  useEffect(() => {
     if (tab === 'macro') {
       setLoading(true)
       Promise.all([
@@ -191,9 +207,18 @@ export function ToolboxPage() {
               <input
                 value={newsQuery}
                 onChange={(e) => setNewsQuery(e.target.value)}
-                placeholder="筛选快讯关键词（如 半导体、算力、央行）..."
-                className="px-3 py-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs w-64 outline-none"
+                placeholder="检索近 7 日快讯关键词（如 固态电池、央行、茅台）..."
+                className="px-3 py-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs w-72 outline-none focus:border-[var(--accent)]"
               />
+              {newsQuery.trim() && (
+                <button
+                  type="button"
+                  onClick={() => setNewsQuery('')}
+                  className="px-2.5 py-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  清空
+                </button>
+              )}
               <button
                 onClick={() => loadNews(true)}
                 disabled={loading}
@@ -217,7 +242,6 @@ export function ToolboxPage() {
 
           <div className="divide-y divide-[var(--border-subtle)]">
             {(news?.items || [])
-              .filter((it: any) => !newsQuery.trim() || `${it.title}${it.summary}`.toLowerCase().includes(newsQuery.trim().toLowerCase()))
               .map((it: any) => (
                 <div key={it.id} className="py-3 hover:bg-[var(--bg-subtle)] px-2 -mx-2 rounded-lg transition-colors flex items-start justify-between gap-3">
                   <a href={it.url} target="_blank" rel="noreferrer" className="min-w-0 flex-1">

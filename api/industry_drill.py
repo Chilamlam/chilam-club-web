@@ -415,6 +415,19 @@ def get_concept_constituents(concept_key: str) -> dict[str, Any]:
     if not bk_code:
         if key.upper().startswith("BK"):
             bk_code = key.upper().split(".")[0]
+            # Resolve human-readable board name for BK codes (both concepts & industries)
+            try:
+                from api import sector_moneyflow
+                cur = sector_moneyflow._CURATED_BY_CODE.get(bk_code)
+                if cur:
+                    concept_name = cur[0]
+            except Exception:
+                pass
+            if concept_name == key:
+                directory = _get_dc_index_directory()
+                hit = next((d for d in directory if str(d.get("code") or "").upper() == bk_code), None)
+                if hit and hit.get("name"):
+                    concept_name = hit["name"]
         else:
             directory = _get_dc_index_directory()
             hit = next((d for d in directory if d["name"] == key), None)
