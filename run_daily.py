@@ -99,6 +99,10 @@ STEPS: list[dict] = [
      "backfill": BACKFILL_NONE, "timeout": 1200},
     {"key": "snapshot", "script": "daily_snapshot.py", "label": "行情快照",
      "backfill": BACKFILL_NONE, "timeout": 1200},
+    # 条件选股宽表：约 60~100 次 Tushare 调用，产物供 /api/v2/screener 常驻内存筛选。
+    # 非核心产物，失败只会让选股页沿用上一份宽表，不阻塞发布。
+    {"key": "screener", "script": "daily_screener.py", "label": "条件选股宽表",
+     "backfill": BACKFILL_NONE, "timeout": 900},
     {"key": "breakout", "script": "daily_breakout.py", "label": "阶段新高突破池",
      "backfill": BACKFILL_NONE, "timeout": 1200},
     {"key": "sector_rotation", "script": "daily_sector_rotation.py", "label": "板块轮动",

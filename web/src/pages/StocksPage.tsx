@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Flame, TrendingUp, Layers, AlertTriangle, Activity, Star, Search, Zap } from 'lucide-react'
+import { Flame, TrendingUp, Layers, AlertTriangle, Activity, Star, Search, Zap, Filter } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { EChart } from '../components/EChart'
 import { StockAiPanel } from '../components/StockAiPanel'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
+import { StockScreener } from '../components/StockScreener'
+
+const TABS = ['ladder', 'filter', 'screener', 'pools', 'abnormal', 'tech'] as const
+type TabKey = (typeof TABS)[number]
 
 const QUICK_SYMBOLS = [
   { code: '600519.SH', name: '贵州茅台' },
@@ -23,8 +27,8 @@ export function StocksPage() {
   const { openStock, isWatched, toggleWatchlist, getStockAi, runStockAi } = useApp()
 
   const initTab = params.get('tab') || 'ladder'
-  const [tab, setTab] = useState<'ladder' | 'screener' | 'pools' | 'abnormal' | 'tech'>(
-    ['ladder', 'screener', 'pools', 'abnormal', 'tech'].includes(initTab) ? (initTab as any) : 'ladder'
+  const [tab, setTab] = useState<TabKey>(
+    (TABS as readonly string[]).includes(initTab) ? (initTab as TabKey) : 'ladder'
   )
 
   const [data, setData] = useState<any>(null)
@@ -53,7 +57,7 @@ export function StocksPage() {
   useEffect(() => {
     const t = params.get('tab')
     const sym = params.get('symbol')
-    if (t && ['ladder', 'screener', 'pools', 'abnormal', 'tech'].includes(t)) setTab(t as any)
+    if (t && (TABS as readonly string[]).includes(t)) setTab(t as TabKey)
     if (sym) {
       setTechSymbol(sym)
       setTechInput(sym)
@@ -85,8 +89,8 @@ export function StocksPage() {
   }
 
   useAutoRefresh(() => {
-    if (tab !== 'tech' && isChinaTradingNow()) return loadStocksHub(true)
-  }, 30_000, tab !== 'tech')
+    if (tab !== 'tech' && tab !== 'filter' && isChinaTradingNow()) return loadStocksHub(true)
+  }, 30_000, tab !== 'tech' && tab !== 'filter')
 
   useEffect(() => {
     if (tab !== 'tech') return
@@ -262,6 +266,7 @@ export function StocksPage() {
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
           {([
             ['ladder', '涨停梯队', Flame],
+            ['filter', '条件选股', Filter],
             ['screener', 'RPS / 突破 / ETF', TrendingUp],
             ['pools', '六大战法池', Layers],
             ['abnormal', '异动偏离监控', AlertTriangle],
@@ -281,7 +286,9 @@ export function StocksPage() {
         </div>
       </div>
 
-      {loading && tab !== 'tech' && <div className="h-72 card animate-pulse" />}
+      {loading && tab !== 'tech' && tab !== 'filter' && <div className="h-72 card animate-pulse" />}
+
+      {tab === 'filter' && <StockScreener />}
 
       {/* TAB 1: Limit-up Ladder */}
       {!loading && tab === 'ladder' && (

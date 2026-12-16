@@ -30,7 +30,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import agent_mcp, ai_mining, auction_service, auth_web, industry_drill, portal, resilient_feeds, sector_moneyflow, services, store  # noqa: E402
+from api import agent_mcp, ai_mining, auction_service, auth_web, industry_drill, portal, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -534,6 +534,112 @@ def _optional_profile(request: Request) -> dict[str, Any] | None:
     return auth_web.build_user_profile(u) if u else None
 
 
+# ==================== 条件选股 ====================
+# 会员状态按用户缓存 60 秒，避免每次筛选都查 Supabase；限流按用户/IP 的滑动窗口（进程内）。
+_SCR_TIER_CACHE: dict[int, tuple[float, str]] = {}
+_SCR_RATE: dict[str, list[float]] = {}
+_SCR_LOCK = threading.Lock()
+_SCR_RATE_WINDOW = 10.0
+_SCR_RATE_MAX = 20
+
+
+def _screener_tier(request: Request) -> tuple[str, str]:
+    u = auth_web.current_user(request)
+    if not u:
+        return "guest", f"ip:{_client_ip(request)}"
+    key = f"u:{u['user_id']}"
+    if u.get("is_admin"):
+        return "vip", key
+    now = time.monotonic()
+    with _SCR_LOCK:
+        hit = _SCR_TIER_CACHE.get(u["user_id"])
+        if hit and hit[0] > now:
+            return hit[1], key
+    tier = "free"
+    if auth_web.is_supabase_configured():
+        try:
+            d = database.get_vip_status_detail(u["user_id"]) or {}
+            tier = "vip" if (d.get("is_active") or d.get("is_vip")) else "free"
+        except Exception:
+            tier = "free"
+    with _SCR_LOCK:
+        if len(_SCR_TIER_CACHE) > 5000:
+            _SCR_TIER_CACHE.clear()
+        _SCR_TIER_CACHE[u["user_id"]] = (now + 60.0, tier)
+    return tier, key
+
+
+def _screener_rate_ok(key: str) -> bool:
+    now = time.monotonic()
+    with _SCR_LOCK:
+        hits = [t for t in _SCR_RATE.get(key, []) if now - t < _SCR_RATE_WINDOW]
+        if len(hits) >= _SCR_RATE_MAX:
+            _SCR_RATE[key] = hits
+            return False
+        hits.append(now)
+        if len(_SCR_RATE) > 20000:
+            _SCR_RATE.clear()
+        _SCR_RATE[key] = hits
+    return True
+
+
+def _scr_error(e: Exception) -> JSONResponse:
+    if isinstance(e, screener.ScreenerError):
+        return _json({"ok": False, "error": str(e), **e.extra}, status_code=e.status)
+    return _json({"ok": False, "error": "筛选失败，请稍后重试。"}, status_code=500)
+
+
+def api_screener_meta(request: Request) -> Response:
+    tier, _ = _screener_tier(request)
+    eff = "vip" if tier == "vip" else "free"
+    try:
+        base = _RESP_CACHE.get_or_compute("screener:meta", 30.0, lambda: screener.get_meta("free"))
+    except Exception as e:  # noqa: BLE001
+        return _scr_error(e)
+    return _json({**base, "tier": eff, "logged_in": tier != "guest"}, cache_max_age=0)
+
+
+async def api_screener_query(request: Request) -> JSONResponse:
+    tier, key = _screener_tier(request)
+    if not _screener_rate_ok(key):
+        return _json({"ok": False, "error": "操作太频繁，请稍候几秒再试。"}, status_code=429)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    eff = "vip" if tier == "vip" else "free"
+    try:
+        res = await asyncio.to_thread(screener.run_query, body, eff)
+    except Exception as e:  # noqa: BLE001
+        return _scr_error(e)
+    res["logged_in"] = tier != "guest"
+    return _json(res, cache_max_age=0)
+
+
+async def api_screener_export(request: Request) -> Response:
+    tier, key = _screener_tier(request)
+    if tier != "vip":
+        return _json({"ok": False, "vip_required": True, "error": "导出 CSV 为会员专属功能。"}, status_code=403)
+    if not _screener_rate_ok(key):
+        return _json({"ok": False, "error": "操作太频繁，请稍候几秒再试。"}, status_code=429)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    try:
+        text = await asyncio.to_thread(screener.export_csv, body if isinstance(body, dict) else {})
+    except Exception as e:  # noqa: BLE001
+        return _scr_error(e)
+    fname = f"screener_{time.strftime('%Y%m%d_%H%M')}.csv"
+    return Response(
+        content=text.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"', "Cache-Control": "no-store"},
+    )
+
+
 def api_ai_quota(request: Request) -> JSONResponse:
     return _json(ai_mining.get_quota_status(_optional_profile(request), _client_ip(request)))
 
@@ -892,6 +998,9 @@ routes = [
     Route("/api/v2/themes/industry/{l2_code:str}/stocks", api_industry_stocks, methods=["GET"]),
     Route("/api/v2/themes/concept/{concept_key:str}/stocks", api_concept_stocks, methods=["GET"]),
     Route("/api/v2/stocks", api_stocks, methods=["GET"]),
+    Route("/api/v2/screener/meta", api_screener_meta, methods=["GET"]),
+    Route("/api/v2/screener/query", api_screener_query, methods=["POST"]),
+    Route("/api/v2/screener/export", api_screener_export, methods=["POST"]),
     Route("/api/v2/stocks/{symbol:str}/news", api_stock_news_7d, methods=["GET"]),
     Route("/api/v2/stocks/{symbol:str}", api_stock_detail, methods=["GET"]),
     Route("/api/v2/review", api_review, methods=["GET"]),
