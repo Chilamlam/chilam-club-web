@@ -1,339 +1,297 @@
 {
   "status": "complete",
-  "date": "20261215",
-  "prev_date": "20261214",
-  "generated_at": "2026-12-15 18:46:25",
-  "archive_days": 83,
+  "date": "20261216",
+  "prev_date": "20261215",
+  "generated_at": "2026-12-16 18:45:06",
+  "archive_days": 84,
   "promotion": {
     "status": "ok",
-    "prev_date": "20261214",
-    "date": "20261215",
+    "prev_date": "20261215",
+    "date": "20261216",
     "rates": {
       "1进2": {
-        "base": 35,
-        "promoted": 5,
-        "rate": 0.14285714285714285,
-        "not_promoted": 30,
+        "base": 33,
+        "promoted": 4,
+        "rate": 0.12121212121212122,
+        "not_promoted": 29,
         "members": [
           {
-            "code": "603595",
-            "name": "东尼电子",
+            "code": "000559",
+            "name": "万向钱潮",
             "previous_height": 1,
             "current_height": null,
             "promoted": false
           },
           {
-            "code": "002086",
-            "name": "东方海洋",
+            "code": "603200",
+            "name": "上海洗霸",
             "previous_height": 1,
             "current_height": null,
             "promoted": false
           },
           {
-            "code": "001201",
-            "name": "东瑞股份",
+            "code": "600171",
+            "name": "上海贝岭",
             "previous_height": 1,
             "current_height": null,
             "promoted": false
           },
           {
-            "code": "002364",
-            "name": "中恒电气",
+            "code": "603135",
+            "name": "中重科技",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "003021",
+            "name": "兆威机电",
             "previous_height": 1,
             "current_height": 2,
             "promoted": true
+          },
+          {
+            "code": "600641",
+            "name": "先导基电",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002674",
+            "name": "兴业科技",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "603400",
+            "name": "华之杰",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "300278",
+            "name": "华昌达",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "301502",
+            "name": "华阳智能",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600712",
+            "name": "南宁百货",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600403",
+            "name": "大有能源",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002077",
+            "name": "大港股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "301513",
+            "name": "尚水智能",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002031",
+            "name": "巨轮智能",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002133",
+            "name": "广宇集团",
+            "previous_height": 1,
+            "current_height": 2,
+            "promoted": true
+          },
+          {
+            "code": "605555",
+            "name": "德昌股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "000593",
+            "name": "德龙汇能",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "603203",
+            "name": "快克智能",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002480",
+            "name": "新筑股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600854",
+            "name": "春兰股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600375",
+            "name": "汉马科技",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "000890",
+            "name": "法尔胜",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600658",
+            "name": "电子城",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600877",
+            "name": "电科芯片",
+            "previous_height": 1,
+            "current_height": 2,
+            "promoted": true
+          },
+          {
+            "code": "605488",
+            "name": "福莱新材",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002058",
+            "name": "紫竹高科",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "603316",
+            "name": "诚邦股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "600903",
+            "name": "贵州燃气",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "601127",
+            "name": "赛力斯",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "002576",
+            "name": "通达动力",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          },
+          {
+            "code": "603926",
+            "name": "铁流股份",
+            "previous_height": 1,
+            "current_height": 2,
+            "promoted": true
+          },
+          {
+            "code": "603637",
+            "name": "镇海股份",
+            "previous_height": 1,
+            "current_height": null,
+            "promoted": false
+          }
+        ]
+      },
+      "2进3": {
+        "base": 6,
+        "promoted": 1,
+        "rate": 0.16666666666666666,
+        "not_promoted": 5,
+        "members": [
+          {
+            "code": "002364",
+            "name": "中恒电气",
+            "previous_height": 2,
+            "current_height": null,
+            "promoted": false
           },
           {
             "code": "001212",
             "name": "中旗新材",
-            "previous_height": 1,
-            "current_height": 2,
-            "promoted": true
-          },
-          {
-            "code": "002467",
-            "name": "二六三",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603667",
-            "name": "五洲新春",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002010",
-            "name": "传化智联",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603169",
-            "name": "兰石重装",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605099",
-            "name": "共创草坪",
-            "previous_height": 1,
+            "previous_height": 2,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "001259",
             "name": "利仁科技",
-            "previous_height": 1,
-            "current_height": 2,
-            "promoted": true
-          },
-          {
-            "code": "002248",
-            "name": "华东数控",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600475",
-            "name": "华光环能",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600726",
-            "name": "华电能源",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600173",
-            "name": "卧龙新能",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "001232",
-            "name": "嘉立创",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603915",
-            "name": "国茂股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603448",
-            "name": "天博智能",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002992",
-            "name": "宝明科技",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603307",
-            "name": "扬州金泉",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "301120",
-            "name": "新特电气",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605068",
-            "name": "明新旭腾",
-            "previous_height": 1,
+            "previous_height": 2,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "000572",
             "name": "海马汽车",
-            "previous_height": 1,
-            "current_height": 2,
-            "promoted": true
-          },
-          {
-            "code": "300977",
-            "name": "深圳瑞捷",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600576",
-            "name": "祥源文旅",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600223",
-            "name": "福瑞达",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "300258",
-            "name": "精锻科技",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603158",
-            "name": "腾龙股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "001896",
-            "name": "豫能控股",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "002838",
-            "name": "道恩股份",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600821",
-            "name": "金开新能",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "601633",
-            "name": "长城汽车",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000993",
-            "name": "闽东电力",
-            "previous_height": 1,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000533",
-            "name": "顺钠股份",
-            "previous_height": 1,
+            "previous_height": 2,
             "current_height": null,
             "promoted": false
           },
           {
             "code": "600376",
             "name": "首开股份",
-            "previous_height": 1,
-            "current_height": 2,
-            "promoted": true
-          }
-        ]
-      },
-      "2进3": {
-        "base": 10,
-        "promoted": 1,
-        "rate": 0.1,
-        "not_promoted": 9,
-        "members": [
-          {
-            "code": "002432",
-            "name": "九安医疗",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000409",
-            "name": "云鼎科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "001230",
-            "name": "劲旅环境",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600396",
-            "name": "华电辽能",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600719",
-            "name": "大连热电",
             "previous_height": 2,
             "current_height": 3,
             "promoted": true
           },
           {
-            "code": "301287",
-            "name": "康力源",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "605011",
-            "name": "杭州热电",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600126",
-            "name": "杭钢股份",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "000818",
-            "name": "航锦科技",
-            "previous_height": 2,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "003039",
-            "name": "顺控发展",
+            "code": "603119",
+            "name": "浙江荣泰",
             "previous_height": 2,
             "current_height": null,
             "promoted": false
@@ -341,59 +299,15 @@
         ]
       },
       "3进4": {
-        "base": 3,
-        "promoted": 0,
-        "rate": 0.0,
-        "not_promoted": 3,
-        "members": [
-          {
-            "code": "605179",
-            "name": "一鸣食品",
-            "previous_height": 3,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "603191",
-            "name": "望变电气",
-            "previous_height": 3,
-            "current_height": null,
-            "promoted": false
-          },
-          {
-            "code": "600797",
-            "name": "浙大网新",
-            "previous_height": 3,
-            "current_height": null,
-            "promoted": false
-          }
-        ]
-      },
-      "4进5": {
         "base": 1,
         "promoted": 0,
         "rate": 0.0,
         "not_promoted": 1,
         "members": [
           {
-            "code": "603370",
-            "name": "华新精科",
-            "previous_height": 4,
-            "current_height": null,
-            "promoted": false
-          }
-        ]
-      },
-      "6进7": {
-        "base": 1,
-        "promoted": 0,
-        "rate": 0.0,
-        "not_promoted": 1,
-        "members": [
-          {
-            "code": "000721",
-            "name": "西安饮食",
-            "previous_height": 6,
+            "code": "600719",
+            "name": "大连热电",
+            "previous_height": 3,
             "current_height": null,
             "promoted": false
           }
@@ -403,78 +317,81 @@
   },
   "premium": {
     "status": "ok",
-    "prev_date": "20261214",
-    "n": 15,
+    "prev_date": "20261215",
+    "n": 7,
     "missing": 0,
-    "median_pct": -4.4731,
-    "mean_pct": -2.7190266666666663,
-    "win_rate": 0.26666666666666666,
-    "limit_again": 2,
+    "median_pct": 3.7534,
+    "mean_pct": 1.685185714285714,
+    "win_rate": 0.5714285714285714,
+    "limit_again": 1,
     "reason": null
   },
   "relay_temperature": {
     "status": "ok",
     "is_live": false,
-    "date": "20261215",
-    "prev_date": "20261214",
-    "score": 14,
-    "label": "退潮冰点",
+    "date": "20261216",
+    "prev_date": "20261215",
+    "score": 30,
+    "label": "分歧核人",
     "tone": "down",
-    "phase": "冰点期",
+    "phase": "退潮期",
     "cap_reason": null,
-    "summary": "高标换手晋级 1/14（另有 1 只一字），昨连板日内承接中位 -6.55%；昨涨停红盘率 38%、大面率 40%（相对一致 P75-P25=6.9%）；断板高标次日中位 -2.07%（2 只）",
+    "summary": "高标换手晋级 0/6（另有 1 只一字），昨连板日内承接中位 +0.91%；昨涨停红盘率 45%、大面率 30%（相对一致 P75-P25=6.5%）；断板高标次日中位 -6.65%（5 只）",
     "components": {
       "high_relay": {
-        "score": 7.1,
+        "score": 32.5,
         "weight": 35,
-        "multi_total": 15,
-        "multi_promoted": 2,
+        "multi_total": 7,
+        "multi_promoted": 1,
         "one_word_promoted": 1,
-        "turnover_pool": 14,
-        "turnover_promoted": 1,
-        "turnover_promo_rate": 7.1,
+        "turnover_pool": 6,
+        "turnover_promoted": 0,
+        "turnover_promo_rate": 0.0,
         "high_tier_label": "≥3板",
-        "high_tier_total": 5,
-        "high_tier_promoted": 1,
-        "high_tier_turnover_promoted": 1,
-        "high_tier_turnover_pool": 5,
-        "multi_intraday_med": -6.55,
-        "multi_pct_med": -4.47
+        "high_tier_total": 1,
+        "high_tier_promoted": 0,
+        "high_tier_turnover_promoted": 0,
+        "high_tier_turnover_pool": 1,
+        "multi_intraday_med": 0.91,
+        "multi_pct_med": 3.75
       },
       "loss_control": {
-        "score": 0.0,
+        "score": 27.1,
         "weight": 30,
-        "all_total": 50,
-        "all_big_loss": 20,
-        "all_big_loss_rate": 40.0,
-        "multi_big_loss": 11,
-        "multi_big_loss_rate": 73.3,
-        "first_big_loss": 9,
-        "first_big_loss_rate": 25.7,
-        "limit_down": 4,
-        "broken": 18,
-        "effective_big_loss_rate": 60.0
+        "all_total": 40,
+        "all_big_loss": 12,
+        "all_big_loss_rate": 30.0,
+        "multi_big_loss": 2,
+        "multi_big_loss_rate": 28.6,
+        "first_big_loss": 10,
+        "first_big_loss_rate": 30.3,
+        "limit_down": 2,
+        "broken": 8,
+        "effective_big_loss_rate": 29.1
       },
       "divergence": {
-        "score": 30.8,
+        "score": 40.5,
         "weight": 25,
-        "all_red_rate": 38.0,
-        "all_intraday_win_rate": 22.0,
-        "all_med_pct": -0.74,
-        "all_intraday_med": -2.88,
-        "p25": -3.59,
-        "p75": 3.26,
-        "iqr_pct": 6.9,
+        "all_red_rate": 45.0,
+        "all_intraday_win_rate": 35.0,
+        "all_med_pct": -1.09,
+        "all_intraday_med": -0.82,
+        "p25": -2.65,
+        "p75": 3.82,
+        "iqr_pct": 6.5,
         "div_label": "相对一致"
       },
       "broken_high": {
-        "score": 38.4,
+        "score": 1.8,
         "weight": 10,
-        "count": 2,
-        "median_pct": -2.07,
+        "count": 5,
+        "median_pct": -6.65,
         "samples": [
-          "东信和平",
-          "峨眉山Ａ"
+          "西安饮食",
+          "华新精科",
+          "一鸣食品",
+          "望变电气",
+          "浙大网新"
         ]
       }
     },
@@ -484,8 +401,8 @@
     "status": "ok",
     "max_height": 3,
     "min_height": 1,
-    "first_board": 34,
-    "total": 40,
+    "first_board": 27,
+    "total": 32,
     "tiers": [
       {
         "height": 3,
@@ -493,11 +410,11 @@
       },
       {
         "height": 2,
-        "count": 5
+        "count": 4
       },
       {
         "height": 1,
-        "count": 34
+        "count": 27
       }
     ],
     "gaps": [],
@@ -505,58 +422,58 @@
   },
   "breadth": {
     "status": "ok",
-    "mean_pct": -0.3168255109358193,
-    "median_pct": -0.36860000000000004,
-    "divergence": 0.05177448906418075,
-    "up": 2146,
-    "down": 3261,
-    "up_ratio": 0.39689291658960607,
-    "verdict": "个股涨跌幅均值 -0.32%，中位数 -0.37%，相差 +0.05 个百分点"
+    "mean_pct": -0.6443581599713055,
+    "median_pct": -0.843,
+    "divergence": 0.19864184002869445,
+    "up": 1513,
+    "down": 3944,
+    "up_ratio": 0.2772585669781931,
+    "verdict": "个股涨跌幅均值 -0.64%，中位数 -0.84%，相差 +0.20 个百分点"
   },
   "phase": {
     "status": "ok",
     "method": "relay_temperature_v2",
-    "phase": "冰点期",
-    "score": 14,
-    "label": "退潮冰点",
-    "basis": "接力温度 14℃（退潮冰点）：高标换手晋级 1/14（另有 1 只一字），昨连板日内承接中位 -6.55%；昨涨停红盘率 38%、大面率 40%（相对一致 P75-P25=6.9%）；断板高标次日中位 -2.07%（2 只）",
-    "r12": 0.14285714285714285,
-    "premium_median": -4.4731,
+    "phase": "退潮期",
+    "score": 30,
+    "label": "分歧核人",
+    "basis": "接力温度 30℃（分歧核人）：高标换手晋级 0/6（另有 1 只一字），昨连板日内承接中位 +0.91%；昨涨停红盘率 45%、大面率 30%（相对一致 P75-P25=6.5%）；断板高标次日中位 -6.65%（5 只）",
+    "r12": 0.12121212121212122,
+    "premium_median": 3.7534,
     "thresholds": {
       "method": "percentile",
       "high": 0.23978919631093545,
-      "mid": 0.19440559440559443,
+      "mid": 0.1883903133903134,
       "low": 0.11203007518796992,
       "samples": 60,
       "lookback": 60,
-      "window_from": "20260914",
-      "window_to": "20261214",
-      "note": "自适应阈值：近 60 个交易日 1进2 晋级率分位 p80/p55/p25 = 24.0% / 19.4% / 11.2%"
+      "window_from": "20260915",
+      "window_to": "20261215",
+      "note": "自适应阈值：近 60 个交易日 1进2 晋级率分位 p80/p55/p25 = 24.0% / 18.8% / 11.2%"
     },
     "note": "档位由四维短线接力温度（高标换手/大面率/分化度/断板高标反馈）客观统计得出，不构成买卖建议。"
   },
   "phase_thresholds": {
     "method": "percentile",
     "high": 0.23978919631093545,
-    "mid": 0.19440559440559443,
+    "mid": 0.1883903133903134,
     "low": 0.11203007518796992,
     "samples": 60,
     "lookback": 60,
-    "window_from": "20260914",
-    "window_to": "20261214",
-    "note": "自适应阈值：近 60 个交易日 1进2 晋级率分位 p80/p55/p25 = 24.0% / 19.4% / 11.2%"
+    "window_from": "20260915",
+    "window_to": "20261215",
+    "note": "自适应阈值：近 60 个交易日 1进2 晋级率分位 p80/p55/p25 = 24.0% / 18.8% / 11.2%"
   },
   "verification_plan": [
     {
       "指标": "首板次日继续涨停比例",
-      "今日基准": "14.3%（5/35）",
-      "验证条件": "下一交易日收盘后，与 14.3% 比较，并同时列出继续涨停只数和首板样本数。",
+      "今日基准": "12.1%（4/33）",
+      "验证条件": "下一交易日收盘后，与 12.1% 比较，并同时列出继续涨停只数和首板样本数。",
       "为什么看它": "记录首板群体的次日表现，每日样本会变化。"
     },
     {
       "指标": "昨日连板股今日中位涨跌幅",
-      "今日基准": "-4.47%（15 只，上涨占比 27%）",
-      "验证条件": "下一交易日收盘后，与 -4.47% 比较，同列上涨占比、样本数及缺失行情数。",
+      "今日基准": "+3.75%（7 只，上涨占比 57%）",
+      "验证条件": "下一交易日收盘后，与 +3.75% 比较，同列上涨占比、样本数及缺失行情数。",
       "为什么看它": "记录连板样本的收盘涨跌幅，不计算买卖收益。"
     },
     {
@@ -567,8 +484,8 @@
     },
     {
       "指标": "全市场上涨家数与中位涨跌幅",
-      "今日基准": "上涨 2146 家 / 下跌 3261 家，中位 -0.37%",
-      "验证条件": "下一交易日收盘后，与上涨 2146 家及中位 -0.37% 分别比较。",
+      "今日基准": "上涨 1513 家 / 下跌 3944 家，中位 -0.84%",
+      "验证条件": "下一交易日收盘后，与上涨 1513 家及中位 -0.84% 分别比较。",
       "为什么看它": "观察上涨覆盖面和中间位置个股的表现是否同时改善。"
     }
   ]

@@ -2,7 +2,7 @@
   "source": "Tushare SSE trade_cal",
   "start_date": "20250101",
   "end_date": "20261231",
-  "generated_at": "2026-12-16T07:17:00.792419+08:00",
+  "generated_at": "2026-12-16T18:37:01.550939+08:00",
   "open_dates": [
     "20250102",
     "20250103",
