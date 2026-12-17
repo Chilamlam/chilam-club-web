@@ -153,6 +153,14 @@ class Adapters(unittest.TestCase):
         self.assertEqual(schedule['year'],2026)
         self.assertTrue(all(date.startswith('2026-') for date in schedule['dates']))
 
+    def test_parse_schedule_accepts_current_two_per_week_release_cadence(self):
+        months='January February March April May June July August September October November December'.split()
+        rows=['<tr><td>December</td><td>04</td><td>11</td><td>16</td><td>18</td><td>23</td><td>30</td></tr>']
+        rows.extend('<tr><td>'+month+'</td>'+''.join('<td>'+str(day)+'</td>' for day in range(1, 10))+'</tr>' for month in months)
+        schedule=data.parse_schedule('<h3>2026 Release Schedule</h3><h3>2027 Release Schedule</h3><table>'+''.join(rows)+'</table>')
+        self.assertEqual(schedule['year'],2027)
+        self.assertEqual(len(schedule['dates']),108)
+
 
 class Page(unittest.TestCase):
     def test_market_switch_historical_date_and_failed_refresh(self):

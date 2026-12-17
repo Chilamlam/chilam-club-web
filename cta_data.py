@@ -114,12 +114,21 @@ def parse_schedule(html):
     start = starts[-1]
     selected = month_rows[start:start + len(months)]
     dates = []
+    month_counts = []
     for month, row in enumerate(selected, start=1):
+        month_dates = []
         for cell in row[1:]:
             value = cell.strip().rstrip("*").strip()
             if not value: continue
-            dates.append(dt.date(year, month, int(value)).isoformat())
-    if not 48 <= len(dates) <= 54 or len(set(dates)) != len(dates):
+            month_dates.append(dt.date(year, month, int(value)).isoformat())
+        month_counts.append(len(month_dates))
+        dates.extend(month_dates)
+    # The CFTC now publishes roughly two release dates per week. Keep the
+    # monthly bounds explicit while allowing holidays and future schedule
+    # revisions to change the annual total.
+    if (any(count < 4 or count > 10 for count in month_counts)
+            or not 48 <= len(dates) <= 120
+            or len(set(dates)) != len(dates)):
         raise ValueError("发布时间表不完整")
     return dict(year=year, dates=sorted(dates), source=SCHEDULE_URL)
 
