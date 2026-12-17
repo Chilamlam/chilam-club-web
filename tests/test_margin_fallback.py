@@ -31,6 +31,12 @@ class MarginRecoveryTests(unittest.TestCase):
         with patch.object(E,'_eastmoney_margin_day',return_value=[{'date':'20261207'}]),patch.object(E,'_tushare_margin_day') as fallback:
             self.assertEqual(E.margin_day('20261207',{}),[{'date':'20261207'}]);fallback.assert_not_called()
 
+    def test_public_empty_response_is_reported_as_not_published(self):
+        response=Mock(json=Mock(return_value={'success':True,'message':'返回数据为空','result':None}))
+        with patch.object(E,'get',return_value=response):
+            with self.assertRaisesRegex(ValueError,'融资明细尚未发布'):
+                E._eastmoney_margin_day('20261207',{})
+
     def test_failed_fallback_reports_both_sources_and_redacts_tokens(self):
         with patch.dict(os.environ, {'TUSHARE_TOKEN':'fixture-secret'}), \
              patch.object(E,'_eastmoney_margin_day',side_effect=ValueError('未发布')), \

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 import warnings
 
 import pandas as pd
@@ -23,16 +24,21 @@ PATH = ROOT / "data/observatory/etf_flows.json"
 SSE = "https://www.sse.com.cn/assortment/fund/etf/list/scale/"
 SZSE = "https://www.szse.cn/market/fund/volume/etf/index.html"
 NAV = "https://fundf10.eastmoney.com/"
+REQUEST_ATTEMPTS = 3
 
 
 def get(url, params=None, referer=""):
-    for attempt in range(2):
+    last_error = None
+    for attempt in range(REQUEST_ATTEMPTS):
         try:
             r = requests.get(url, params=params, headers={"User-Agent": "Mozilla/5.0", "Referer": referer}, timeout=(5, 20))
             r.raise_for_status()
             return r
-        except (requests.Timeout, requests.ConnectionError):
-            if attempt: raise
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_error = exc
+            if attempt + 1 < REQUEST_ATTEMPTS:
+                time.sleep(0.5 * (attempt + 1))
+    raise last_error
 
 
 def read():
@@ -44,7 +50,17 @@ def read():
 
 def parse_sse(payload, date):
     records = payload.get("result") or []
-    if not records or len(records) != int((payload.get("pageHelp") or {}).get("total", -1)):
+    page_help = payload.get("pageHelp") or {}
+    total = page_help.get("total")
+    if not records:
+        if str(total or "0") == "0":
+            raise ValueError("上交所份额尚未发布")
+        raise ValueError("上交所份额分页不完整")
+    try:
+        expected = int(total)
+    except (TypeError, ValueError):
+        expected = -1
+    if len(records) != expected:
         raise ValueError("上交所份额分页不完整")
     rows = []
     for r in records:
@@ -151,10 +167,13 @@ def split_history(symbol, cutoff):
 def _eastmoney_margin_day(day, industries):
     raw = []
     for page in range(1, 21):
-        result = get("https://datacenter-web.eastmoney.com/api/data/v1/get", dict(
+        response = get("https://datacenter-web.eastmoney.com/api/data/v1/get", dict(
             reportName="RPTA_WEB_RZRQ_GGMX", columns="DATE,SECUCODE,RZYE", filter=f"(DATE='{day[:4]}-{day[4:6]}-{day[6:]}')",
-            pageSize=5000, pageNumber=page, sortColumns="SECUCODE", sortTypes="1"), "https://data.eastmoney.com/rzrq/").json().get("result")
+            pageSize=5000, pageNumber=page, sortColumns="SECUCODE", sortTypes="1"), "https://data.eastmoney.com/rzrq/").json()
+        result = response.get("result") or {}
         if not result or not result.get("data"):
+            if response.get("message") == "返回数据为空" or not result:
+                raise ValueError("融资明细尚未发布")
             raise ValueError("融资明细缺失")
         raw.extend(result['data'])
         if page >= int(result['pages']):
@@ -263,8 +282,13 @@ def collect(backfill=0):
             if error: errors.append(error)
         for code, (value,error) in zip(POOL,pool.map(lambda code:safe('份额折算 '+code,split_history,code,cutoff), POOL)):
             # Old successful checks cannot certify newly collected sessions.
-            splits[code] = value if not error else dict(status="unavailable",dates=(splits.get(code) or {}).get('dates',[]))
-            if error: errors.append(error)
+            if not error:
+                splits[code] = value
+            else:
+                # Keep a prior successful check when one fund's provider times out.
+                # A first-ever failure is still recorded as unavailable.
+                splits.setdefault(code, dict(status="unavailable", dates=[]))
+                errors.append(error)
     print(f"同日净值：{len(navs)} 条", flush=True)
     mapping = old.get('industry_map')
     mapping_date = old.get('industry_date')

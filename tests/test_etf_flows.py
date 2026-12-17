@@ -109,6 +109,10 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):data.parse_sse(payload,'20261123')
         payload['pageHelp']['total']=2
         with self.assertRaises(ValueError):data.parse_sse(payload,'20261124')
+        with self.assertRaisesRegex(ValueError,'尚未发布'):
+            data.parse_sse({'result':[],'pageHelp':{'total':0}},'20261124')
+        with self.assertRaisesRegex(ValueError,'分页不完整'):
+            data.parse_sse({'result':[],'pageHelp':{'total':2}},'20261124')
         for column,value in [('基金规模(份)',1e8),('基金规模(万份)',10000)]:
             f=pd.DataFrame([{'日期':'2026-11-24','基金代码':159915,column:value}])
             self.assertEqual(data.parse_szse(f,'20261124','20261124')[0]['shares'],1e8)
