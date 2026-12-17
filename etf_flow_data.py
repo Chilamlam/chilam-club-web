@@ -208,10 +208,28 @@ def _tushare_margin_day(day, industries):
     return list(grouped.values())
 
 
+def _error_summary(exc):
+    message = " ".join(str(exc).split())
+    for name, value in os.environ.items():
+        if value and any(word in name.upper() for word in ("TOKEN", "SECRET", "PASSWORD", "API_KEY")):
+            message = message.replace(value, "[REDACTED]")
+    message = re.sub(
+        r"(?i)\b(token|api[_-]?key|secret|password|authorization)\b\s*[:=]\s*[^,;&\s]+",
+        r"\1=[REDACTED]", message)
+    detail = message[:240]
+    return f"{type(exc).__name__}: {detail}" if detail else type(exc).__name__
+
+
 def margin_day(day, industries):
-    try:return _eastmoney_margin_day(day,industries)
-    except (requests.RequestException,ValueError,KeyError,TypeError):
-        return _tushare_margin_day(day,industries)
+    try:
+        return _eastmoney_margin_day(day,industries)
+    except (requests.RequestException, ValueError, KeyError, TypeError) as public_error:
+        try:
+            return _tushare_margin_day(day,industries)
+        except Exception as authorized_error:
+            raise RuntimeError(
+                f"东方财富 {_error_summary(public_error)}；Tushare {_error_summary(authorized_error)}"
+            ) from authorized_error
 
 
 def collect(backfill=0):
@@ -227,7 +245,7 @@ def collect(backfill=0):
         try:
             return fn(*args), None
         except Exception as exc:
-            return [], f"{label}：{type(exc).__name__}"
+            return [], f"{label}：{_error_summary(exc)}"
     with ThreadPoolExecutor(max_workers=4) as pool:
         for rows, error in pool.map(lambda d:safe('沪市份额 '+d,sse_day,d), days):
             shares.extend(rows)

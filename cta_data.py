@@ -98,23 +98,28 @@ class ScheduleTable(HTMLParser):
 
 
 def parse_schedule(html):
-    year = re.search(r"(20\d{2})\s+Release Schedule", html)
-    if not year:
+    years = re.findall(r"(20\d{2})\s+Release Schedule", html)
+    if not years:
         raise ValueError("未取得发布时间表年份")
-    year = int(year[1])
+    year = max(map(int, years))
     parser = ScheduleTable(); parser.feed(html)
     months = "January February March April May June July August September October November December".split()
-    dates, found = [], set()
-    for row in parser.rows:
-        if not row or row[0].strip() not in months: continue
-        month = months.index(row[0].strip()) + 1
-        if month in found: raise ValueError("时间表月份重复")
-        found.add(month)
+    month_rows = [row for row in parser.rows if row and row[0].strip() in months]
+    # CFTC can include the prior year's December row before the current
+    # January–December table. Select the last complete calendar-year run.
+    starts = [index for index in range(len(month_rows) - len(months) + 1)
+              if [row[0].strip() for row in month_rows[index:index + len(months)]] == months]
+    if not starts:
+        raise ValueError("未找到完整的年度发布时间表")
+    start = starts[-1]
+    selected = month_rows[start:start + len(months)]
+    dates = []
+    for month, row in enumerate(selected, start=1):
         for cell in row[1:]:
             value = cell.strip().rstrip("*").strip()
             if not value: continue
             dates.append(dt.date(year, month, int(value)).isoformat())
-    if len(found) != 12 or not 48 <= len(dates) <= 54 or len(set(dates)) != len(dates):
+    if not 48 <= len(dates) <= 54 or len(set(dates)) != len(dates):
         raise ValueError("发布时间表不完整")
     return dict(year=year, dates=sorted(dates), source=SCHEDULE_URL)
 
@@ -136,7 +141,7 @@ def fetch(full=False):
     try:
         payload["schedule"] = dict(parse_schedule(request(SCHEDULE_URL).text), checked_at=now.isoformat())
     except (requests.RequestException, ValueError, TypeError) as exc:
-        payload["errors"].append(f"官方发布时间表：{type(exc).__name__}")
+        payload["errors"].append(f"官方发布时间表：{type(exc).__name__}: {str(exc)[:240]}")
     return payload
 
 

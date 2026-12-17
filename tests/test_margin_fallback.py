@@ -31,5 +31,12 @@ class MarginRecoveryTests(unittest.TestCase):
         with patch.object(E,'_eastmoney_margin_day',return_value=[{'date':'20261207'}]),patch.object(E,'_tushare_margin_day') as fallback:
             self.assertEqual(E.margin_day('20261207',{}),[{'date':'20261207'}]);fallback.assert_not_called()
 
+    def test_failed_fallback_reports_both_sources_and_redacts_tokens(self):
+        with patch.dict(os.environ, {'TUSHARE_TOKEN':'fixture-secret'}), \
+             patch.object(E,'_eastmoney_margin_day',side_effect=ValueError('未发布')), \
+             patch.object(E,'_tushare_margin_day',side_effect=RuntimeError('request failed token=fixture-secret')):
+            with self.assertRaisesRegex(RuntimeError, '东方财富 ValueError: 未发布；Tushare RuntimeError: request failed token=\[REDACTED\]'):
+                E.margin_day('20261207',{})
+
 
 if __name__=='__main__':unittest.main()

@@ -136,6 +136,23 @@ class Adapters(unittest.TestCase):
         self.assertIn('2026-11-27',schedule['dates'])
         with self.assertRaises(ValueError):data.parse_schedule(html.replace('December','Unknown'))
 
+    def test_parse_schedule_ignores_prior_year_december_before_current_year_table(self):
+        months='January February March April May June July August September October November December'.split()
+        rows=['<tr><td>December</td><td>04</td><td>11</td><td>18</td><td>23</td><td>30</td></tr>']
+        rows.extend('<tr><td>'+month+'</td><td>06</td><td>13</td><td>20</td><td>27*</td></tr>' for month in months)
+        schedule=data.parse_schedule('<h3>2026 Release Schedule</h3><table>'+''.join(rows)+'</table>')
+        self.assertEqual(schedule['year'],2026)
+        self.assertEqual(len(schedule['dates']),48)
+        self.assertTrue(all(date.startswith('2026-') for date in schedule['dates']))
+
+    def test_parse_schedule_selects_latest_year_when_multiple_years_are_present(self):
+        months='January February March April May June July August September October November December'.split()
+        table=''.join('<tr><td>'+month+'</td><td>06</td><td>13</td><td>20</td><td>27</td></tr>' for month in months)
+        schedule=data.parse_schedule('<h3>2025 Release Schedule</h3><table>'+table+
+                                     '</table><h3>2026 Release Schedule</h3><table>'+table+'</table>')
+        self.assertEqual(schedule['year'],2026)
+        self.assertTrue(all(date.startswith('2026-') for date in schedule['dates']))
+
 
 class Page(unittest.TestCase):
     def test_market_switch_historical_date_and_failed_refresh(self):
