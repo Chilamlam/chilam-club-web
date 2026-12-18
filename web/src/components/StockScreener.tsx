@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Lock, Plus, X, Download, Save, RotateCcw, ChevronUp, ChevronDown, Columns3, Star, Filter, Trash2 } from 'lucide-react'
+import { Lock, Plus, X, Download, Save, RotateCcw, ChevronUp, ChevronDown, Columns3, Star, Filter, Trash2, Cloud, CheckSquare } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtNum, pctColorClass } from '../lib/format'
@@ -23,10 +23,18 @@ interface Cond {
   value: any
   mode?: 'any' | 'all'
 }
+interface SavedPreset {
+  name: string
+  conds: Omit<Cond, 'id'>[]
+  exclude: { st: boolean; bj: boolean; new_days: number }
+  sort?: { field: string; dir: 'asc' | 'desc' }
+  cols?: string[]
+  updated_at?: string
+}
 interface Meta {
   tier: 'free' | 'vip'
   logged_in: boolean
-  limits: Record<'free' | 'vip', { max_conditions: number; max_rows: number; page_size: number; export: boolean; multi_concept: boolean }>
+  limits: Record<'free' | 'vip', { max_conditions: number; max_rows: number; page_size: number; export: boolean; multi_concept: boolean; max_presets?: number }>
   fields: FieldDef[]
   default_columns: string[]
   enums: Record<string, string[]>
@@ -35,8 +43,8 @@ interface Meta {
   info: { mode: string; data_date: string; quote_time?: string; rows: number }
 }
 
-const GROUP_ORDER = ['基础', '行业概念', '行情', '区间涨幅', '强度', '估值', '涨停']
-const PCT_KEYS = new Set(['pct', 'pct_y', 'pct_2', 'ret_3', 'ret_5', 'ret_10', 'ret_20', 'ret_60', 'ret_120', 'ret_250'])
+const GROUP_ORDER = ['基础', '行业概念', '站内信号', '行情', '区间涨幅', '强度', '估值', '涨停']
+const PCT_KEYS = new Set(['pct', 'pct_y', 'pct_2', 'ret_3', 'ret_5', 'ret_10', 'ret_20', 'ret_50', 'ret_60', 'ret_120', 'ret_250'])
 const SAVED_KEY = 'chilam_v2_screener_saved'
 const COLS_KEY = 'chilam_v2_screener_cols'
 
@@ -47,6 +55,10 @@ const PRESETS: { name: string; desc: string; conds: Omit<Cond, 'id'>[] }[] = [
   { name: '放量大涨', desc: '涨幅≥5%、量比≥2、换手5–20%', conds: [{ field: 'pct', value: [5, null] }, { field: 'volume_ratio', value: [2, null] }, { field: 'turnover', value: [5, 20] }] },
   { name: '小市值活跃', desc: '流通市值≤50亿、换手≥8%、成交≥3亿', conds: [{ field: 'circ_mv_yi', value: [null, 50] }, { field: 'turnover', value: [8, null] }, { field: 'amount_yi', value: [3, null] }] },
   { name: '20日强势', desc: '20日涨幅≥30%、今日不跌', conds: [{ field: 'ret_20', value: [30, null] }, { field: 'pct', value: [0, null] }] },
+  { name: '今日新进 RPS', desc: '今日初次入选 RPS 强势榜', conds: [{ field: 'rps_new_today', value: true }] },
+  { name: '阶段新高突破', desc: '命中 60/120/250 日放量突破池且今日不跌', conds: [{ field: 'is_breakout', value: true }, { field: 'pct', value: [0, null] }] },
+  { name: '站内战法共振', desc: '命中晚间六大战法池任一策略', conds: [{ field: 'in_strategy_pool', value: true }] },
+  { name: '异动红线预警', desc: '明日涨停可触严重异动或今日压线', conds: [{ field: 'abnormal_alert', value: ['明日可触', '今日压线'] }] },
   { name: 'RPS 三线强势', desc: 'RPS50≥90、RPS120≥85、RPS250≥80', conds: [{ field: 'rps_50', value: [90, null] }, { field: 'rps_120', value: [85, null] }, { field: 'rps_250', value: [80, null] }] },
   { name: '连板接力', desc: '连板数≥2', conds: [{ field: 'limit_times', value: [2, null] }] },
   { name: '近期涨停活跃', desc: '近10日涨停≥2次', conds: [{ field: 'zt_10', value: [2, null] }] },
@@ -62,9 +74,9 @@ function loadJSON<T>(key: string, fallback: T): T {
   }
 }
 
-async function postJSON(url: string, body: unknown) {
+async function postJSON(url: string, body: unknown, method: 'POST' | 'PUT' = 'POST') {
   const res = await fetch(url, {
-    method: 'POST',
+    method,
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -74,11 +86,12 @@ async function postJSON(url: string, body: unknown) {
 }
 
 export function StockScreener() {
-  const { openStock, isWatched, toggleWatchlist, setAuthOpen, user, showToast } = useApp()
+  const { openStock, watchlist, isWatched, toggleWatchlist, addWatchlistBatch, setAuthOpen, user, showToast } = useApp()
   const [meta, setMeta] = useState<Meta | null>(null)
   const [metaErr, setMetaErr] = useState('')
   const [conds, setConds] = useState<Cond[]>([])
   const [exclude, setExclude] = useState({ st: true, bj: false, new_days: 0 })
+  const [watchlistOnly, setWatchlistOnly] = useState(false)
   const [q, setQ] = useState('')
   const [sort, setSort] = useState<{ field: string; dir: 'asc' | 'desc' }>({ field: 'pct', dir: 'desc' })
   const [page, setPage] = useState(1)
@@ -88,7 +101,9 @@ export function StockScreener() {
   const [adding, setAdding] = useState(false)
   const [colsOpen, setColsOpen] = useState(false)
   const [cols, setCols] = useState<string[]>(() => loadJSON<string[]>(COLS_KEY, []))
-  const [saved, setSaved] = useState<{ name: string; conds: Omit<Cond, 'id'>[]; exclude: typeof exclude }[]>(() => loadJSON(SAVED_KEY, []))
+  const [saved, setSaved] = useState<SavedPreset[]>(() => loadJSON(SAVED_KEY, []))
+  const [cloudSynced, setCloudSynced] = useState(false)
+  const [selectedCodes, setSelectedCodes] = useState<string[]>([])
   const reqSeq = useRef(0)
 
   const loadMeta = useCallback(() => {
@@ -103,8 +118,33 @@ export function StockScreener() {
     loadMeta()
   }, [loadMeta, user?.is_vip, user?.logged_in])
 
+  // 登录后拉取云端方案并与本地方案合并
+  useEffect(() => {
+    if (!user?.logged_in) {
+      setCloudSynced(false)
+      return
+    }
+    apiGet<{ ok: boolean; presets?: SavedPreset[] }>('/api/v2/screener/presets')
+      .then((d) => {
+        if (!d?.ok || !Array.isArray(d.presets)) return
+        setCloudSynced(true)
+        if (d.presets.length) {
+          setSaved((prev) => {
+            const byName = new Map<string, SavedPreset>()
+            for (const p of d.presets!) byName.set(p.name, p)
+            for (const p of prev) if (!byName.has(p.name)) byName.set(p.name, p)
+            const merged = Array.from(byName.values()).slice(0, 20)
+            localStorage.setItem(SAVED_KEY, JSON.stringify(merged))
+            return merged
+          })
+        }
+      })
+      .catch(() => {})
+  }, [user?.logged_in])
+
   const isVip = meta?.tier === 'vip'
   const limits = meta ? meta.limits[isVip ? 'vip' : 'free'] : null
+  const maxPresets = limits?.max_presets ?? (isVip ? 20 : 3)
   const fieldMap = useMemo(() => Object.fromEntries((meta?.fields || []).map((f) => [f.key, f])) as Record<string, FieldDef>, [meta])
   const activeCols = useMemo(() => {
     const base = cols.length ? cols : meta?.default_columns || []
@@ -119,6 +159,8 @@ export function StockScreener() {
       const body = {
         conditions: conds.map(({ field, value, mode }) => ({ field, value, mode })),
         exclude,
+        watchlist_only: watchlistOnly,
+        watchlist_codes: watchlistOnly ? watchlist : undefined,
         q,
         sort,
         page,
@@ -129,12 +171,13 @@ export function StockScreener() {
       if (r.ok) {
         setRes(r.data)
         setErr(null)
+        if (!opts?.silent) setSelectedCodes([])
       } else {
         setErr({ msg: r.data?.error || `筛选失败 (${r.status})`, vip: !!r.data?.vip_required })
       }
       setLoading(false)
     },
-    [meta, conds, exclude, q, sort, page, limits?.page_size],
+    [meta, conds, exclude, watchlistOnly, watchlist, q, sort, page, limits?.page_size],
   )
 
   useEffect(() => {
@@ -169,7 +212,7 @@ export function StockScreener() {
     setConds((cs) => [...cs, { id: nid(), field: f.key, value: init, mode: 'any' }])
     setPage(1)
   }
-  const applyPreset = (p: { conds: Omit<Cond, 'id'>[]; exclude?: typeof exclude }) => {
+  const applyPreset = (p: { conds: Omit<Cond, 'id'>[]; exclude?: typeof exclude; sort?: { field: string; dir: 'asc' | 'desc' }; cols?: string[] }) => {
     const locked = p.conds.filter((c) => fieldMap[c.field]?.tier === 'vip')
     if (!isVip && locked.length) {
       setErr({ msg: `该模板包含会员条件：${locked.map((c) => fieldMap[c.field]?.label).join('、')}。`, vip: true })
@@ -177,31 +220,84 @@ export function StockScreener() {
     }
     setConds(p.conds.map((c) => ({ ...c, id: nid(), value: Array.isArray(c.value) ? [...c.value] : c.value })))
     if (p.exclude) setExclude(p.exclude)
+    if (p.sort?.field) setSort(p.sort)
+    if (p.cols?.length) {
+      setCols(p.cols)
+      localStorage.setItem(COLS_KEY, JSON.stringify(p.cols))
+    }
     setPage(1)
   }
   const reset = () => {
     setConds([])
     setExclude({ st: true, bj: false, new_days: 0 })
+    setWatchlistOnly(false)
     setQ('')
     setSort({ field: 'pct', dir: 'desc' })
     setPage(1)
   }
-  const saveCurrent = () => {
-    if (!isVip) {
-      setErr({ msg: '保存选股方案为会员专属功能。', vip: true })
+  const persistPresets = async (next: SavedPreset[], toastLabel: string) => {
+    setSaved(next)
+    localStorage.setItem(SAVED_KEY, JSON.stringify(next))
+    if (user?.logged_in) {
+      const r = await postJSON('/api/v2/screener/presets', { presets: next }, 'PUT').catch(() => ({ ok: false, status: 0, data: {} }))
+      if (r.ok) {
+        setCloudSynced(true)
+        showToast(`${toastLabel}（已云端同步）`)
+        return
+      }
+      if (r.data?.vip_required) {
+        setErr({ msg: r.data.error || '方案数量已达上限', vip: true })
+        return
+      }
+    }
+    showToast(`${toastLabel}（已存本机）`)
+  }
+  const saveCurrent = async () => {
+    if (!meta?.logged_in) {
+      setErr({ msg: '登录后即可云端保存选股方案（免费 3 套，会员 20 套）。', vip: false })
+      setAuthOpen(true)
       return
     }
-    const name = window.prompt('方案名称', `方案 ${saved.length + 1}`)
-    if (!name) return
-    const next = [{ name: name.slice(0, 20), conds: conds.map(({ field, value, mode }) => ({ field, value, mode })), exclude }, ...saved.filter((s) => s.name !== name)].slice(0, 20)
-    setSaved(next)
-    localStorage.setItem(SAVED_KEY, JSON.stringify(next))
-    showToast('选股方案已保存到本机')
+    const name = window.prompt('方案名称（最多 24 字）', `方案 ${saved.length + 1}`)
+    if (!name || !name.trim()) return
+    const cleanName = name.trim().slice(0, 24)
+    const exists = saved.some((s) => s.name === cleanName)
+    if (!exists && saved.length >= maxPresets) {
+      setErr({
+        msg: isVip ? `最多保存 ${maxPresets} 套方案，请先删除旧方案。` : `免费版最多保存 ${maxPresets} 套选股方案，开通会员可存 20 套。`,
+        vip: !isVip,
+      })
+      return
+    }
+    const entry: SavedPreset = {
+      name: cleanName,
+      conds: conds.map(({ field, value, mode }) => ({ field, value, mode })),
+      exclude,
+      sort,
+      cols: activeCols,
+      updated_at: new Date().toISOString().slice(0, 19),
+    }
+    const next = [entry, ...saved.filter((s) => s.name !== cleanName)].slice(0, maxPresets)
+    await persistPresets(next, `已保存方案「${cleanName}」`)
   }
-  const deleteSaved = (name: string) => {
+  const deleteSaved = async (name: string) => {
     const next = saved.filter((s) => s.name !== name)
-    setSaved(next)
-    localStorage.setItem(SAVED_KEY, JSON.stringify(next))
+    await persistPresets(next, `已删除方案「${name}」`)
+  }
+  const toggleSelectCode = (code: string) => {
+    setSelectedCodes((prev) => (prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]))
+  }
+  const pageCodes: string[] = useMemo(() => (res?.rows || []).map((r: any) => r.code), [res])
+  const allPageSelected = pageCodes.length > 0 && pageCodes.every((c) => selectedCodes.includes(c))
+  const toggleSelectAllPage = () => {
+    if (allPageSelected) setSelectedCodes((prev) => prev.filter((c) => !pageCodes.includes(c)))
+    else setSelectedCodes((prev) => Array.from(new Set([...prev, ...pageCodes])))
+  }
+  const batchAddWatchlist = async () => {
+    const targets = selectedCodes.length ? selectedCodes : pageCodes.slice(0, 20)
+    if (!targets.length) return
+    await addWatchlistBatch(targets)
+    setSelectedCodes([])
   }
   const toggleCol = (k: string) => {
     const base = activeCols.includes(k) ? activeCols.filter((c) => c !== k) : [...activeCols, k]
@@ -263,8 +359,8 @@ export function StockScreener() {
               清空
             </button>
             <button onClick={saveCurrent} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] hover:border-[var(--accent)]">
-              <Save className="w-3.5 h-3.5" />
-              保存方案{!isVip && <Lock className="w-3 h-3 text-amber-500" />}
+              {cloudSynced ? <Cloud className="w-3.5 h-3.5 text-[var(--accent)]" /> : <Save className="w-3.5 h-3.5" />}
+              保存方案 ({saved.length}/{maxPresets})
             </button>
           </div>
         </div>
@@ -353,6 +449,10 @@ export function StockScreener() {
             <input type="checkbox" checked={exclude.new_days > 0} onChange={(e) => { setExclude({ ...exclude, new_days: e.target.checked ? 60 : 0 }); setPage(1) }} />
             剔除上市不足 60 天
           </label>
+          <label className="inline-flex items-center gap-1.5 font-medium text-[var(--accent)]">
+            <input type="checkbox" checked={watchlistOnly} onChange={(e) => { setWatchlistOnly(e.target.checked); setPage(1) }} />
+            仅看自选 ({watchlist.length})
+          </label>
           <input
             value={q}
             onChange={(e) => { setQ(e.target.value); setPage(1) }}
@@ -387,7 +487,16 @@ export function StockScreener() {
             )}
             {loading && <span className="ml-2 text-[var(--text-faint)]">筛选中…</span>}
           </span>
-          <div className="flex gap-2 relative">
+          <div className="flex flex-wrap gap-2 relative">
+            <button
+              onClick={batchAddWatchlist}
+              disabled={!pageCodes.length}
+              title={selectedCodes.length ? `将已勾选的 ${selectedCodes.length} 只加入自选` : '将本页前 20 只一键加入自选'}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] hover:border-[var(--accent)] disabled:opacity-40"
+            >
+              <CheckSquare className="w-3.5 h-3.5 text-amber-500" />
+              {selectedCodes.length ? `加入自选 (${selectedCodes.length})` : '本页加自选'}
+            </button>
             <button onClick={() => setColsOpen((v) => !v)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] hover:border-[var(--accent)]">
               <Columns3 className="w-3.5 h-3.5" />
               显示列
@@ -424,6 +533,9 @@ export function StockScreener() {
           <table className="w-full text-xs tabular-nums whitespace-nowrap">
             <thead>
               <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left">
+                <th className="py-2 pr-2 w-7">
+                  <input type="checkbox" checked={allPageSelected} onChange={toggleSelectAllPage} title="全选本页" />
+                </th>
                 <th className="py-2 pr-3 sticky left-0 bg-[var(--bg-surface)]">标的</th>
                 {activeCols.map((k) => {
                   const f = fieldMap[k]
@@ -442,9 +554,22 @@ export function StockScreener() {
             <tbody className="divide-y divide-[var(--border-subtle)]">
               {(res?.rows || []).map((r: any) => (
                 <tr key={r.code} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
+                  <td className="py-2 pr-2" onClick={(e) => e.stopPropagation()}>
+                    <input type="checkbox" checked={selectedCodes.includes(r.code)} onChange={() => toggleSelectCode(r.code)} />
+                  </td>
                   <td className="py-2 pr-3 sticky left-0 bg-[var(--bg-surface)]">
                     <div className="font-semibold text-[var(--text-primary)]">{r.name}</div>
-                    <div className="text-[10px] font-mono text-[var(--text-muted)]">{r.code}</div>
+                    <div className="flex items-center gap-1 flex-wrap">
+                      <span className="text-[10px] font-mono text-[var(--text-muted)]">{r.code}</span>
+                      {(r.signal_tags || []).slice(0, 2).map((t: string) => (
+                        <span
+                          key={t}
+                          className={`text-[9px] px-1 py-0.2 rounded font-semibold ${t.startsWith('异动:') ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300' : 'bg-blue-500/12 text-blue-600 dark:text-blue-300'}`}
+                        >
+                          {t}
+                        </span>
+                      ))}
+                    </div>
                   </td>
                   {activeCols.map((k) => (
                     <td key={k} className={`py-2 px-2 ${fieldMap[k].type === 'num' ? 'text-right' : 'text-[var(--text-secondary)]'}`}>
@@ -460,7 +585,7 @@ export function StockScreener() {
               ))}
               {res && !res.rows?.length && (
                 <tr>
-                  <td colSpan={activeCols.length + 2} className="py-10 text-center text-[var(--text-muted)]">没有符合条件的股票，试试放宽条件</td>
+                  <td colSpan={activeCols.length + 3} className="py-10 text-center text-[var(--text-muted)]">没有符合条件的股票，试试放宽条件</td>
                 </tr>
               )}
             </tbody>
@@ -500,6 +625,9 @@ function Cell({ f, v }: { f: FieldDef; v: any }) {
   }
   if (f.key === 'limit_status' && v) {
     return <span className={`px-1.5 py-0.5 rounded font-semibold ${v === '涨停' ? 'badge-up' : v === '跌停' ? 'text-down' : 'text-signal'}`}>{v}</span>
+  }
+  if (f.key === 'abnormal_alert' && v) {
+    return <span className={`px-1.5 py-0.5 rounded font-semibold ${v === '明日可触' ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300' : v === '今日压线' ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300' : 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'}`}>{v}</span>
   }
   return <span>{v === true ? '是' : v === false ? '' : v || '—'}</span>
 }

@@ -88,6 +88,7 @@ interface AppContextValue {
   watchlist: string[]
   isWatched: (code: string) => boolean
   toggleWatchlist: (code: string) => Promise<void>
+  addWatchlistBatch: (codes: string[]) => Promise<number>
   notes: LocalResearchNote[]
   addNote: (note: Omit<LocalResearchNote, 'id' | 'createdAt' | 'status'>) => void
   updateNoteStatus: (id: string, status: LocalResearchNote['status']) => void
@@ -285,6 +286,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [watchlist, user, showToast]
   )
 
+  const addWatchlistBatch = useCallback(
+    async (codes: string[]) => {
+      const existingBare = new Set(watchlist.map((c) => c.trim().toUpperCase().split('.')[0]))
+      const toAdd: string[] = []
+      for (const raw of codes) {
+        const norm = raw.trim().toUpperCase()
+        const bare = norm.split('.')[0]
+        if (!norm || existingBare.has(bare)) continue
+        existingBare.add(bare)
+        toAdd.push(norm)
+      }
+      if (!toAdd.length) {
+        showToast('所选标的均已在自选股中')
+        return 0
+      }
+      const next = [...toAdd, ...watchlist].slice(0, 100)
+      setWatchlist(next)
+      saveLocalWatchlist(next)
+      showToast(`已批量加入自选：新增 ${toAdd.length} 只`)
+      if (user?.logged_in && user?.supabase_ready) {
+        try {
+          await apiSend('/api/v2/watchlist', 'PUT', { codes: next })
+        } catch {}
+      }
+      return toAdd.length
+    },
+    [watchlist, user, showToast]
+  )
+
   const addNote = useCallback(
     (note: Omit<LocalResearchNote, 'id' | 'createdAt' | 'status'>) => {
       const created: LocalResearchNote = {
@@ -331,6 +361,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         watchlist,
         isWatched,
         toggleWatchlist,
+        addWatchlistBatch,
         notes,
         addNote,
         updateNoteStatus,

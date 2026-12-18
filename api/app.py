@@ -610,6 +610,15 @@ async def api_screener_query(request: Request) -> JSONResponse:
     if not isinstance(body, dict):
         body = {}
     eff = "vip" if tier == "vip" else "free"
+    if body.get("watchlist_only"):
+        user = auth_web.current_user(request)
+        if user:
+            try:
+                db_wl = database.get_user_watchlist(user["user_id"]) or []
+                req_wl = body.get("watchlist_codes") if isinstance(body.get("watchlist_codes"), list) else []
+                body = {**body, "watchlist_codes": list(dict.fromkeys([*db_wl, *req_wl]))}
+            except Exception:
+                pass
     try:
         res = await asyncio.to_thread(screener.run_query, body, eff)
     except Exception as e:  # noqa: BLE001
@@ -638,6 +647,63 @@ async def api_screener_export(request: Request) -> Response:
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{fname}"', "Cache-Control": "no-store"},
     )
+
+
+def _load_user_screener_presets(user_id: int, max_count: int) -> list[dict]:
+    if not auth_web.is_supabase_configured():
+        return []
+    try:
+        raw, err = database.get_site_setting(f"user_screener_presets:{user_id}", None)
+        if err or not raw:
+            return []
+        parsed = json.loads(raw) if isinstance(raw, str) else raw
+        return screener.sanitize_presets(parsed, max_count)
+    except Exception:
+        return []
+
+
+async def api_screener_presets_get(request: Request) -> JSONResponse:
+    user = auth_web.current_user(request)
+    if not user:
+        return _json({"ok": True, "logged_in": False, "presets": [], "max_presets": screener.FREE_LIMITS["max_presets"]}, cache_max_age=0)
+    tier, _ = _screener_tier(request)
+    max_n = screener.VIP_LIMITS["max_presets"] if tier == "vip" else screener.FREE_LIMITS["max_presets"]
+    presets = await asyncio.to_thread(_load_user_screener_presets, int(user["user_id"]), max_n)
+    return _json({"ok": True, "logged_in": True, "tier": "vip" if tier == "vip" else "free", "presets": presets, "max_presets": max_n}, cache_max_age=0)
+
+
+async def api_screener_presets_save(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    tier, key = _screener_tier(request)
+    if not _screener_rate_ok(key):
+        return _json({"ok": False, "error": "操作太频繁，请稍候几秒再试。"}, status_code=429)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    raw_presets = body.get("presets") if isinstance(body, dict) else []
+    if not isinstance(raw_presets, list):
+        return _json({"ok": False, "error": "presets 必须是列表。"}, status_code=400)
+    is_vip = tier == "vip"
+    max_n = screener.VIP_LIMITS["max_presets"] if is_vip else screener.FREE_LIMITS["max_presets"]
+    if len(raw_presets) > max_n:
+        msg = f"免费版最多云端保存 {max_n} 套选股方案，开通会员可存 {screener.VIP_LIMITS['max_presets']} 套。" if not is_vip else f"最多保存 {max_n} 套方案。"
+        return _json({"ok": False, "vip_required": not is_vip, "error": msg, "max_presets": max_n}, status_code=403 if not is_vip else 400)
+    clean = screener.sanitize_presets(raw_presets, max_n)
+    if not auth_web.is_supabase_configured():
+        return _json({"ok": True, "presets": clean, "max_presets": max_n, "synced": False}, cache_max_age=0)
+    uid = int(u["user_id"])
+    ok, derr = await asyncio.to_thread(
+        database.set_site_setting,
+        f"user_screener_presets:{uid}",
+        json.dumps(clean, ensure_ascii=False),
+        f"user:{uid}",
+    )
+    if not ok:
+        return _json({"ok": False, "error": f"云端保存失败：{derr}"}, status_code=500)
+    return _json({"ok": True, "presets": clean, "max_presets": max_n, "synced": True}, cache_max_age=0)
 
 
 def api_ai_quota(request: Request) -> JSONResponse:
@@ -1001,6 +1067,8 @@ routes = [
     Route("/api/v2/screener/meta", api_screener_meta, methods=["GET"]),
     Route("/api/v2/screener/query", api_screener_query, methods=["POST"]),
     Route("/api/v2/screener/export", api_screener_export, methods=["POST"]),
+    Route("/api/v2/screener/presets", api_screener_presets_get, methods=["GET"]),
+    Route("/api/v2/screener/presets", api_screener_presets_save, methods=["PUT"]),
     Route("/api/v2/stocks/{symbol:str}/news", api_stock_news_7d, methods=["GET"]),
     Route("/api/v2/stocks/{symbol:str}", api_stock_detail, methods=["GET"]),
     Route("/api/v2/review", api_review, methods=["GET"]),

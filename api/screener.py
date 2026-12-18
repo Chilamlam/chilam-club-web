@@ -23,9 +23,10 @@ from api.store import ROOT, load_json, round_num
 UNIVERSE = ROOT / "data" / "screener" / "universe.csv.gz"
 META = "data/screener/meta.json"
 
-FREE_LIMITS = {"max_conditions": 5, "max_rows": 50, "page_size": 50, "export": False, "multi_concept": False}
-VIP_LIMITS = {"max_conditions": 30, "max_rows": 6000, "page_size": 200, "export": True, "multi_concept": True}
+FREE_LIMITS = {"max_conditions": 5, "max_rows": 50, "page_size": 50, "export": False, "multi_concept": False, "max_presets": 3}
+VIP_LIMITS = {"max_conditions": 30, "max_rows": 6000, "page_size": 200, "export": True, "multi_concept": True, "max_presets": 20}
 EXPORT_MAX = 6000
+MAX_PRESET_NAME = 24
 
 # key, 标签, 分组, 类型(num/enum/multi/bool), 单位, 档位(free/vip), 小数位, 说明
 _F = [
@@ -50,6 +51,7 @@ _F = [
     ("ret_5", "5日涨幅", "区间涨幅", "num", "%", "free", 2, ""),
     ("ret_10", "10日涨幅", "区间涨幅", "num", "%", "free", 2, ""),
     ("ret_20", "20日涨幅", "区间涨幅", "num", "%", "free", 2, ""),
+    ("ret_50", "50日涨幅", "区间涨幅", "num", "%", "free", 2, ""),
     ("ret_60", "60日涨幅", "区间涨幅", "num", "%", "vip", 2, ""),
     ("ret_120", "120日涨幅", "区间涨幅", "num", "%", "vip", 2, ""),
     ("ret_250", "250日涨幅", "区间涨幅", "num", "%", "vip", 2, ""),
@@ -68,17 +70,28 @@ _F = [
     ("zt_10", "近10日涨停次数", "涨停", "num", "次", "vip", 0, "截至收盘数据日"),
     ("zt_20", "近20日涨停次数", "涨停", "num", "次", "vip", 0, "截至收盘数据日"),
     ("one_word", "一字板", "涨停", "bool", "", "vip", None, ""),
+    ("rps_new_today", "今日新进RPS", "站内信号", "bool", "", "free", None, "今日初次入选 RPS 强势股榜"),
+    ("is_breakout", "阶段新高突破", "站内信号", "bool", "", "vip", None, "命中今日 60/120/250 日放量突破池"),
+    ("in_strategy_pool", "命中战法池", "站内信号", "bool", "", "vip", None, "命中晚间六大战法池任一策略"),
+    ("abnormal_alert", "严重异动红线", "站内信号", "enum", "", "vip", None, "全市场严重异动监管扫描状态"),
 ]
 FIELDS: dict[str, dict[str, Any]] = {
     k: {"key": k, "label": lbl, "group": g, "type": t, "unit": u, "tier": tier, "digits": d, "hint": h}
     for k, lbl, g, t, u, tier, d, h in _F
 }
 # 结果列（含不可筛选的展示列）
-DISPLAY_EXTRA = {"code": "代码", "name": "名称", "first_time": "首封时间"}
+DISPLAY_EXTRA = {"code": "代码", "name": "名称", "first_time": "首封时间", "signal_tags": "站内信号"}
 DEFAULT_COLUMNS = ["price", "pct", "pct_y", "ret_5", "ret_20", "amount_yi", "turnover", "circ_mv_yi", "pe_ttm", "sw_l2", "concepts"]
 LIMIT_LABELS = {"U": "涨停", "D": "跌停", "Z": "炸板"}
-ENUM_STATIC = {"limit_status": ["涨停", "炸板", "跌停"]}
+ENUM_STATIC = {"limit_status": ["涨停", "炸板", "跌停"], "abnormal_alert": ["明日可触", "今日压线", "近期触发"]}
 SORTABLE = {k for k, f in FIELDS.items() if f["type"] == "num"} | {"code"}
+
+SIGNAL_FILES = (
+    ROOT / "data" / "breakout_stocks.csv",
+    ROOT / "data" / "strong_stocks.csv",
+    ROOT / "data" / "evening_plan" / "latest.json",
+    ROOT / "data" / "speculation" / "abnormal_monitor.json",
+)
 
 _lock = threading.Lock()
 _base: dict[str, Any] = {"rev": None, "df": None}
@@ -94,6 +107,95 @@ class ScreenerError(ValueError):
 
 def _norm_date(v: Any) -> str:
     return str(v or "").replace("-", "")[:8]
+
+
+def _bare(code: Any) -> str:
+    return str(code or "").strip().upper().split(".")[0]
+
+
+def _signal_rev() -> tuple:
+    sig = []
+    for p in SIGNAL_FILES:
+        try:
+            st = p.stat()
+            sig.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            sig.append(None)
+    return tuple(sig)
+
+
+def _load_site_signals() -> dict[str, Any]:
+    """从站内既有收盘产物提取信号标签（零外部 I/O，缺文件静默降级）。"""
+    breakout_set: set[str] = set()
+    rps_new_set: set[str] = set()
+    pool_map: dict[str, list[str]] = {}
+    abn_map: dict[str, str] = {}
+
+    brk_path = ROOT / "data" / "breakout_stocks.csv"
+    if brk_path.exists():
+        try:
+            bdf = pd.read_csv(brk_path, usecols=lambda c: c in ("ts_code", "update_date"))
+            if not bdf.empty and "ts_code" in bdf.columns:
+                if "update_date" in bdf.columns:
+                    latest = str(bdf["update_date"].astype(str).max())
+                    bdf = bdf[bdf["update_date"].astype(str) == latest]
+                breakout_set = {_bare(c) for c in bdf["ts_code"].dropna().tolist() if _bare(c)}
+        except Exception:
+            pass
+
+    rps_path = ROOT / "data" / "strong_stocks.csv"
+    if rps_path.exists():
+        try:
+            rdf = pd.read_csv(rps_path, usecols=lambda c: c in ("ts_code", "更新日期", "初次入选"))
+            if not rdf.empty and {"ts_code", "更新日期", "初次入选"} <= set(rdf.columns):
+                latest = str(rdf["更新日期"].astype(str).max())
+                cur = rdf[(rdf["更新日期"].astype(str) == latest) & (rdf["初次入选"].astype(str) == latest)]
+                rps_new_set = {_bare(c) for c in cur["ts_code"].dropna().tolist() if _bare(c)}
+        except Exception:
+            pass
+
+    ep = load_json("data/evening_plan/latest.json", {}) or {}
+    if isinstance(ep, dict):
+        for pkey, pool in (ep.get("pools") or {}).items():
+            if not isinstance(pool, dict):
+                continue
+            ptitle = str(pool.get("title") or pkey).split("（")[0].strip()
+            # 去掉开头 emoji 保持徽章紧凑
+            clean_title = ptitle.lstrip("⚡🔥🎯🚀💎🌊📈🛡️ ") or pkey
+            for it in pool.get("items") or []:
+                if not isinstance(it, dict):
+                    continue
+                b = _bare(it.get("code") or it.get("ts_code"))
+                if b:
+                    lst = pool_map.setdefault(b, [])
+                    if clean_title not in lst:
+                        lst.append(clean_title)
+
+    abn = load_json("data/speculation/abnormal_monitor.json", {}) or {}
+    if isinstance(abn, dict):
+        for r in abn.get("recent_triggers") or []:
+            b = _bare(r.get("code"))
+            if b:
+                abn_map[b] = "近期触发"
+        for r in abn.get("today_watch") or []:
+            b = _bare(r.get("code"))
+            if b and r.get("room_pct") is not None:
+                try:
+                    if float(r["room_pct"]) <= 1.5 and not r.get("triggered_today"):
+                        abn_map[b] = "今日压线"
+                except (TypeError, ValueError):
+                    pass
+        for r in abn.get("tomorrow_watch") or []:
+            b = _bare(r.get("code"))
+            if b:
+                abn_map[b] = "明日可触"
+
+    return {
+        "breakout": breakout_set,
+        "rps_new": rps_new_set,
+        "pools": pool_map,
+        "abnormal": abn_map,
+    }
 
 
 def _load_base() -> pd.DataFrame | None:
@@ -207,6 +309,26 @@ def _build_view(base: pd.DataFrame, meta: dict, snap: dict) -> tuple[pd.DataFram
     if shift:
         v["first_time"] = ""
 
+    sigs = _load_site_signals()
+    bares = [_bare(c) for c in v["code"].tolist()]
+    v["rps_new_today"] = [1 if b in sigs["rps_new"] else 0 for b in bares]
+    v["is_breakout"] = [1 if b in sigs["breakout"] else 0 for b in bares]
+    v["in_strategy_pool"] = [1 if b in sigs["pools"] else 0 for b in bares]
+    v["abnormal_alert"] = [sigs["abnormal"].get(b, "") for b in bares]
+    sig_tags: list[str] = []
+    for b in bares:
+        tags: list[str] = []
+        if b in sigs["abnormal"]:
+            tags.append(f"异动:{sigs['abnormal'][b]}")
+        if b in sigs["breakout"]:
+            tags.append("新高突破")
+        if b in sigs["rps_new"]:
+            tags.append("新进RPS")
+        if b in sigs["pools"]:
+            tags.extend(sigs["pools"][b][:2])
+        sig_tags.append("|".join(tags))
+    v["signal_tags"] = sig_tags
+
     concept_idx: dict[str, np.ndarray] = {}
     tmp: dict[str, list[int]] = {}
     for i, s in enumerate(v["concepts"].tolist()):
@@ -234,7 +356,7 @@ def get_view() -> tuple[pd.DataFrame, dict, dict]:
             raise ScreenerError("选股数据尚未生成，请稍后再试。", status=503)
         meta = load_json(META, {}) or {}
         snap = _live_snapshot()
-        ver = (_base["rev"], meta.get("generated_at"), snap.get("collected_at"), snap.get("trade_date"))
+        ver = (_base["rev"], meta.get("generated_at"), snap.get("collected_at"), snap.get("trade_date"), _signal_rev())
         if _view["ver"] != ver:
             df, info, cidx = _build_view(base, meta, snap)
             _view.update(ver=ver, df=df, info=info, concept_idx=cidx)
@@ -251,6 +373,7 @@ def get_meta(tier: str) -> dict[str, Any]:
         "market": meta.get("markets") or [],
         "area": meta.get("areas") or [],
         "limit_status": ENUM_STATIC["limit_status"],
+        "abnormal_alert": ENUM_STATIC["abnormal_alert"],
     }
     return {
         "ok": True,
@@ -308,6 +431,14 @@ def _filter(body: dict, tier: str) -> tuple[pd.DataFrame, dict, str, bool]:
     if q:
         qq = q.upper()
         mask &= (df["code"].str.contains(qq, regex=False) | df["name"].str.contains(q, regex=False)).to_numpy()
+
+    if body.get("watchlist_only"):
+        wl_raw = body.get("watchlist_codes") or []
+        wl_set = {_bare(c) for c in wl_raw if _bare(c)}
+        if wl_set:
+            mask &= df["code"].map(_bare).isin(wl_set).to_numpy()
+        else:
+            mask[:] = False
 
     for c in conds:
         if not isinstance(c, dict):
@@ -393,7 +524,7 @@ def run_query(body: dict, tier: str) -> dict[str, Any]:
     }
 
 
-_OUT_COLS = ["code", "name"] + [k for k in FIELDS] + ["first_time"]
+_OUT_COLS = ["code", "name"] + [k for k in FIELDS] + ["first_time", "signal_tags"]
 
 
 def _serialize(rows_df: pd.DataFrame) -> list[dict[str, Any]]:
@@ -407,13 +538,64 @@ def _serialize(rows_df: pd.DataFrame) -> list[dict[str, Any]]:
                 r[k] = round_num(val, f["digits"] if f["digits"] is not None else 2)
                 if f["digits"] == 0 and r[k] is not None:
                     r[k] = int(r[k])
-            elif k == "concepts":
+            elif k in ("concepts", "signal_tags"):
                 r[k] = [x for x in str(val or "").split("|") if x]
             elif f and f["type"] == "bool":
                 r[k] = bool(val) if val == val else False
             else:
                 r[k] = "" if val is None or (isinstance(val, float) and math.isnan(val)) else val
         out.append(r)
+    return out
+
+
+def sanitize_presets(raw: Any, max_count: int) -> list[dict[str, Any]]:
+    """校验并清洗用户保存的选股方案列表。"""
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()[:MAX_PRESET_NAME]
+        if not name or name in seen:
+            continue
+        conds_in = item.get("conds") if isinstance(item.get("conds"), list) else []
+        clean_conds: list[dict[str, Any]] = []
+        for c in conds_in[:30]:
+            if not isinstance(c, dict):
+                continue
+            fk = str(c.get("field") or "")
+            if fk not in FIELDS:
+                continue
+            entry: dict[str, Any] = {"field": fk, "value": c.get("value")}
+            if c.get("mode") in ("any", "all"):
+                entry["mode"] = c["mode"]
+            clean_conds.append(entry)
+        ex_in = item.get("exclude") if isinstance(item.get("exclude"), dict) else {}
+        clean_ex = {
+            "st": bool(ex_in.get("st", True)),
+            "bj": bool(ex_in.get("bj", False)),
+            "new_days": int(ex_in.get("new_days") or 0) if str(ex_in.get("new_days") or "0").isdigit() else 0,
+        }
+        sort_in = item.get("sort") if isinstance(item.get("sort"), dict) else {}
+        sfield = str(sort_in.get("field") or "pct")
+        if sfield not in SORTABLE:
+            sfield = "pct"
+        sdir = "asc" if sort_in.get("dir") == "asc" else "desc"
+        cols_in = item.get("cols") if isinstance(item.get("cols"), list) else []
+        clean_cols = [str(c) for c in cols_in if str(c) in FIELDS][:25]
+        seen.add(name)
+        out.append({
+            "name": name,
+            "conds": clean_conds,
+            "exclude": clean_ex,
+            "sort": {"field": sfield, "dir": sdir},
+            "cols": clean_cols,
+            "updated_at": str(item.get("updated_at") or "")[:24],
+        })
+        if len(out) >= max_count:
+            break
     return out
 
 

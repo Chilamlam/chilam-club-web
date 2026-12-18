@@ -114,6 +114,59 @@ class ScreenerEngineTest(unittest.TestCase):
         self.assertTrue(lines[0].lstrip("\ufeff").startswith("代码,名称"))
         self.assertEqual(len(lines), 5)
 
+    def test_site_signals_and_watchlist_only(self):
+        fake_sigs = {
+            "breakout": {"000001"},
+            "rps_new": {"300001"},
+            "pools": {"000001": ["10:00前硬核首板池"]},
+            "abnormal": {"000001": "明日可触"},
+        }
+        with patch.object(s, "_load_site_signals", return_value=fake_sigs):
+            s._view.update(ver=None)
+            r = s.run_query({"conditions": [{"field": "is_breakout", "value": True}]}, "vip")
+            self.assertEqual([x["code"] for x in r["rows"]], ["000001.SZ"])
+            self.assertEqual(r["rows"][0]["abnormal_alert"], "明日可触")
+            self.assertIn("新高突破", r["rows"][0]["signal_tags"])
+            self.assertIn("异动:明日可触", r["rows"][0]["signal_tags"])
+
+            r_rps = s.run_query({"conditions": [{"field": "rps_new_today", "value": True}]}, "free")
+            self.assertEqual([x["code"] for x in r_rps["rows"]], ["300001.SZ"])
+
+            r_abn = s.run_query({"conditions": [{"field": "abnormal_alert", "value": ["明日可触"]}]}, "vip")
+            self.assertEqual([x["code"] for x in r_abn["rows"]], ["000001.SZ"])
+
+            r_wl = s.run_query({"watchlist_only": True, "watchlist_codes": ["300001"]}, "free")
+            self.assertEqual([x["code"] for x in r_wl["rows"]], ["300001.SZ"])
+
+            # 免费用户不能筛选 VIP 站内信号
+            with self.assertRaises(s.ScreenerError) as e:
+                s.run_query({"conditions": [{"field": "in_strategy_pool", "value": True}]}, "free")
+            self.assertEqual(e.exception.status, 403)
+
+    def test_sanitize_presets_and_limits(self):
+        raw = [
+            {
+                "name": "  我的强势方案  ",
+                "conds": [
+                    {"field": "ret_50", "value": [20, None]},
+                    {"field": "invalid_field", "value": [1, 2]},
+                ],
+                "exclude": {"st": True, "bj": True, "new_days": 60},
+                "sort": {"field": "ret_50", "dir": "desc"},
+                "cols": ["price", "ret_50", "bad_col"],
+            },
+            {"name": "我的强势方案", "conds": []},  # duplicate name ignored
+            {"name": "方案2", "conds": []},
+            {"name": "方案3", "conds": []},
+            {"name": "方案4", "conds": []},
+        ]
+        clean = s.sanitize_presets(raw, 3)
+        self.assertEqual(len(clean), 3)
+        self.assertEqual(clean[0]["name"], "我的强势方案")
+        self.assertEqual(len(clean[0]["conds"]), 1)
+        self.assertEqual(clean[0]["cols"], ["price", "ret_50"])
+        self.assertEqual(clean[0]["sort"]["field"], "ret_50")
+
 
 class ScreenerLiveModeTest(ScreenerEngineTest):
     snap = {"trade_date": "2026-12-17", "collected_at": "x", "stocks": [
