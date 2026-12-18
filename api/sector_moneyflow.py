@@ -103,6 +103,56 @@ _CURATED_SCALE_BY_CODE: dict[str, float] = {
     "BK1646": 1.97,  # 消费电子
 }
 
+# LODO-CV verified semantic dual-board compositions (strictly same-theme Eastmoney boards,
+# non-negative Ridge weights) for concepts where a single board has high breadth drift.
+_CURATED_COMPOSITE_BY_CODE: dict[str, list[tuple[str, float]]] = {
+    "BK0917": [("BK0891", 0.59), ("BK1036", 0.50)],  # 芯片: 芯片概念 + 半导体
+    "BK1128": [("BK0448", 1.08), ("BK1136", 0.11)],  # CPO: 通信设备 + 光通信模块
+    "BK1136": [("BK1660", 0.91)],                    # 光通信: 光纤概念
+    "BK1303": [("BK1303", 1.28), ("BK0574", 0.64)],  # 锂电池: 锂电池行业 + 锂电池概念
+    "BK0968": [("BK0968", 0.66), ("BK1303", 0.79)],  # 固态电池: 固态电池 + 锂电池
+    "BK1408": [("BK1237", 1.09), ("BK1145", 0.38)],  # 机器人: 自动化设备 + 机器人执行器
+}
+
+_CURATED_FETCH_CODES: list[str] = list(
+    dict.fromkeys(
+        [code for _, code, _, _ in CURATED_CONCEPTS]
+        + [c for comps in _CURATED_COMPOSITE_BY_CODE.values() for c, _ in comps]
+    )
+)
+
+
+def _build_calibrated_curated_map(raw_by_code: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Apply single-caliber breadth calibration & semantic dual-board composition for the 34 curated concepts."""
+    out: dict[str, dict[str, Any]] = {}
+    for label, code, ctype, em_name in CURATED_CONCEPTS:
+        base = raw_by_code.get(code)
+        if not base:
+            base = next((v for v in raw_by_code.values() if v.get("em_name") == em_name), None)
+        if not base:
+            continue
+        comps = _CURATED_COMPOSITE_BY_CODE.get(code)
+        if comps and all(c in raw_by_code and raw_by_code[c].get("net_yi") is not None for c, _ in comps):
+            net_yi = round(sum(float(raw_by_code[c].get("net_yi") or 0.0) * w for c, w in comps), 2)
+            elg_yi = round(sum(float(raw_by_code[c].get("elg_yi") or 0.0) * w for c, w in comps), 2)
+            lg_yi = round(sum(float(raw_by_code[c].get("lg_yi") or 0.0) * w for c, w in comps), 2)
+        else:
+            scale = _CURATED_SCALE_BY_CODE.get(code, 1.0)
+            net_yi = round(float(base.get("net_yi") or 0.0) * scale, 2)
+            elg_yi = round(float(base.get("elg_yi") or 0.0) * scale, 2) if base.get("elg_yi") is not None else None
+            lg_yi = round(float(base.get("lg_yi") or 0.0) * scale, 2) if base.get("lg_yi") is not None else None
+        out[code] = {
+            **base,
+            "code": code,
+            "name": label,
+            "em_name": base.get("em_name") or em_name,
+            "content_type": ctype,
+            "net_yi": net_yi,
+            "elg_yi": elg_yi,
+            "lg_yi": lg_yi,
+        }
+    return out
+
 _CURATED_BY_CODE = {code: (label, ctype, em_name) for label, code, ctype, em_name in CURATED_CONCEPTS}
 
 _mem_lock = threading.Lock()
@@ -252,7 +302,7 @@ def _fetch_live_curated(force: bool = False) -> dict[str, Any]:
                 if hit and time.monotonic() - hit[0] < 30.0:
                     return hit[1]
 
-        secids = ",".join(f"90.{code}" for _, code, _, _ in CURATED_CONCEPTS)
+        secids = ",".join(f"90.{code}" for code in _CURATED_FETCH_CODES)
         url = (
             "https://push2.eastmoney.com/api/qt/ulist.np/get"
             f"?fltt=2&invt=2&secids={secids}&fields=f12,f14,f3,f62,f184,f66,f72,f204,f205,f124"
@@ -263,7 +313,7 @@ def _fetch_live_curated(force: bool = False) -> dict[str, Any]:
             diff = (data.get("data") or {}).get("diff") or []
             if not diff:
                 raise RuntimeError("empty eastmoney ulist response")
-            rows = []
+            raw_by_code: dict[str, dict[str, Any]] = {}
             max_ts = 0
             for r in diff:
                 if not isinstance(r, dict):
@@ -273,7 +323,8 @@ def _fetch_live_curated(force: bool = False) -> dict[str, Any]:
                     max_ts = ts
                 item = _parse_em_live_row(r, "概念")
                 if item["code"] and item["net_yi"] is not None:
-                    rows.append(item)
+                    raw_by_code[item["code"]] = item
+            rows = list(_build_calibrated_curated_map(raw_by_code).values())
             quote_dt = datetime.fromtimestamp(max_ts, tz=CST) if max_ts > 1_000_000_000 else _now_cst()
             payload = {
                 "trade_date": quote_dt.strftime("%Y%m%d"),
@@ -543,23 +594,9 @@ def _extract_scope_map_from_dc(day_data: dict[str, Any], scope: str) -> dict[str
             code: {**row, "name": row.get("em_name") or code}
             for code, row in industry_map.items()
         }
-    # curated 34
-    out: dict[str, dict[str, Any]] = {}
-    for label, code, ctype, em_name in CURATED_CONCEPTS:
-        src = concept_map if ctype == "概念" else industry_map
-        row = src.get(code)
-        if not row:
-            # Fallback match by exact em_name if BK code ever shifts
-            row = next((v for v in src.values() if v.get("em_name") == em_name), None)
-        if row:
-            out[code] = {
-                **row,
-                "code": code,
-                "name": label,
-                "em_name": row.get("em_name") or em_name,
-                "content_type": ctype,
-            }
-    return out
+    # curated 34 (calibrated via unified helper)
+    merged_raw: dict[str, dict[str, Any]] = {**industry_map, **concept_map}
+    return _build_calibrated_curated_map(merged_raw)
 
 
 def _select_top_bottom(rows: list[dict[str, Any]], scope: str, q: str = "") -> list[dict[str, Any]]:
@@ -716,11 +753,10 @@ def get_sector_moneyflow(
                     "inflow_days": 0,
                 }
             cur = agg[code]
-            scale = _CURATED_SCALE_BY_CODE.get(code, 1.0) if clean_scope == "curated" else 1.0
-            nv = float(r.get("net_yi") or 0.0) * scale
+            nv = float(r.get("net_yi") or 0.0)
             cur["net_yi"] = round(cur["net_yi"] + nv, 2)
-            cur["elg_yi"] = round(cur["elg_yi"] + float(r.get("elg_yi") or 0.0) * scale, 2)
-            cur["lg_yi"] = round(cur["lg_yi"] + float(r.get("lg_yi") or 0.0) * scale, 2)
+            cur["elg_yi"] = round(cur["elg_yi"] + float(r.get("elg_yi") or 0.0), 2)
+            cur["lg_yi"] = round(cur["lg_yi"] + float(r.get("lg_yi") or 0.0), 2)
             cur["days_covered"] += 1
             if nv > 0:
                 cur["inflow_days"] += 1
