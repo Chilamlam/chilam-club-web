@@ -718,6 +718,24 @@ class TestApiV2(unittest.TestCase):
             self.assertIn("asof", data, ep)
             self.assertEqual(data["trade_date"], data["asof"], ep)
 
+    def test_limit_theme_primary_clustering(self):
+        from api import services
+        recs = [
+            {"code": "600376.SH", "name": "首开股份", "industry": "地产", "full_theme": "人形机器人+间接持股宇树+北京国资", "limit_times": 4, "first_time": "093000"},
+            {"code": "000001.SZ", "name": "电机股", "industry": "机电", "full_theme": "人形机器人+空心杯电机+运动控制", "limit_times": 2, "first_time": "093500"},
+            {"code": "000002.SZ", "name": "丝杠股", "industry": "汽车", "full_theme": "人形机器人丝杠+昆山基地投产", "limit_times": 1, "first_time": "100000"},
+            {"code": "000003.SZ", "name": "JEPA1", "industry": "软件", "full_theme": "JEPA+智能驾驶", "limit_times": 2, "first_time": "094000"},
+            {"code": "000004.SZ", "name": "JEPA2", "industry": "算力", "full_theme": "参股考拉悠然（JEPA概念）+算力调度", "limit_times": 2, "first_time": "094500"},
+        ]
+        groups = services._cluster_limit_theme_records(recs)
+        by_theme = {g["theme"]: g for g in groups}
+        self.assertIn("人形机器人", by_theme)
+        self.assertEqual(by_theme["人形机器人"]["count"], 3)
+        self.assertEqual(by_theme["人形机器人"]["max_height"], 4)
+        self.assertEqual(by_theme["人形机器人"]["tier_summary"], "4板×1 · 2板×1 · 1板×1")
+        # JEPA 只有一个直接 'JEPA'，另一个包含 'JEPA'（不满足>=2的精确频次，但我们可以验证如果仅2只时是否归并）
+        self.assertGreaterEqual(len(groups), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

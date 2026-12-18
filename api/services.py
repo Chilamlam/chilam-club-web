@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+import re
 from typing import Any
 
 import pandas as pd
@@ -912,6 +913,74 @@ def get_market_overview() -> dict[str, Any]:
 
 # ==================== 3. THEMES & INDUSTRY SIGNALS (主线与行业) ====================
 
+_THEME_SPLIT_RE = re.compile(r"[+＋、,，/]+")
+
+
+def _split_theme_tags(raw: str) -> list[str]:
+    parts = [p.strip() for p in _THEME_SPLIT_RE.split(str(raw or "")) if p.strip()]
+    return parts or ["其他"]
+
+
+def _cluster_limit_theme_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Cluster composite limit-up theme strings (e.g. '人形机器人+空心杯电机') into primary themes."""
+    tag_freq: dict[str, int] = {}
+    parsed: list[tuple[dict[str, Any], list[str]]] = []
+    for rec in records:
+        tags = _split_theme_tags(rec.get("full_theme") or rec.get("industry") or "其他")
+        parsed.append((rec, tags))
+        for t in set(tags):
+            tag_freq[t] = tag_freq.get(t, 0) + 1
+
+    # Canonical multi-stock themes (2..10 chars appearing in >=2 stocks)
+    hot_themes = sorted(
+        [t for t, c in tag_freq.items() if c >= 2 and 2 <= len(t) <= 12 and t != "其他"],
+        key=lambda t: (-len(t), -tag_freq[t]),
+    )
+
+    def _pick_primary(tags: list[str]) -> str:
+        first = tags[0]
+        if tag_freq.get(first, 0) >= 2:
+            return first
+        # 1) Substring match on primary tag (e.g. '人形机器人丝杠' -> '人形机器人', '参股...(JEPA概念)' -> 'JEPA')
+        for ht in hot_themes:
+            if ht in first:
+                return ht
+        # 2) Secondary tag matches a multi-stock hot theme
+        sec_hits = [t for t in tags[1:] if tag_freq.get(t, 0) >= 2]
+        if sec_hits:
+            sec_hits.sort(key=lambda t: (-tag_freq[t], -len(t)))
+            return sec_hits[0]
+        for t in tags[1:]:
+            for ht in hot_themes:
+                if ht in t:
+                    return ht
+        return first
+
+    theme_groups: dict[str, list[dict[str, Any]]] = {}
+    for rec, tags in parsed:
+        primary = _pick_primary(tags) or "其他"
+        theme_groups.setdefault(primary, []).append(rec)
+
+    rows: list[dict[str, Any]] = []
+    for t_name, members in theme_groups.items():
+        members.sort(key=lambda x: (-x["limit_times"], x["first_time"]))
+        tier_counts: dict[int, int] = {}
+        for m in members:
+            h = int(m["limit_times"])
+            tier_counts[h] = tier_counts.get(h, 0) + 1
+        tier_summary = " · ".join(f"{h}板×{tier_counts[h]}" for h in sorted(tier_counts.keys(), reverse=True))
+        rows.append({
+            "theme": t_name,
+            "count": len(members),
+            "max_height": max(m["limit_times"] for m in members),
+            "tier_summary": tier_summary,
+            "leader": members[0],
+            "members": members,
+        })
+    rows.sort(key=lambda x: (-x["count"], -x["max_height"], x["theme"]))
+    return rows
+
+
 def get_themes_hub() -> dict[str, Any]:
     rotation = load_json("data/sector_rotation/analysis.json", {})
     ladder = load_json("data/limit_ladder.json", {})
@@ -923,35 +992,25 @@ def get_themes_hub() -> dict[str, Any]:
     ladder_date = norm_date(ladder.get("date"))
     live_snap = live_mod.read_file("market-live.json")
     live_relay, live_map = _build_live_relay_summary(ladder.get("stocks") or [], ladder_date, live_snap)
-    theme_groups: dict[str, list[dict]] = {}
+    raw_records: list[dict[str, Any]] = []
     for row in ladder.get("stocks") or []:
         code = norm_symbol(row.get("code", ""))
         lt = int(row.get("limit_times") or 1)
         attr = attribution_for(code, ladder_date, themes_payload)
         raw_theme = (attr or {}).get("theme") or row.get("industry") or "其他"
-        primary_theme = raw_theme.split("、")[0].strip() or "其他"
         live_info = _live_relay_tag(lt, live_map.get(code)) if live_relay else {}
-        theme_groups.setdefault(primary_theme, []).append({
+        raw_records.append({
             "code": code,
             "name": row.get("name", ""),
             "industry": row.get("industry", ""),
+            "full_theme": raw_theme,
             "limit_times": lt,
             "first_time": str(row.get("first_time") or ""),
             "reason": (attr or {}).get("reason") or row.get("reason") or "",
             **live_info,
         })
 
-    limit_theme_rows = []
-    for t_name, members in theme_groups.items():
-        members.sort(key=lambda x: (-x["limit_times"], x["first_time"]))
-        limit_theme_rows.append({
-            "theme": t_name,
-            "count": len(members),
-            "max_height": max(m["limit_times"] for m in members),
-            "leader": members[0],
-            "members": members,
-        })
-    limit_theme_rows.sort(key=lambda x: (-x["count"], -x["max_height"], x["theme"]))
+    limit_theme_rows = _cluster_limit_theme_records(raw_records)
 
     # Industry signal rows (all 124 SW L2 industries for scatter plot + table)
     ind_rows = []

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { Flame, Layers, Radar, GitCompareArrows, ChevronDown, ChevronRight, Star, Zap, Newspaper, X, ArrowLeftRight } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Flame, Layers, Radar, GitCompareArrows, ChevronDown, ChevronRight, Star, Zap, Newspaper, X, ArrowLeftRight, Filter } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
@@ -12,6 +12,7 @@ import { useAutoRefresh } from '../lib/useAutoRefresh'
 
 export function MarketThemesPage() {
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const initialTab = (params.get('tab') as any) || 'mining'
   const [tab, setTab] = useState<'mining' | 'moneyflow' | 'sentiment' | 'themes' | 'industry' | 'cross'>(
     ['mining', 'moneyflow', 'sentiment', 'themes', 'industry', 'cross'].includes(initialTab) ? initialTab : 'mining'
@@ -881,28 +882,51 @@ export function MarketThemesPage() {
           {/* Limit-Up Theme Attribution Accordion (Unified!) */}
           <div className="card p-4 sm:p-5 space-y-3">
             <div>
-              <h2 className="font-bold text-base">涨停题材归因与成分钻取（{lt.date || '—'} · 共 {fmtInt(lt.total_stocks)} 只涨停）</h2>
-              <p className="text-xs text-[var(--text-muted)] mt-0.5">来源：{lt.source_status} · 点击任一题材行展开全部涨停个股，点击个股直接看 K 线抽屉。</p>
+              <h2 className="font-bold text-base">涨停题材归因与主线梯队（{lt.date || '—'} · 共 {fmtInt(lt.total_stocks)} 只涨停）</h2>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">来源：{lt.source_status} · 已按主线主题自动聚类（保留每只个股完整复合细分逻辑），点击展开看梯队与盘中实况。</p>
             </div>
             <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-xl overflow-hidden">
               {(lt.groups || []).map((g: any) => {
                 const open = expandedTheme === g.theme
                 return (
                   <div key={g.theme} className="bg-[var(--bg-surface)]">
-                    <button
+                    <div
+                      role="button"
+                      tabIndex={0}
                       onClick={() => setExpandedTheme(open ? null : g.theme)}
-                      className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--bg-subtle)] text-left"
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setExpandedTheme(open ? null : g.theme) }}
+                      className="w-full px-4 py-3 flex flex-wrap items-center justify-between gap-2 hover:bg-[var(--bg-subtle)] text-left cursor-pointer"
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        {open ? <ChevronDown className="w-4 h-4 text-[var(--accent)]" /> : <ChevronRight className="w-4 h-4 text-[var(--text-muted)]" />}
+                      <div className="flex items-center gap-2 flex-wrap min-w-0">
+                        {open ? <ChevronDown className="w-4 h-4 text-[var(--accent)] shrink-0" /> : <ChevronRight className="w-4 h-4 text-[var(--text-muted)] shrink-0" />}
                         <span className="font-semibold text-sm">{g.theme}</span>
-                        <span className="px-2 py-0.5 rounded-full badge-up text-xs font-bold tabular-nums">{g.count} 只</span>
+                        <span className={`px-2 py-0.5 rounded-full text-xs font-bold tabular-nums ${g.count >= 3 ? 'badge-up' : 'badge-neutral'}`}>{g.count} 只</span>
                         <span className="text-xs text-[var(--text-muted)]">最高 {g.max_height} 连板</span>
+                        {g.tier_summary && g.count >= 2 && (
+                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-[var(--bg-muted)] text-[var(--text-secondary)] font-mono">
+                            {g.tier_summary}
+                          </span>
+                        )}
                       </div>
-                      <span className="text-xs text-[var(--text-secondary)] truncate">
-                        领涨：{g.leader?.name} ({g.leader?.limit_times}板)
-                      </span>
-                    </button>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-xs text-[var(--text-secondary)] truncate max-w-[180px]">
+                          领涨：{g.leader?.name} ({g.leader?.limit_times}板)
+                        </span>
+                        {g.theme !== '其他' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              navigate(`/stocks?tab=screener&concept=${encodeURIComponent(g.theme)}`)
+                            }}
+                            title="一键带入条件选股器筛选同题材低位股"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-subtle)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[11px] text-[var(--text-secondary)] font-medium bg-[var(--bg-surface)]"
+                          >
+                            <Filter className="w-3 h-3" /> 选股
+                          </button>
+                        )}
+                      </div>
+                    </div>
                     {open && (
                       <div className="px-4 pb-3 pt-1 bg-[var(--bg-subtle)] grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
                         {g.members.map((m: any) => {
@@ -925,7 +949,12 @@ export function MarketThemesPage() {
                                     <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${toneClass(m.live_tone)}`}>{m.live_tag}</span>
                                   )}
                                 </div>
-                                <div className="text-[11px] text-[var(--text-muted)] mt-1 line-clamp-2">{m.reason || m.industry}</div>
+                                {m.full_theme && m.full_theme !== g.theme && (
+                                  <div className="text-[11px] text-[var(--accent)] font-medium mt-1 truncate" title={m.full_theme}>
+                                    {m.full_theme}
+                                  </div>
+                                )}
+                                <div className="text-[11px] text-[var(--text-muted)] mt-0.5 line-clamp-2">{m.reason || m.industry}</div>
                               </div>
                               <button
                                 onClick={(e) => { e.stopPropagation(); toggleWatchlist(m.code) }}
