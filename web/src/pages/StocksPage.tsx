@@ -8,6 +8,8 @@ import { EChart } from '../components/EChart'
 import { StockAiPanel } from '../components/StockAiPanel'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { StockScreener } from '../components/StockScreener'
+import { StockSymbolInput } from '../components/StockSymbolInput'
+import { matchesQuery } from '../lib/pinyinMatch'
 
 const TABS = ['ladder', 'filter', 'screener', 'pools', 'abnormal', 'tech'] as const
 type TabKey = (typeof TABS)[number]
@@ -112,7 +114,7 @@ export function StocksPage() {
     const q = query.trim().toLowerCase()
     return raw.filter((r) => {
       if (industryFilter && r.industry !== industryFilter) return false
-      if (q && !`${r.code} ${r.name} ${r.industry || ''}`.toLowerCase().includes(q)) return false
+      if (q && !matchesQuery(q, r.code, r.name, r.industry)) return false
       return true
     })
   }, [data, screenKind, query, industryFilter])
@@ -220,8 +222,7 @@ export function StocksPage() {
     const q = poolQuery.trim().toLowerCase()
     const filtered = raw.filter((it) => {
       if (q) {
-        const hay = `${it.name || ''} ${it.code || ''} ${it.industry || ''} ${(it.tags || []).join(' ')} ${it.pattern || ''} ${it.trend_anchors || ''}`.toLowerCase()
-        if (!hay.includes(q)) return false
+        if (!matchesQuery(q, it.name, it.code, it.industry, ...(it.tags || []), it.pattern, it.trend_anchors)) return false
       }
       if (poolFilter === 'live_up') return it.live_pct != null && Number(it.live_pct) > 0
       if (poolFilter === 'live_zt') return it.live_status === 'U'
@@ -394,7 +395,7 @@ export function StocksPage() {
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="搜名称 / 代码..."
+                placeholder="搜拼音 / 名称 / 代码..."
                 className="px-3 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs outline-none w-44"
               />
               {industries.length > 0 && (
@@ -596,7 +597,7 @@ export function StocksPage() {
                         type="text"
                         value={poolQuery}
                         onChange={(e) => setPoolQuery(e.target.value)}
-                        placeholder="搜索代码 / 名称 / 行业 / 标签..."
+                        placeholder="搜拼音 / 代码 / 名称 / 行业..."
                         className="pl-8 pr-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs w-52 focus:outline-none focus:border-[var(--accent)]"
                       />
                     </div>
@@ -1212,23 +1213,26 @@ export function StocksPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault()
-                if (techInput.trim()) {
-                  const sym = techInput.trim().toUpperCase()
-                  setTechSymbol(sym)
-                  setParams({ tab: 'tech', symbol: sym }, { replace: true })
-                }
+                const raw = techInput.trim()
+                if (!raw) return
+                // Extract trailing code if user typed/picked "凯莱英 002821.SZ"
+                const codeMatch = raw.match(/([0-9]{6}\.(?:SH|SZ|BJ)|[0-9]{5}\.HK|[A-Z]{1,6}(?:\.[A-Z]+)?)$/i)
+                const sym = codeMatch && raw.includes(' ') ? codeMatch[1].toUpperCase() : raw
+                setTechSymbol(sym)
+                setParams({ tab: 'tech', symbol: sym }, { replace: true })
               }}
               className="flex flex-wrap items-center gap-2"
             >
-              <div className="relative flex-1 min-w-[200px] max-w-sm">
-                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  value={techInput}
-                  onChange={(e) => setTechInput(e.target.value)}
-                  placeholder="输入代码如 600519.SH / 00700.HK / NVDA"
-                  className="w-full pl-8 pr-3 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs outline-none focus:border-[var(--accent)]"
-                />
-              </div>
+              <StockSymbolInput
+                value={techInput}
+                onChange={setTechInput}
+                onSelect={(code) => {
+                  setTechSymbol(code)
+                  setParams({ tab: 'tech', symbol: code }, { replace: true })
+                }}
+                placeholder="搜拼音(如 kly / kailaiying) / 中文 / 代码 / 港美股"
+                className="flex-1 min-w-[240px] max-w-sm"
+              />
               <button className="px-4 py-2 rounded-xl bg-[var(--accent)] text-white text-xs font-semibold">查询 K 线</button>
               <div className="flex flex-wrap gap-1.5">
                 {QUICK_SYMBOLS.map((q) => (

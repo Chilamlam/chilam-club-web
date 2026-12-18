@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { apiGet } from '../lib/api'
 import { fmtPct, pctColorClass } from '../lib/format'
+import { matchesQuery } from '../lib/pinyinMatch'
 import { EChart } from './EChart'
 import { useApp } from '../context/AppContext'
 
@@ -168,13 +169,7 @@ export function SectorMoneyFlowPanel({
     const raw = data?.items || []
     const q = searchText.trim().toLowerCase()
     if (!q) return raw
-    return raw.filter(
-      (r) =>
-        r.name.toLowerCase().includes(q) ||
-        r.em_name.toLowerCase().includes(q) ||
-        r.code.toLowerCase().includes(q) ||
-        (r.lead_stock || '').toLowerCase().includes(q)
-    )
+    return raw.filter((r) => matchesQuery(q, r.name, r.em_name, r.code, r.lead_stock))
   }, [data, searchText])
 
   const chartHeight = useMemo(() => Math.max(360, filteredItems.length * 30 + 64), [filteredItems.length])

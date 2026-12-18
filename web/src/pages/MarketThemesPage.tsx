@@ -9,6 +9,7 @@ import { CatalystWorkbench } from '../components/CatalystWorkbench'
 import { StockNewsModal } from '../components/StockNewsModal'
 import { SectorMoneyFlowPanel } from '../components/SectorMoneyFlowPanel'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
+import { matchesQuery } from '../lib/pinyinMatch'
 
 export function MarketThemesPage() {
   const [params, setParams] = useSearchParams()
@@ -233,7 +234,7 @@ export function MarketThemesPage() {
   const filteredIndustries = useMemo(() => {
     const rows: any[] = themes?.industry_signal?.rows || []
     return rows
-      .filter((r) => (!onlyHit || r.is_hit) && (!indSearch.trim() || `${r.name}${r.l1_name}`.includes(indSearch.trim())))
+      .filter((r) => (!onlyHit || r.is_hit) && (!indSearch.trim() || matchesQuery(indSearch, r.name, r.l1_name)))
       .sort((a, b) => Number(b.is_hit) - Number(a.is_hit) || (b.amt_pct ?? -1) - (a.amt_pct ?? -1))
   }, [themes, onlyHit, indSearch])
 
@@ -1223,7 +1224,7 @@ export function MarketThemesPage() {
           />
           <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
             {(crossOptions.length > 0 ? crossOptions : rot.top || [])
-              .filter((c: any) => !crossQuery.trim() || String(c.name || c.concept_name || c).includes(crossQuery.trim()))
+              .filter((c: any) => !crossQuery.trim() || matchesQuery(crossQuery, String(c.name || c.concept_name || c)))
               .slice(0, 60)
               .map((c: any) => {
                 const name = String(c.name || c.concept_name || c)

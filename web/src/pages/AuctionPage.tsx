@@ -21,6 +21,7 @@ import {
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
+import { matchesQuery } from '../lib/pinyinMatch'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { EChart } from '../components/EChart'
 
@@ -161,8 +162,8 @@ export function AuctionPage() {
 
   const filteredAllIndustries = useMemo(() => {
     const raw: any[] = data?.industries?.all || []
-    const q = indSearch.trim().toLowerCase()
-    const list = q ? raw.filter((x) => String(x.industry || '').toLowerCase().includes(q)) : [...raw]
+    const q = indSearch.trim()
+    const list = q ? raw.filter((x) => matchesQuery(q, x.industry)) : [...raw]
     list.sort((a, b) => {
       if (indSort === 'amount_yi') return (b.amount_yi ?? -999) - (a.amount_yi ?? -999)
       if (indSort === 'up_ratio') return (b.up_ratio ?? -999) - (a.up_ratio ?? -999)
@@ -176,8 +177,7 @@ export function AuctionPage() {
     const q = drillQuery.trim().toLowerCase()
     const filtered = raw.filter((row) => {
       if (q) {
-        const hay = `${row.name || ''} ${row.code || ''} ${row.theme || ''}`.toLowerCase()
-        if (!hay.includes(q)) return false
+        if (!matchesQuery(q, row.name, row.code, row.theme)) return false
       }
       if (drillFilter === 'up') return (row.auction_pct ?? -999) > 0
       if (drillFilter === 'up3') return (row.auction_pct ?? -999) >= 3

@@ -430,7 +430,21 @@ def _filter(body: dict, tier: str) -> tuple[pd.DataFrame, dict, str, bool]:
     q = str(body.get("q") or "").strip()[:20]
     if q:
         qq = q.upper()
-        mask &= (df["code"].str.contains(qq, regex=False) | df["name"].str.contains(q, regex=False)).to_numpy()
+        base_m = (df["code"].str.contains(qq, regex=False) | df["name"].str.contains(q, regex=False)).to_numpy()
+        # Support pinyin initials & full pinyin (e.g. 'kly', 'kailaiying', 'gzmt')
+        if q.isascii() and not q.isdigit():
+            try:
+                from api import store as _store
+                py_codes = {
+                    _bare(r.get("code"))
+                    for r in _store.search_universe(q, limit=60)
+                    if r.get("kind") in ("stock", "etf") and r.get("code")
+                }
+                if py_codes:
+                    base_m = base_m | df["code"].map(_bare).isin(py_codes).to_numpy()
+            except Exception:
+                pass
+        mask &= base_m
 
     if body.get("watchlist_only"):
         wl_raw = body.get("watchlist_codes") or []

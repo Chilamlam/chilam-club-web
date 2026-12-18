@@ -4,6 +4,7 @@ import { Lock, Plus, X, Download, Save, RotateCcw, ChevronUp, ChevronDown, Colum
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtNum, pctColorClass } from '../lib/format'
+import { matchesQuery } from '../lib/pinyinMatch'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 
 type FieldType = 'num' | 'enum' | 'multi' | 'bool'
@@ -489,7 +490,7 @@ export function StockScreener() {
           <input
             value={q}
             onChange={(e) => { setQ(e.target.value); setPage(1) }}
-            placeholder="结果内搜代码 / 名称"
+            placeholder="结果内搜拼音 / 代码 / 名称"
             className="ml-auto px-3 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] outline-none w-44"
           />
         </div>
@@ -774,7 +775,7 @@ function ChipPicker({ options, values, single, onChange }: { options: string[]; 
   const [open, setOpen] = useState(false)
   const filtered = useMemo(() => {
     const k = kw.trim()
-    return options.filter((o) => !values.includes(o) && (!k || o.includes(k))).slice(0, 60)
+    return options.filter((o) => !values.includes(o) && (!k || matchesQuery(k, o))).slice(0, 60)
   }, [options, values, kw])
   const pick = (o: string) => {
     onChange(single ? [o] : [...values, o])

@@ -1376,18 +1376,44 @@ def get_stocks_hub() -> dict[str, Any]:
 
 
 def get_stock_detail(symbol: str, period: str = "day", with_tech: bool = True) -> dict[str, Any]:
-    """Complete Stock Drawer & Tech Analysis payload for any A-share/ETF/HK/US symbol."""
-    code = norm_symbol(symbol)
+    """Complete Stock Drawer & Tech Analysis payload for any A-share/ETF/HK/US symbol.
+    Also resolves Chinese names, pinyin initials (e.g. 'kly' -> 凯莱英), and full pinyin.
+    """
+    raw = str(symbol or "").strip()
+    code = norm_symbol(raw)
     stocks, hits = get_indexes()
-    local_info = next((s for s in stocks if s["code"] == code or s["short"] == symbol.strip().upper()), None)
-    hit = hits.get(code) or {"badges": [], "themes": [], "reasons": [], "pools": []}
+    local_info = next((s for s in stocks if s["code"] == code or s["short"] == raw.upper()), None)
 
-    live_q = fetch_live_quote(code or symbol)
-    kline = fetch_kline_and_tech(code or symbol, period=period, count=220, with_tech=with_tech)
+    def _resolve_via_search(q: str):
+        from api import store as _store
+        for cand in _store.search_universe(q, limit=8):
+            if cand.get("kind") in ("stock", "etf") and cand.get("code"):
+                c = cand["code"]
+                info = next((s for s in stocks if s["code"] == c), None)
+                return c, info
+        return None, None
+
+    # Chinese query -> resolve immediately to A-share/ETF code
+    if not local_info and any("\u4e00" <= ch <= "\u9fff" for ch in raw):
+        rc, rinfo = _resolve_via_search(raw)
+        if rc:
+            code, local_info = rc, rinfo
+
+    live_q = fetch_live_quote(code or raw)
+
+    # ASCII pinyin fallback (e.g. 'kly', 'kailaiying', 'gzmt') when not a valid US/HK/A ticker
+    if not local_info and live_q.get("status") != "ok" and raw and not raw.isdigit():
+        rc, rinfo = _resolve_via_search(raw)
+        if rc:
+            code, local_info = rc, rinfo
+            live_q = fetch_live_quote(code)
+
+    hit = hits.get(code) or {"badges": [], "themes": [], "reasons": [], "pools": []}
+    kline = fetch_kline_and_tech(code or raw, period=period, count=220, with_tech=with_tech)
 
     return sanitize({
-        "code": code or symbol,
-        "name": (live_q.get("name") if live_q.get("status") == "ok" else None) or (local_info["name"] if local_info else symbol),
+        "code": code or raw,
+        "name": (live_q.get("name") if live_q.get("status") == "ok" else None) or (local_info["name"] if local_info else raw),
         "industry": local_info["industry"] if local_info else "",
         "quote": live_q,
         "local_snapshot": local_info,
