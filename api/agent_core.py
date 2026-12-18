@@ -2877,7 +2877,148 @@ TOOL_SPECS: list[dict[str, Any]] = [
             include_gurus=bool(args.get("include_gurus", False)),
         ),
     },
+    {
+        "name": "run_research_workflow",
+        "description": (
+            "一键编排多步结构化研究工作流（Tool #10）：支持三条标准研究流——"
+            "1) daily_review（大盘体制 + 主线/战法池 + 盘中/自选哨兵）；"
+            "2) stock_deep_dive（个股档案 + 严重异动红线 + 近7日新闻催化 + 基本面估值，需传 symbol）；"
+            "3) pool_audit（策略池事件研究反幸存者偏差审计 + 当前体制匹配，默认 pool='rps'）。"
+            "一次调用返回多维事实、统一日期与网页回链，减少多轮工具往返。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workflow": {
+                    "type": "string",
+                    "enum": ["daily_review", "stock_deep_dive", "pool_audit"],
+                    "description": "工作流类型：daily_review | stock_deep_dive | pool_audit。",
+                    "default": "daily_review",
+                },
+                "symbol": {"type": "string", "description": "stock_deep_dive 必填：股票代码或名称（如 600519 或 贵州茅台）。"},
+                "pool": {"type": "string", "description": "pool_audit 可选：策略池 key（如 rps / breakout / pool_10am_first），默认 rps。", "default": "rps"},
+                "watchlist": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "daily_review 可选：自选股代码列表。",
+                },
+            },
+            "required": ["workflow"],
+        },
+        "handler": lambda args: run_research_workflow(
+            workflow=str(args.get("workflow") or "daily_review"),
+            symbol=args.get("symbol"),
+            pool=str(args.get("pool") or "rps"),
+            watchlist=args.get("watchlist"),
+        ),
+    },
 ]
+
+
+def run_research_workflow(
+    workflow: str = "daily_review",
+    symbol: str | None = None,
+    pool: str = "rps",
+    watchlist: list[str] | None = None,
+) -> dict[str, Any]:
+    """Orchestrate multi-tool structured research workflows with parallel execution."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    wf = str(workflow or "daily_review").strip().lower()
+    if wf not in ("daily_review", "stock_deep_dive", "pool_audit"):
+        return _envelope(
+            {"error": f"不支持的 workflow：{wf}，可选 daily_review / stock_deep_dive / pool_audit"},
+            asof="",
+            trade_date="",
+            provenance="agent_core.run_research_workflow",
+            caveats=[f"invalid_workflow:{wf}"],
+            data_quality="partial",
+        )
+
+    if wf == "stock_deep_dive" and not str(symbol or "").strip():
+        return _envelope(
+            {"error": "stock_deep_dive 工作流必须提供 symbol 参数（如 '600519'）。"},
+            asof="",
+            trade_date="",
+            provenance="agent_core.run_research_workflow",
+            caveats=["missing_symbol"],
+            data_quality="partial",
+        )
+
+    tasks: dict[str, Any] = {}
+    if wf == "daily_review":
+        wl = [str(c).strip() for c in (watchlist or []) if str(c).strip()][:20]
+        tasks = {
+            "market_regime": lambda: dispatch_tool("get_market_regime", {}),
+            "themes_and_pools": lambda: dispatch_tool("get_theme_and_pools", {"top_n": 5}),
+            "intraday_watch": lambda: dispatch_tool("get_intraday_watch", {"watchlist": wl}),
+        }
+        web_links = {
+            "review": "https://chilam.club/review",
+            "themes": "https://chilam.club/market?tab=themes",
+            "watchlist": "https://chilam.club/watchlist",
+        }
+    elif wf == "stock_deep_dive":
+        sym = str(symbol).strip()
+        tasks = {
+            "dossier": lambda: dispatch_tool("get_stock_dossier", {"symbol": sym}),
+            "abnormal_boundary": lambda: dispatch_tool("calc_abnormal_boundary", {"symbol": sym}),
+            "news_catalysts": lambda: dispatch_tool("get_news_and_catalysts", {"symbol": sym, "limit": 8}),
+            "fundamental_valuation": lambda: dispatch_tool("get_fundamental_valuation", {"symbol": sym, "pe_years": 3, "include_macro": False}),
+        }
+        web_links = {
+            "stock_tech": f"https://chilam.club/stocks?tab=tech&symbol={sym}",
+            "screener": "https://chilam.club/stocks?tab=screener",
+        }
+    else:
+        pk = str(pool or "rps").strip() or "rps"
+        tasks = {
+            "event_study": lambda: dispatch_tool("run_pool_event_study", {"pool": pk}),
+            "market_regime": lambda: dispatch_tool("get_market_regime", {}),
+        }
+        web_links = {
+            "pools": "https://chilam.club/stocks?tab=pools",
+            "review_scorecard": "https://chilam.club/review",
+        }
+
+    results: dict[str, Any] = {}
+    warnings: list[str] = []
+    dates: list[str] = []
+
+    with ThreadPoolExecutor(max_workers=min(4, len(tasks))) as ex:
+        futs = {k: ex.submit(fn) for k, fn in tasks.items()}
+        for k, fut in futs.items():
+            try:
+                res = fut.result(timeout=18)
+                results[k] = res.get("data") if isinstance(res, dict) and "data" in res else res
+                meta = res.get("meta") if isinstance(res, dict) else {}
+                if isinstance(meta, dict):
+                    asof = str(meta.get("data_asof") or meta.get("trade_date") or "").strip()
+                    if asof:
+                        dates.append(asof)
+                    for w in meta.get("warnings") or []:
+                        warnings.append(f"{k}:{w}")
+            except Exception as exc:  # noqa: BLE001
+                results[k] = {"error": f"{type(exc).__name__}: {exc}"}
+                warnings.append(f"{k}:failed:{type(exc).__name__}")
+
+    data_asof = max(dates) if dates else ""
+    payload = {
+        "workflow": wf,
+        "steps_executed": list(tasks.keys()),
+        "trade_date": data_asof,
+        "web_links": web_links,
+        "sections": results,
+        "discipline_reminder": "请区分事实、假设与待证伪失效条件，不构成投资建议。",
+    }
+    return _envelope(
+        payload,
+        asof=data_asof,
+        trade_date=data_asof,
+        provenance=f"agent_core.run_research_workflow({wf})",
+        caveats=warnings or None,
+        data_quality="complete" if not warnings else "partial",
+    )
 
 
 def _call_research(fn_name: str, **kwargs: Any) -> dict[str, Any]:

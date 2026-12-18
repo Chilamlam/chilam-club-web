@@ -699,6 +699,22 @@ async def endpoint_rest_fundamental(request: Request) -> JSONResponse:
     return _json_resp(res)
 
 
+async def endpoint_rest_workflow(request: Request) -> JSONResponse:
+    ctx, err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    t0 = time.monotonic()
+    res = await asyncio.to_thread(agent_core.dispatch_tool, "run_research_workflow", body)
+    agent_auth.record_agent_call(channel="rest", tool="run_research_workflow", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args=body)
+    return _json_resp(res)
+
+
 async def endpoint_admin_agent_telemetry(request: Request) -> JSONResponse:
     user = auth_web.current_user(request)
     if not user or not user.get("is_admin"):
@@ -725,6 +741,7 @@ def get_agent_routes() -> list[Route]:
         Route("/api/agent/v1/intraday/watch", endpoint_rest_intraday_watch, methods=["GET", "POST"]),
         Route("/api/agent/v1/news-catalysts", endpoint_rest_news_catalysts, methods=["GET"]),
         Route("/api/agent/v1/fundamental", endpoint_rest_fundamental, methods=["GET"]),
+        Route("/api/agent/v1/workflow", endpoint_rest_workflow, methods=["POST"]),
         Route("/api/v2/agent/status", endpoint_web_agent_status, methods=["GET"]),
         Route("/api/v2/agent/keys", endpoint_web_agent_create_key, methods=["POST"]),
         Route("/api/v2/agent/keys/{key_id:str}", endpoint_web_agent_revoke_key, methods=["DELETE"]),

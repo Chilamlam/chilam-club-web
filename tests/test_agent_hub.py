@@ -224,12 +224,12 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
 
         r2 = self.client.get("/.well-known/mcp.json")
         self.assertEqual(r2.status_code, 200)
-        self.assertEqual(len(r2.json()["tools"]), 9)
+        self.assertEqual(len(r2.json()["tools"]), 10)
 
         r3 = self.client.get("/api/agent/v1/tools.json")
         self.assertEqual(r3.status_code, 200)
         body = r3.json()
-        self.assertEqual(len(body["openai_tools"]), 9)
+        self.assertEqual(len(body["openai_tools"]), 10)
         self.assertEqual(body["openai_tools"][0]["type"], "function")
 
     def test_mcp_jsonrpc_lifecycle(self):
@@ -251,7 +251,7 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
         r_list = self.client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(r_list.status_code, 200)
         tools = r_list.json()["result"]["tools"]
-        self.assertEqual(len(tools), 9)
+        self.assertEqual(len(tools), 10)
 
         # 4. tools/call
         r_call = self.client.post("/mcp", json={
@@ -540,6 +540,21 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
         self.assertNotIn("603119", [x["code"] for x in p10["items"]])
         self.assertIn("000001", [x["code"] for x in p10["items"]])
         self.assertIn("603119", [x["code"] for x in p2b["items"]])
+
+    def test_tool10_run_research_workflow(self):
+        # daily_review via REST /api/agent/v1/workflow
+        r = self.client.post("/api/agent/v1/workflow", json={"workflow": "daily_review", "watchlist": ["600519.SH"]})
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        self.assertIn("provenance", body["meta"])
+        self.assertEqual(body["data"]["workflow"], "daily_review")
+        self.assertEqual(set(body["data"]["steps_executed"]), {"market_regime", "themes_and_pools", "intraday_watch"})
+        self.assertIn("review", body["data"]["web_links"])
+
+        # stock_deep_dive missing symbol returns warning & clear error
+        r_bad = self.client.post("/api/agent/v1/call/run_research_workflow", json={"workflow": "stock_deep_dive"})
+        self.assertEqual(r_bad.status_code, 200)
+        self.assertIn("error", r_bad.json()["data"])
 
 
 if __name__ == "__main__":

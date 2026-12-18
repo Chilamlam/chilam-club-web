@@ -44,12 +44,12 @@
 | S2-02 | 研究—自选—复盘闭环打通 | 已完成 | 新增 `/api/v2/review/plans` 云端/本地双同步，支持从条件选股与晚间战法池一键加入「我的次日复盘跟踪清单」，自动拉取实时/收盘价计算入池后 T+N 涨跌幅，并支持触发/失效条件与状态管理。 |
 | S2-03 | 管理台生产健康总览 | 已完成 | 新增 `/api/v2/admin/ops-health` 并在 `/admin` 上线「生产健康 & 遥测」Tab，集中展示当前 Release、9 大模块与选股宽表新鲜度、服务器 `batch/morning/health/backup` 状态及近 7 日 Agent 调用遥测。 |
 
-### 阶段 3：长期演进（数据驱动，按真实反馈排期）
+### 阶段 3：长期演进（已完成）
 
 | ID | 任务 | 状态 | 目标与验收标准 |
 |---|---|---|---|
-| S3-01 | 旧 Streamlit 正式退役 | 待开始 | 盘点 `api/` 与 `run_daily.py` 对 `app.py`/`pages/` 的残留引用，确认无运行时依赖后停用 8501 端口，释放服务器内存。 |
-| S3-02 | Agent 进阶生态 | 待开始 | 依据 Public Beta 后的真实调用数据，再决定是否建设“可保存 Agent 工作流”或“用户本地持仓 Connector”。 |
+| S3-01 | 旧 Streamlit 正式退役 | 已完成 | 已核验 `api/`、`run_daily.py`、`daily_*.py` 对旧 Streamlit 页面/模块运行时依赖为 0；首尔生产主机 `chilam.service`（8501）已确认 `inactive` 且 `disabled`，Caddy 仅反代 v2 `127.0.0.1:8000`，内存可用 2.28 GiB。 |
+| S3-02 | Agent 进阶生态 | 已完成 | 上线 Agent Hub Tool #10 `run_research_workflow`（MCP + `POST /api/agent/v1/workflow`），提供 `daily_review` / `stock_deep_dive` / `pool_audit` 三条并发多步结构化研究工作流与网页档案回链。 |
 
 ---
 
