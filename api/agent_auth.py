@@ -34,7 +34,7 @@ _key_cache_lock = threading.Lock()
 _key_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
 
 AGENT_TIERS: dict[str, dict[str, Any]] = {
-    "guest": {"label": "体验访客", "daily_limit": 200},
+    "guest": {"label": "体验访客", "daily_limit": 60},
     "free": {"label": "免费账号", "daily_limit": 200},
     "basic": {"label": "基础会员", "daily_limit": 600},
     "pro": {"label": "进阶专业版", "daily_limit": 3000},
@@ -284,10 +284,23 @@ def authorize_agent_request(request: Request, *, consume_quota: bool = False) ->
         ok, qinfo = _consume_quota(ctx["quota_key"], ctx["tier"])
         ctx["quota"] = qinfo
         if not ok:
+            if ctx["tier"] == "guest":
+                err_msg = (
+                    f"今日免登录体验额度已用完（{qinfo['tier_label']} {qinfo['daily_limit']} 次/日）。"
+                    "请前往 https://chilam.club 注册/登录账号并在「接给我的 Agent」弹窗中生成个人专属密钥，"
+                    "即可免费提升至 200 次/日（会员最高 3000 次/日）并解锁完整方法论检索。"
+                )
+            else:
+                err_msg = (
+                    f"今日 Agent 调用配额已达上限（{qinfo['tier_label']} {qinfo['daily_limit']} 次/日），"
+                    "次日零点重置或前往 https://chilam.club 升级会员提升额度。"
+                )
             return None, JSONResponse(
                 {
                     "ok": False,
-                    "error": f"今日 Agent 调用配额已达上限（{qinfo['tier_label']} {qinfo['daily_limit']} 次/日），次日零点重置或升级会员提升额度。",
+                    "error": err_msg,
+                    "action_hint": "register_or_login" if ctx["tier"] == "guest" else "upgrade_or_wait",
+                    "login_url": "https://chilam.club",
                     "quota": qinfo,
                 },
                 status_code=429,

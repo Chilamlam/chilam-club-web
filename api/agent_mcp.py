@@ -670,7 +670,7 @@ async def endpoint_web_agent_status(request: Request) -> JSONResponse:
             "tiers": agent_auth.AGENT_TIERS,
             "keys": [],
             "key_table_ready": False,
-            "key_note": "登录后可生成个人专属密钥，享更高每日调用额度（免费 200 / 基础会员 600 / 专业版 3000 次/日）及完整方法论检索；未登录也可先用下方体验指令直接测试。",
+            "key_note": "未登录体验访客限 60 次/日；免费注册登录并生成个人专属密钥即可立升 200 次/日（基础会员 600 / 专业版 3000 次/日）并解锁完整方法论检索。",
             "onboarding": agent_onboarding._make_onboarding_prompts(base_url),
             "mcp_url": f"{base_url}/mcp",
             "setup_url": f"{base_url}/agent-setup.md",
