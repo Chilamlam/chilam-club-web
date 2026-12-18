@@ -976,7 +976,10 @@ def get_themes_hub() -> dict[str, Any]:
             "is_hit": is_hit,
         })
 
+    themes_date = _fmt_date(rotation.get("date")) or _fmt_date(ladder.get("date")) or _fmt_date(ind_sig.get("date"))
     return sanitize({
+        "trade_date": themes_date,
+        "asof": themes_date,
         "rotation": {
             "date": _fmt_date(rotation.get("date")),
             "prev_label": rotation.get("prev_label") or "",
@@ -1276,7 +1279,10 @@ def get_stocks_hub() -> dict[str, Any]:
     hot_dev_rows = _enrich_abn_list(abn_mon.get("hot_deviations") or [], live_recalc=False)
     recent_trig_rows = _enrich_abn_list(abn_mon.get("recent_triggers") or [], live_recalc=False)
 
+    stocks_date = _fmt_date(ladder.get("date")) or _fmt_date(abn_mon.get("date"))
     return sanitize({
+        "trade_date": stocks_date,
+        "asof": stocks_date,
         "ladder": {
             "date": _fmt_date(ladder.get("date")),
             "total_count": int(ladder.get("total_count") or 0),
@@ -1364,7 +1370,10 @@ def get_review_hub(digest_date: str | None = None) -> dict[str, Any]:
         if isinstance(q, dict)
     ]
 
+    review_date = _fmt_date(shown_date) or _fmt_date(evening.get("date"))
     return sanitize({
+        "trade_date": review_date,
+        "asof": review_date,
         "digest": {
             "date": shown_date,
             "title": digest_meta.get("title") or "每日收盘摘要",

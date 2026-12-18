@@ -710,6 +710,14 @@ class TestApiV2(unittest.TestCase):
             self.assertEqual(it1["live_tag"], "大面掉队")
             self.assertEqual(len(it1["risks"]), 1)
 
+    def test_hub_top_level_trade_date_and_asof(self):
+        for ep in ("/api/v2/themes", "/api/v2/stocks", "/api/v2/review"):
+            st, data = call_json("GET", ep)
+            self.assertEqual(st, 200, ep)
+            self.assertIn("trade_date", data, ep)
+            self.assertIn("asof", data, ep)
+            self.assertEqual(data["trade_date"], data["asof"], ep)
+
 
 if __name__ == "__main__":
     unittest.main()

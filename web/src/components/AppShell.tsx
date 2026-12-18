@@ -648,9 +648,8 @@ function FeedbackModal() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, refreshUser, watchlist, setSearchOpen, setAuthOpen, setPasswordOpen, setFeedbackOpen, setWishOpen, theme, toggleTheme, showToast } = useApp()
-  // Dark launch: keep public Agent buttons hidden until dogfooding is verified;
-  // owner can still open the modal via ?agent_preview=1 when needed.
-  const SHOW_AGENT_ENTRY = false
+  // Public Beta: all 9 Agent tools & Streamable HTTP MCP verified live; expose public Agent entry.
+  const SHOW_AGENT_ENTRY = true
   const [agentOpen, setAgentOpen] = useState(() => {
     if (typeof window === 'undefined') return false
     return new URLSearchParams(window.location.search).get('agent_preview') === '1'
