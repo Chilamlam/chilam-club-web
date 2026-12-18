@@ -8,3 +8,4 @@ quantplay/.cache/
 web/node_modules/
 web/dist/
 *.tsbuildinfo
+data/screener/

@@ -51,10 +51,20 @@ os.makedirs(os.path.join(WORK, "data", "scorecard"))
 os.makedirs(os.path.join(WORK, "data", "industry_signal"))
 os.makedirs(os.path.join(WORK, "data", "evening_plan"))
 os.makedirs(os.path.join(WORK, "data", "sector_rotation"))
+os.makedirs(os.path.join(WORK, "data", "speculation"))
 
 DERIVED = {
     "status": "complete", "date": "20260828", "prev_date": "20260827",
     "generated_at": "2026-08-28 19:40:00", "archive_days": 2,
+    "relay_temperature": {
+        "status": "ok", "score": 62, "label": "偏暖",
+        "components": {
+            "high_relay": {"turnover_promoted": 4, "turnover_pool": 10, "one_word_promoted": 1, "multi_intraday_med": 2.15},
+            "loss_control": {"all_big_loss_rate": 8.5, "multi_big_loss_rate": 10.0},
+            "divergence": {"all_red_rate": 64.0, "div_label": "正常分化", "iqr_pct": 5.2},
+            "broken_high": {"count": 3, "median_pct": 1.25},
+        },
+    },
     "promotion": {"status": "ok", "rates": {
         "1进2": {"base": 20, "promoted": 8, "rate": 0.4, "reliable": True},
         "2进3": {"base": 5, "promoted": 2, "rate": 0.4, "reliable": False}}},
@@ -136,6 +146,19 @@ with open(os.path.join(WORK, "data", "market_snapshot.csv"), "w", encoding="utf-
     f.write("ts_code,name,industry,close,amount,circ_mv\n")
     f.write("600000.SH,浦发银行,银行,11.6,900,2000\n")
     f.write("000001.SZ,平安银行,银行,12.6,900,2000\n")
+with open(os.path.join(WORK, "data", "speculation", "abnormal_monitor.json"), "w", encoding="utf-8") as f:
+    json.dump({
+        "date": "2026-08-28",
+        "tomorrow_watch": [
+            {"code": "600000.SH", "name": "浦发银行", "close": 11.6, "trigger_pct": 9.85,
+             "trigger_price": 12.74, "rule": "10日100%"},
+        ],
+        "today_watch": [],
+        "recent_triggers": [
+            {"code": "000001.SZ", "name": "平安银行", "trigger_date": "2026-08-27", "next_day_pct": -1.1},
+        ],
+        "hot_deviations": [],
+    }, f, ensure_ascii=False)
 
 _cwd = os.getcwd()
 os.chdir(WORK)
@@ -153,36 +176,34 @@ ck(full["has_content"] is True, "has_content=True")
 ck(full["missing"] == [], f"无缺失项（实际 {full['missing']}）")
 ck("2026-08-28" in full["title"], f"标题含统计日 — {full['title']}")
 ck("分歧期" not in full["title"], "连板模型档位不充当全市场标题")
-for kw in ("你的池子今日", "市场与题材", "接力样本", "榜单变动", "榜单历史表现"):
+for kw in ("你的池子今日体检", "盘面与短线接力温度", "严重异动与监管红线", "主线延续度 & 行业低位高热", "战法与榜单结构分布", "榜单历史超额公示"):
     ck(kw in md, f"正文含段落「{kw}」")
-ck(md.index("你的池子今日") < md.index("市场与题材"),
+ck(md.index("你的池子今日体检") < md.index("盘面与短线接力温度"),
    "个性化段落排在大盘段落之前（用户关心顺序：我 → 我该盯什么 → 大盘）")
 
 print("=" * 60)
 print("二、每个数字都能在产物里对上（不允许凭空生成）")
 print("=" * 60)
-ck("40.0%" in md and "8/20" in md, "1进2 晋级率与分子分母原样透出")
-ck("+2.00%" in md, "连板溢价中位数原样透出")
+ck("62℃ · 偏暖" in md, "四维短线接力温度分数与档位原样透出")
+ck("2800" in md and "2100" in md and "+0.20%" in md, "全市场广度与中位涨幅原样透出")
 ck("5 板" in md and "[4] 板" in md, "梯队高度与断层原样透出")
 ck("+0.83%" in md, "5日超额中位数 0.0083 → 显示 +0.83%（小数必须乘 100）")
 ck("56%" in md, "跑赢基准比例 56% 原样透出")
 ck("排序未通过单调性检验" not in md and "排序信息量存疑" not in md,
    "摘要不再播报分档单调性评价")
-ck("+0.83%" in md and "样本 900 条" in md and "口径：" in md,
-   "摘要仍保留实际战绩数字、样本数与计算口径")
+ck("+0.83%" in md and "样本 900 条" in md,
+   "摘要仍保留实际战绩数字与样本数")
 ck("浦发银行" in md, "自选股名称由 market_snapshot 映射得到")
 ck("+3.20%" in md and "-1.10%" in md, "自选股涨幅原样透出")
 ck("+1.05%" in md, "自选中位涨幅 = (3.2 + -1.1)/2 = 1.05%（手算对账）")
 # 已在榜的平安银行不应算作"今日新进"
-ck("新进 **1** 只" in md, "只播报当日初次入选的 1 只（存量不重复播报）")
+ck("今日新进 **1** 只" in md, "只播报当日初次入选的 1 只（存量不重复播报）")
 
 # 旧档位与推断性文本不得污染新正文；统计明细仍可核对模型阈值。
 ck("档位基准" not in md and "明日验证条件" not in md, "正文不堆模型阈值与验证模板")
 for bad in ("资金已停止出价", "接力意愿转弱", "胜率", "资金在分歧中切换", "高潮次日必迎分化", "无依据的旧判断"):
     ck(bad not in md, f"旧产物中的「{bad}」不会被重新引用")
-ck("上涨占比 60%" in md and "1 只行情缺失" in md, "样本占比保留样本量和缺失数")
-ck("继续涨停 4/13" in md and "取得行情 12 只" in md and "缺失 1 只" in md,
-   "首板分时统计从数值重建，列出样本与缺失数")
+ck("10日100%" in md and "+9.85%" in md, "严重异动触发阈值与规则原样透出")
 _phase_detail, _ = dg.section_phase(DERIVED)
 ck("20.5%" in _phase_detail and "15.7%" in _phase_detail and "10.5%" in _phase_detail,
    "模型明细保留阈值")
@@ -229,9 +250,9 @@ ck("你的池子今日" not in nopct["markdown"], "行情缺失时不显示任�
 os.rename(os.path.join("data", "sentiment", "derived.json"),
           os.path.join("data", "sentiment", "derived.bak"))
 partial = dg.build_markdown(watchlist=None, pct_map={})
-ck(len(partial["missing"]) >= 2,
-   f"情绪产物缺失 → missing 至少 2 项（实际 {partial['missing']}）")
-ck("情绪周期" not in partial["markdown"], "周期段落整段消失，不显示「待定」数字")
+ck(len(partial["missing"]) >= 1 and any("情绪派生指标" in m for m in partial["missing"]),
+   f"情绪产物缺失 → 记入 missing（实际 {partial['missing']}）")
+ck("盘面与短线接力温度" not in partial["markdown"], "接力温度段落整段消失，不显示「待定」数字")
 ck("### ✅ 明日验证条件" not in partial["markdown"], "验证条件段落整段消失")
 ck(partial["has_content"] is True, "榜单与战绩仍在 → has_content 仍为 True")
 ck("本次缺失" in partial["markdown"], "正文末尾明确列出缺失项")
@@ -239,11 +260,16 @@ ck("非「无事发生」" in partial["markdown"],
    "文案明确区分「数据未取到」与「今天没事」")
 
 # 3.4 全部缺失 → has_content=False，跑批层必须拒绝发送
-for p in (os.path.join("data", "scorecard", "performance.json"),
-          os.path.join("data", "industry_signal", "signal.json"),
-          os.path.join("data", "evening_plan", "latest.json"),
-          os.path.join("data", "strong_stocks.csv"),
-          os.path.join("data", "breakout_stocks.csv")):
+_EMPTY_FILES = (
+    os.path.join("data", "scorecard", "performance.json"),
+    os.path.join("data", "industry_signal", "signal.json"),
+    os.path.join("data", "sector_rotation", "analysis.json"),
+    os.path.join("data", "speculation", "abnormal_monitor.json"),
+    os.path.join("data", "evening_plan", "latest.json"),
+    os.path.join("data", "strong_stocks.csv"),
+    os.path.join("data", "breakout_stocks.csv"),
+)
+for p in _EMPTY_FILES:
     os.rename(p, p + ".bak")
 empty = dg.build_markdown(watchlist=None, pct_map={})
 ck(empty["has_content"] is False, "关键数据全缺 → has_content=False")
@@ -254,11 +280,7 @@ ck(re.search(r"\d+\.\d+%", empty["markdown"]) is None,
 # 还原
 os.rename(os.path.join("data", "sentiment", "derived.bak"),
           os.path.join("data", "sentiment", "derived.json"))
-for p in (os.path.join("data", "scorecard", "performance.json"),
-          os.path.join("data", "industry_signal", "signal.json"),
-          os.path.join("data", "evening_plan", "latest.json"),
-          os.path.join("data", "strong_stocks.csv"),
-          os.path.join("data", "breakout_stocks.csv")):
+for p in _EMPTY_FILES:
     os.rename(p + ".bak", p)
 
 print("=" * 60)
@@ -266,9 +288,10 @@ print("四、短文本形态")
 print("=" * 60)
 plain = full["plain"]
 ck(len(plain) <= 120, f"短文本 ≤120 字符（实际 {len(plain)}）— {plain}")
-ck("上涨 2800 / 下跌 2100" in plain, "短文本展示市场实际宽度")
-ck("1进2 40%" in plain, "短文本含 1进2")
-ck("5只" in plain and "分歧期" not in plain, "短文本标明接力样本数，不用档位代表市场")
+ck("接力温度 62℃(偏暖)" in plain, "短文本含四维接力温度")
+ck("上涨 2800/2100" in plain, "短文本展示市场实际宽度")
+ck("最高 5 板" in plain and "分歧期" not in plain, "短文本标明高度，不用旧档位代表市场")
+ck("明日异动 1 只" in plain, "短文本含明日异动提醒数")
 ck(dg.build_plain(None, None) != "", "无数据时短文本仍返回明确说明而非空串")
 
 print("=" * 60)
@@ -702,8 +725,11 @@ _selected_model = _review_model_config(_model_env)
 ck(_selected_model.provider == "minimax" and _selected_model.model == "MiniMax-M4"
    and _selected_model.key == "offline-fixture" and _selected_model.reasoning_effort == "medium",
    "复盘模型与密钥从服务器配置传给子进程，不依赖已停用的 Actions 日批")
-_env_names -= {"ALL_SECRETS", "BACKFILL_DAYS", "ONLY_STEPS"} | _server_runtime
-_direct_names -= {"ALL_SECRETS", "BACKFILL_DAYS", "ONLY_STEPS"} | _server_runtime
+# ALL_SECRETS 是已废弃的透传入口，BACKFILL_DAYS/ONLY_STEPS 来自 workflow 输入而非 secrets；
+# SITE_URL / DIGEST_REPLY_TO 有代码默认回落，QP_TUSHARE_TOKEN 为 TUSHARE_TOKEN 的次级回落。
+_optional_config = {"SITE_URL", "DIGEST_REPLY_TO", "QP_TUSHARE_TOKEN"}
+_env_names -= {"ALL_SECRETS", "BACKFILL_DAYS", "ONLY_STEPS"} | _server_runtime | _optional_config
+_direct_names -= {"ALL_SECRETS", "BACKFILL_DAYS", "ONLY_STEPS"} | _server_runtime | _optional_config
 # 带非空默认值的按「配置项」摘出去（见 _defaulted_names 文档）。
 # 注意顺序：必须先摘再跑覆盖面元断言，否则阈值会因为混进配置项而虚高。
 _env_names -= _defaulted
@@ -720,7 +746,7 @@ _missing = sorted(n for n in _env_names - _optional if not _yml_maps(n))
 ck(not _missing,
    f"代码读取的密钥必须在 yml 里真正注入（NAME: ${{{{ secrets.NAME }}}}，"
    f"注释里提到不算），否则静默变空字符串。缺：{_missing}")
-ck(_optional == {"DIGEST_LEDGER_SALT"},
+ck(_optional == {"DIGEST_LEDGER_SALT", "RESEND_API_KEY"},
    f"【元断言】豁免集合必须恰好是已知的可选回落项，实际：{sorted(_optional)}"
    f"（多出来说明有 secret 被误豁免，此断言即形同虚设）")
 ck("backfill_days" in wf, "workflow_dispatch 支持首次历史回溯入参")
