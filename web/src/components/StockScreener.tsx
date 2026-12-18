@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Lock, Plus, X, Download, Save, RotateCcw, ChevronUp, ChevronDown, Columns3, Star, Filter, Trash2, Cloud, CheckSquare } from 'lucide-react'
+import { Lock, Plus, X, Download, Save, RotateCcw, ChevronUp, ChevronDown, Columns3, Star, Filter, Trash2, Cloud, CheckSquare, CalendarPlus } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtNum, pctColorClass } from '../lib/format'
@@ -86,7 +86,7 @@ async function postJSON(url: string, body: unknown, method: 'POST' | 'PUT' = 'PO
 }
 
 export function StockScreener() {
-  const { openStock, watchlist, isWatched, toggleWatchlist, addWatchlistBatch, setAuthOpen, user, showToast } = useApp()
+  const { openStock, watchlist, isWatched, toggleWatchlist, addWatchlistBatch, addReviewPlan, setAuthOpen, user, showToast } = useApp()
   const [urlParams] = useSearchParams()
   const [meta, setMeta] = useState<Meta | null>(null)
   const [metaErr, setMetaErr] = useState('')
@@ -610,9 +610,27 @@ export function StockScreener() {
                     </td>
                   ))}
                   <td className="py-2 text-right">
-                    <button onClick={(e) => { e.stopPropagation(); toggleWatchlist(r.code) }} className="p-1">
-                      <Star className={`w-3.5 h-3.5 ${isWatched(r.code) ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
-                    </button>
+                    <div className="inline-flex items-center gap-0.5">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          addReviewPlan({
+                            code: r.code,
+                            name: r.name,
+                            source: '条件选股',
+                            entry_price: typeof r.price === 'number' ? r.price : null,
+                            note: (r.signal_tags || []).join(' / '),
+                          })
+                        }}
+                        title="加入次日复盘跟踪计划"
+                        className="p-1 text-[var(--text-faint)] hover:text-[var(--accent)]"
+                      >
+                        <CalendarPlus className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={(e) => { e.stopPropagation(); toggleWatchlist(r.code) }} title="自选" className="p-1">
+                        <Star className={`w-3.5 h-3.5 ${isWatched(r.code) ? 'fill-amber-500 text-amber-500' : 'text-[var(--text-faint)]'}`} />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

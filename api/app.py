@@ -30,7 +30,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import agent_mcp, ai_mining, auction_service, auth_web, industry_drill, portal, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
+from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, industry_drill, portal, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -890,6 +890,69 @@ async def api_member_email_push_save(request: Request) -> JSONResponse:
     return _json(res, status_code=code)
 
 
+async def api_review_plans_get(request: Request) -> JSONResponse:
+    user = auth_web.current_user(request)
+    if not user:
+        return _json({"ok": True, "logged_in": False, "plans": [], "is_live": False}, cache_max_age=0)
+    plans, is_live = await asyncio.to_thread(alerts.get_user_review_plans, int(user["user_id"]))
+    return _json({"ok": True, "logged_in": True, "plans": plans, "is_live": is_live}, cache_max_age=0)
+
+
+async def api_review_plans_save(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    raw = body.get("plans") if isinstance(body, dict) else []
+    ok, plans, is_live, msg = await asyncio.to_thread(alerts.save_user_review_plans, int(u["user_id"]), raw)
+    return _json({"ok": ok, "plans": plans, "is_live": is_live, "message": msg}, status_code=200 if ok else 500)
+
+
+async def api_member_alerts_get(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    cfg = await asyncio.to_thread(alerts.get_user_alert_config_public, int(u["user_id"]))
+    wl = (database.get_user_watchlist(int(u["user_id"])) or []) if auth_web.is_supabase_configured() else []
+    preview = await asyncio.to_thread(alerts.evaluate_alerts, wl, cfg)
+    return _json({"ok": True, "config": cfg, "preview": preview}, cache_max_age=0)
+
+
+async def api_member_alerts_save(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    ok, cfg, msg = await asyncio.to_thread(alerts.save_user_alert_config, int(u["user_id"]), body if isinstance(body, dict) else {})
+    return _json({"ok": ok, "config": cfg, "message": msg}, status_code=200 if ok else 400)
+
+
+async def api_member_alerts_test(request: Request) -> JSONResponse:
+    u, err = _require_login(request)
+    if err:
+        return err
+    wl = (database.get_user_watchlist(int(u["user_id"])) or []) if auth_web.is_supabase_configured() else []
+    res, code = await asyncio.to_thread(alerts.test_user_webhook, int(u["user_id"]), wl)
+    return _json(res, status_code=code)
+
+
+async def api_alerts_preview(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    wl = body.get("watchlist") if isinstance(body, dict) and isinstance(body.get("watchlist"), list) else []
+    rules = body.get("rules") if isinstance(body, dict) and isinstance(body.get("rules"), dict) else None
+    ev = await asyncio.to_thread(alerts.evaluate_alerts, [str(c) for c in wl], rules)
+    return _json(ev, cache_max_age=0)
+
+
 async def api_member_email_push_test(request: Request) -> JSONResponse:
     u, err = _require_login(request)
     if err:
@@ -928,6 +991,17 @@ def api_admin_overview(request: Request) -> JSONResponse:
     if err:
         return err
     return _json(portal.get_admin_overview())
+
+
+def api_admin_ops_health(request: Request) -> JSONResponse:
+    _, err = _require_admin(request)
+    if err:
+        return err
+    try:
+        days = int(request.query_params.get("days") or 7)
+    except ValueError:
+        days = 7
+    return _json(portal.get_admin_ops_health(days=days), cache_max_age=0)
 
 
 def api_payment_qr(request: Request) -> Response:
@@ -1072,6 +1146,9 @@ routes = [
     Route("/api/v2/stocks/{symbol:str}/news", api_stock_news_7d, methods=["GET"]),
     Route("/api/v2/stocks/{symbol:str}", api_stock_detail, methods=["GET"]),
     Route("/api/v2/review", api_review, methods=["GET"]),
+    Route("/api/v2/review/plans", api_review_plans_get, methods=["GET"]),
+    Route("/api/v2/review/plans", api_review_plans_save, methods=["PUT"]),
+    Route("/api/v2/alerts/preview", api_alerts_preview, methods=["POST"]),
     Route("/api/v2/toolbox/{section:str}", api_toolbox, methods=["GET"]),
     Route("/api/qp/{subpath:path}", api_qp_proxy, methods=["GET"]),
     Route("/api/v2/auth/me", api_auth_me, methods=["GET"]),
@@ -1097,10 +1174,14 @@ routes = [
     Route("/api/v2/member/push/prefs", api_member_push_prefs, methods=["PUT"]),
     Route("/api/v2/member/push/test", api_member_push_test, methods=["POST"]),
     Route("/api/v2/member/push/email", api_member_email_push_save, methods=["PUT"]),
+    Route("/api/v2/member/alerts", api_member_alerts_get, methods=["GET"]),
+    Route("/api/v2/member/alerts", api_member_alerts_save, methods=["PUT"]),
+    Route("/api/v2/member/alerts/test", api_member_alerts_test, methods=["POST"]),
     Route("/api/v2/member/push/email-test", api_member_email_push_test, methods=["POST"]),
     Route("/api/v2/member/orders", api_member_create_order, methods=["POST"]),
     Route("/api/v2/member/orders/{payment_id:int}/cancel", api_member_cancel_order, methods=["POST"]),
     Route("/api/v2/admin/overview", api_admin_overview, methods=["GET"]),
+    Route("/api/v2/admin/ops-health", api_admin_ops_health, methods=["GET"]),
     Route("/api/v2/admin/users/{user_id:int}/grant-vip", api_admin_grant_vip, methods=["POST"]),
     Route("/api/v2/admin/users/reset-code", api_admin_issue_reset_code, methods=["POST"]),
     Route("/api/v2/admin/payments/{payment_id:int}/confirm", api_admin_confirm_payment, methods=["POST"]),

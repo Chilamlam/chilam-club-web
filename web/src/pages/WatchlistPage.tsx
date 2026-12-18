@@ -90,6 +90,19 @@ export function WatchlistPage() {
   const [emailCustomDraft, setEmailCustomDraft] = useState('')
   const [emailBusy, setEmailBusy] = useState(false)
   const [emailMsg, setEmailMsg] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null)
+
+  // S2-01 Active alerts & Webhook state
+  const [alertEnabled, setAlertEnabled] = useState(false)
+  const [alertType, setAlertType] = useState<'feishu' | 'wecom' | 'dingtalk'>('feishu')
+  const [alertUrlDraft, setAlertUrlDraft] = useState('')
+  const [alertMasked, setAlertMasked] = useState('')
+  const [alertPctAbs, setAlertPctAbs] = useState('7.0')
+  const [alertAbnormal, setAlertAbnormal] = useState(true)
+  const [alertExtDown, setAlertExtDown] = useState('4000')
+  const [alertAmtYi, setAlertAmtYi] = useState('20000')
+  const [alertPreview, setAlertPreview] = useState<any>(null)
+  const [alertBusy, setAlertBusy] = useState(false)
+  const [alertMsg, setAlertMsg] = useState<{ tone: 'ok' | 'err'; text: string } | null>(null)
   const [prefsDraft, setPrefsDraft] = useState<Record<string, boolean>>({
     watchlist: true,
     watchlist_notices: true,
@@ -187,6 +200,20 @@ export function WatchlistPage() {
       if (res.prefs) setPrefsDraft(res.prefs)
       if (typeof res.email_push_enabled === 'boolean') setEmailEnabled(res.email_push_enabled)
       if (typeof res.email_push_custom === 'string') setEmailCustomDraft(res.email_push_custom)
+      apiGet<{ ok: boolean; config?: any; preview?: any }>('/api/v2/member/alerts')
+        .then((ar) => {
+          if (ar?.ok && ar.config) {
+            setAlertEnabled(Boolean(ar.config.enabled))
+            setAlertType((ar.config.webhook_type || 'feishu') as any)
+            setAlertMasked(ar.config.webhook_masked || '')
+            setAlertPctAbs(String(ar.config.watchlist_pct_abs ?? 7.0))
+            setAlertAbnormal(ar.config.watchlist_abnormal !== false)
+            setAlertExtDown(String(ar.config.market_extreme_down ?? 4000))
+            setAlertAmtYi(String(ar.config.market_amount_yi ?? 20000))
+          }
+          if (ar?.preview) setAlertPreview(ar.preview)
+        })
+        .catch(() => {})
     } catch {
       // keep existing state
     } finally {
@@ -319,6 +346,46 @@ export function WatchlistPage() {
       setEmailMsg({ tone: 'err', text: e?.message || '测试邮件发送失败' })
     } finally {
       setEmailBusy(false)
+    }
+  }
+
+  const handleSaveAlertConfig = async (clearWebhook = false) => {
+    setAlertBusy(true)
+    setAlertMsg(null)
+    try {
+      const res = await apiSend<{ ok: boolean; config?: any; message?: string }>('/api/v2/member/alerts', 'PUT', {
+        enabled: alertEnabled,
+        webhook_type: alertType,
+        webhook_url: alertUrlDraft.trim() || undefined,
+        clear_webhook: clearWebhook,
+        watchlist_pct_abs: Number(alertPctAbs) || 7.0,
+        watchlist_abnormal: alertAbnormal,
+        market_extreme_down: Number(alertExtDown) || 4000,
+        market_amount_yi: Number(alertAmtYi) || 20000,
+      })
+      if (res?.config) {
+        setAlertMasked(res.config.webhook_masked || '')
+        if (clearWebhook || alertUrlDraft.trim()) setAlertUrlDraft('')
+      }
+      setAlertMsg({ tone: 'ok', text: res?.message || '预警规则已保存' })
+    } catch (e: any) {
+      setAlertMsg({ tone: 'err', text: e?.message || '保存失败' })
+    } finally {
+      setAlertBusy(false)
+    }
+  }
+
+  const handleTestWebhook = async () => {
+    setAlertBusy(true)
+    setAlertMsg(null)
+    try {
+      const res = await apiSend<{ ok: boolean; message?: string; preview?: any }>('/api/v2/member/alerts/test', 'POST', {})
+      if (res?.preview) setAlertPreview(res.preview)
+      setAlertMsg({ tone: 'ok', text: res?.message || '测试预警已发送！' })
+    } catch (e: any) {
+      setAlertMsg({ tone: 'err', text: e?.message || '测试发送失败' })
+    } finally {
+      setAlertBusy(false)
     }
   }
 
@@ -977,6 +1044,159 @@ export function WatchlistPage() {
                     </label>
                   )
                 })}
+              </div>
+            </div>
+          </div>
+
+          {/* S2-01: Active Alerts & Feishu/WeCom/DingTalk Webhook */}
+          <div className="card p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-[var(--accent)]" />
+                <h3 className="font-bold text-sm">主动预警 &amp; 飞书 / 企业微信 / 钉钉 Webhook</h3>
+                {alertMasked && (
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-semibold">
+                    已绑定机器人
+                  </span>
+                )}
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={alertEnabled}
+                  disabled={!user?.logged_in}
+                  onChange={(e) => setAlertEnabled(e.target.checked)}
+                  className="w-4 h-4 rounded accent-[var(--accent)]"
+                />
+                启用主动预警推送
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <select
+                    value={alertType}
+                    disabled={!user?.logged_in}
+                    onChange={(e) => setAlertType(e.target.value as any)}
+                    className="px-2.5 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] font-semibold"
+                  >
+                    <option value="feishu">飞书机器人</option>
+                    <option value="wecom">企业微信机器人</option>
+                    <option value="dingtalk">钉钉机器人</option>
+                  </select>
+                  <input
+                    value={alertUrlDraft}
+                    disabled={!user?.logged_in}
+                    onChange={(e) => setAlertUrlDraft(e.target.value)}
+                    placeholder={alertMasked ? `已保存：${alertMasked}（留空保持不变）` : '粘贴 HTTPS 官方群机器人 Webhook 地址'}
+                    className="flex-1 px-3 py-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-subtle)] outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-[var(--text-muted)]">自选涨跌阈值 (±%)</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="1"
+                      max="20"
+                      value={alertPctAbs}
+                      disabled={!user?.logged_in}
+                      onChange={(e) => setAlertPctAbs(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-[var(--text-muted)]">极端普跌 (家)</span>
+                    <input
+                      type="number"
+                      step="100"
+                      min="1000"
+                      max="5500"
+                      value={alertExtDown}
+                      disabled={!user?.logged_in}
+                      onChange={(e) => setAlertExtDown(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="text-[11px] text-[var(--text-muted)]">成交额阈值 (亿)</span>
+                    <input
+                      type="number"
+                      step="1000"
+                      min="5000"
+                      max="50000"
+                      value={alertAmtYi}
+                      disabled={!user?.logged_in}
+                      onChange={(e) => setAlertAmtYi(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)]"
+                    />
+                  </label>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                  <input
+                    type="checkbox"
+                    checked={alertAbnormal}
+                    disabled={!user?.logged_in}
+                    onChange={(e) => setAlertAbnormal(e.target.checked)}
+                    className="rounded accent-[var(--accent)]"
+                  />
+                  自选股命中「明日涨停可触严重异动红线」时推送告警
+                </label>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <button
+                    onClick={() => handleSaveAlertConfig(false)}
+                    disabled={!user?.logged_in || alertBusy}
+                    className="px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white font-semibold disabled:opacity-50"
+                  >
+                    {alertBusy ? '保存中…' : '保存预警规则'}
+                  </button>
+                  <button
+                    onClick={handleTestWebhook}
+                    disabled={!user?.logged_in || alertBusy || !alertMasked}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--accent)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white font-semibold disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" /> 发送测试预警
+                  </button>
+                  {alertMasked && (
+                    <button
+                      onClick={() => handleSaveAlertConfig(true)}
+                      disabled={alertBusy}
+                      className="px-3 py-2 rounded-xl border border-[var(--border-strong)] text-[var(--text-muted)] hover:text-rose-500"
+                    >
+                      解绑
+                    </button>
+                  )}
+                </div>
+                {alertMsg && (
+                  <div className={`text-xs px-3 py-2 rounded-lg ${alertMsg.tone === 'ok' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-300' : 'bg-rose-500/10 text-rose-600 dark:text-rose-300'}`}>
+                    {alertMsg.text}
+                  </div>
+                )}
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[var(--text-primary)]">当前触发预览</span>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    {alertPreview ? `命中 ${alertPreview.count || 0} 条 · ${alertPreview.is_live ? '盘中实时' : '收盘口径'}` : '登录后自动评估'}
+                  </span>
+                </div>
+                {alertPreview?.triggers?.length > 0 ? (
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                    {alertPreview.triggers.map((t: any, idx: number) => (
+                      <div key={idx} className="p-2 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
+                        <div className="font-semibold text-[var(--text-primary)]">{t.title}</div>
+                        <div className="text-[11px] text-[var(--text-muted)]">{t.detail}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+                    当前自选股与全市场均未触及预警阈值。仅支持官方 HTTPS 机器人域名（飞书 / 企业微信 / 钉钉），保障账号安全。
+                  </div>
+                )}
               </div>
             </div>
           </div>

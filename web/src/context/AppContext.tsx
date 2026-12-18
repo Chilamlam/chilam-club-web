@@ -82,6 +82,40 @@ function persistStockAi(map: Record<string, StockAiTask>) {
   } catch {}
 }
 
+export interface ReviewPlanItem {
+  id: string
+  code: string
+  name: string
+  source: string
+  added_date: string
+  entry_price?: number | null
+  trigger_cond?: string
+  invalid_cond?: string
+  note?: string
+  status: 'watching' | 'triggered' | 'invalidated' | 'closed'
+  latest_price?: number | null
+  today_pct?: number | null
+  since_pct?: number | null
+}
+
+const REVIEW_PLANS_KEY = 'chilam_v2_review_plans'
+
+function loadLocalReviewPlans(): ReviewPlanItem[] {
+  try {
+    const raw = localStorage.getItem(REVIEW_PLANS_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function saveLocalReviewPlans(plans: ReviewPlanItem[]) {
+  try {
+    localStorage.setItem(REVIEW_PLANS_KEY, JSON.stringify(plans))
+  } catch {}
+}
+
 interface AppContextValue {
   user: UserProfile | null
   refreshUser: () => Promise<void>
@@ -89,6 +123,11 @@ interface AppContextValue {
   isWatched: (code: string) => boolean
   toggleWatchlist: (code: string) => Promise<void>
   addWatchlistBatch: (codes: string[]) => Promise<number>
+  reviewPlans: ReviewPlanItem[]
+  addReviewPlan: (item: { code: string; name?: string; source?: string; entry_price?: number | null; note?: string }) => Promise<void>
+  updateReviewPlan: (id: string, patch: Partial<ReviewPlanItem>) => Promise<void>
+  removeReviewPlan: (id: string) => Promise<void>
+  refreshReviewPlans: () => Promise<void>
   notes: LocalResearchNote[]
   addNote: (note: Omit<LocalResearchNote, 'id' | 'createdAt' | 'status'>) => void
   updateNoteStatus: (id: string, status: LocalResearchNote['status']) => void
@@ -120,6 +159,7 @@ const AppContext = createContext<AppContextValue | null>(null)
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [watchlist, setWatchlist] = useState<string[]>(() => loadLocalWatchlist())
+  const [reviewPlans, setReviewPlans] = useState<ReviewPlanItem[]>(() => loadLocalReviewPlans())
   const [notes, setNotes] = useState<LocalResearchNote[]>(() => loadLocalNotes())
   const [drawerSymbol, setDrawerSymbol] = useState<string | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -315,6 +355,95 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [watchlist, user, showToast]
   )
 
+  const syncReviewPlansToCloud = useCallback(
+    async (next: ReviewPlanItem[]) => {
+      if (!user?.logged_in) return
+      try {
+        const res = await apiSend<{ ok: boolean; plans?: ReviewPlanItem[] }>('/api/v2/review/plans', 'PUT', { plans: next })
+        if (res?.ok && Array.isArray(res.plans)) {
+          setReviewPlans(res.plans)
+          saveLocalReviewPlans(res.plans)
+        }
+      } catch {}
+    },
+    [user?.logged_in]
+  )
+
+  const refreshReviewPlans = useCallback(async () => {
+    if (!user?.logged_in) return
+    try {
+      const res = await apiGet<{ ok: boolean; plans?: ReviewPlanItem[] }>('/api/v2/review/plans')
+      if (res?.ok && Array.isArray(res.plans)) {
+        const local = loadLocalReviewPlans()
+        const byId = new Map<string, ReviewPlanItem>()
+        for (const p of res.plans) byId.set(p.id, p)
+        for (const p of local) if (!byId.has(p.id)) byId.set(p.id, p)
+        const merged = Array.from(byId.values()).slice(0, 50)
+        setReviewPlans(merged)
+        saveLocalReviewPlans(merged)
+      }
+    } catch {}
+  }, [user?.logged_in])
+
+  useEffect(() => {
+    if (user?.logged_in) {
+      refreshReviewPlans()
+    }
+  }, [user?.logged_in, refreshReviewPlans])
+
+  const addReviewPlan = useCallback(
+    async (item: { code: string; name?: string; source?: string; entry_price?: number | null; note?: string }) => {
+      const code = item.code.trim().toUpperCase()
+      if (!code) return
+      const today = new Date().toISOString().slice(0, 10)
+      const bare = code.split('.')[0]
+      const exists = reviewPlans.some((p) => p.code.split('.')[0] === bare && p.added_date === today)
+      if (exists) {
+        showToast(`${item.name || code} 已在今日复盘计划中`)
+        return
+      }
+      const entry: ReviewPlanItem = {
+        id: `${bare}_${today}`,
+        code,
+        name: item.name || code,
+        source: item.source || '选股加入',
+        added_date: today,
+        entry_price: item.entry_price ?? null,
+        trigger_cond: '',
+        invalid_cond: '',
+        note: item.note || '',
+        status: 'watching',
+      }
+      const next = [entry, ...reviewPlans].slice(0, 50)
+      setReviewPlans(next)
+      saveLocalReviewPlans(next)
+      showToast(`已加入次日复盘计划：${entry.name}`)
+      await syncReviewPlansToCloud(next)
+    },
+    [reviewPlans, showToast, syncReviewPlansToCloud]
+  )
+
+  const updateReviewPlan = useCallback(
+    async (id: string, patch: Partial<ReviewPlanItem>) => {
+      const next = reviewPlans.map((p) => (p.id === id ? { ...p, ...patch } : p))
+      setReviewPlans(next)
+      saveLocalReviewPlans(next)
+      await syncReviewPlansToCloud(next)
+    },
+    [reviewPlans, syncReviewPlansToCloud]
+  )
+
+  const removeReviewPlan = useCallback(
+    async (id: string) => {
+      const next = reviewPlans.filter((p) => p.id !== id)
+      setReviewPlans(next)
+      saveLocalReviewPlans(next)
+      showToast('已移出复盘计划')
+      await syncReviewPlansToCloud(next)
+    },
+    [reviewPlans, showToast, syncReviewPlansToCloud]
+  )
+
   const addNote = useCallback(
     (note: Omit<LocalResearchNote, 'id' | 'createdAt' | 'status'>) => {
       const created: LocalResearchNote = {
@@ -362,6 +491,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         isWatched,
         toggleWatchlist,
         addWatchlistBatch,
+        reviewPlans,
+        addReviewPlan,
+        updateReviewPlan,
+        removeReviewPlan,
+        refreshReviewPlans,
         notes,
         addNote,
         updateNoteStatus,

@@ -800,3 +800,81 @@ def admin_preview_or_send_push(
         "missing": payload["missing"],
         "sent_message": sent_msg,
     }), 200
+
+
+def get_admin_ops_health(days: int = 7) -> dict[str, Any]:
+    """Read-only production batch/state/data freshness + Agent Hub telemetry for /admin."""
+    import os  # noqa: PLC0415
+    from pathlib import Path  # noqa: PLC0415
+    from api import agent_auth, services  # noqa: PLC0415
+
+    release_commit = ""
+    rel_file = store.ROOT / "RELEASE_COMMIT"
+    if rel_file.is_file():
+        try:
+            release_commit = rel_file.read_text(encoding="utf-8").strip()[:40]
+        except OSError:
+            pass
+
+    state_dir = Path(os.getenv("CHILAM_STATE_DIR") or "/var/lib/chilam/state")
+    server_states: dict[str, Any] = {}
+    safe_keys = ("run_id", "date", "status", "published", "checked_at", "healthy", "validation_errors", "errors", "updated_at")
+    for name in ("batch", "morning", "health", "backup"):
+        p = state_dir / f"{name}.json"
+        if not p.is_file():
+            server_states[name] = {"available": False}
+            continue
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                server_states[name] = {"available": False}
+                continue
+            item: dict[str, Any] = {"available": True}
+            for k in safe_keys:
+                if k in raw:
+                    item[k] = raw[k]
+            for stage in ("steps", "post"):
+                if isinstance(raw.get(stage), dict):
+                    item[stage] = {
+                        sk: {x: sv.get(x) for x in ("code", "attempts", "status") if x in sv}
+                        for sk, sv in raw[stage].items()
+                        if isinstance(sv, dict)
+                    }
+            server_states[name] = item
+        except Exception as exc:  # noqa: BLE001
+            server_states[name] = {"available": False, "error": type(exc).__name__}
+
+    publication: dict[str, Any] = {}
+    try:
+        publication = (services.get_cockpit([]) or {}).get("publication") or {}
+    except Exception:
+        publication = {}
+
+    screener_meta: dict[str, Any] = {}
+    try:
+        screener_meta = store.load_json("data/screener/meta.json", {}) or {}
+    except Exception:
+        screener_meta = {}
+
+    telemetry: dict[str, Any] = {}
+    try:
+        telemetry = agent_auth.get_agent_telemetry(days=days)
+    except Exception:
+        telemetry = {}
+
+    return store.sanitize({
+        "ok": True,
+        "checked_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "release_commit": release_commit,
+        "release_short": release_commit[:7] if release_commit else "",
+        "state_dir_available": state_dir.is_dir(),
+        "server_states": server_states,
+        "publication": publication,
+        "screener": {
+            "date": screener_meta.get("date", ""),
+            "generated_at": screener_meta.get("generated_at", ""),
+            "rows": screener_meta.get("rows", 0),
+            "degraded": screener_meta.get("degraded") or [],
+        },
+        "agent_telemetry": telemetry,
+    })

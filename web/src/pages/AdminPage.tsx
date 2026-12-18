@@ -15,11 +15,13 @@ import {
   Copy,
   ChevronRight,
   Sparkles,
+  Activity,
+  Bot,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet, apiSend } from '../lib/api'
 
-type AdminTab = 'users' | 'payments' | 'feedback' | 'push_settings'
+type AdminTab = 'users' | 'payments' | 'feedback' | 'push_settings' | 'ops_health'
 type UserFilter = 'all' | 'vip' | 'pro' | 'wx'
 type FeedbackFilter = 'all' | 'unhandled' | 'wish' | 'handled'
 
@@ -46,6 +48,22 @@ export function AdminPage() {
   const [previewWl, setPreviewWl] = useState('002268.SZ,603166.SH,600519.SH')
   const [previewData, setPreviewData] = useState<any>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
+
+  // Ops health & telemetry state
+  const [opsHealth, setOpsHealth] = useState<any>(null)
+  const [opsLoading, setOpsLoading] = useState(false)
+
+  const loadOpsHealth = async () => {
+    setOpsLoading(true)
+    try {
+      const res: any = await apiGet('/api/v2/admin/ops-health?days=7')
+      if (res?.ok) setOpsHealth(res)
+    } catch {
+      // ignore
+    } finally {
+      setOpsLoading(false)
+    }
+  }
 
   // Settings & pricing form state
   const [payContact, setPayContact] = useState('')
@@ -83,6 +101,7 @@ export function AdminPage() {
   useEffect(() => {
     if (user?.is_admin) {
       loadOverview()
+      loadOpsHealth()
     } else {
       setLoading(false)
     }
@@ -373,6 +392,7 @@ export function AdminPage() {
           ['payments', `订单审核 (${s.pending_payments ?? 0})`, CreditCard],
           ['feedback', `反馈收件箱 (${s.unhandled_feedback ?? 0})`, MessageSquare],
           ['push_settings', '推送预览 & 定价配置', Settings],
+          ['ops_health', '生产健康 & 遥测', Activity],
         ] as const).map(([k, lbl, Icon]) => (
           <button
             key={k}
@@ -801,6 +821,120 @@ export function AdminPage() {
                 {busy ? '保存中…' : '保存定价与收款配置'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: Production Ops Health & Agent Telemetry */}
+      {tab === 'ops_health' && (
+        <div className="space-y-4">
+          <div className="card p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="w-4 h-4 text-[var(--accent)]" />
+                <h2 className="font-bold text-sm">生产发布与核心数据新鲜度</h2>
+                {opsHealth?.release_short && (
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-secondary)]">
+                    release {opsHealth.release_short}
+                  </span>
+                )}
+              </div>
+              <button
+                onClick={loadOpsHealth}
+                disabled={opsLoading}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-strong)] text-xs font-semibold hover:border-[var(--accent)]"
+              >
+                <RefreshCw className={`w-3 h-3 ${opsLoading ? 'animate-spin' : ''}`} /> 刷新巡检
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2 text-xs">
+              {(opsHealth?.publication?.modules || []).map((m: any) => (
+                <span
+                  key={m.label}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border ${
+                    m.stale
+                      ? 'border-rose-400/50 bg-rose-500/10 text-rose-600 dark:text-rose-300'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${m.stale ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+                  <span className="font-medium">{m.label}</span>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">{m.date || '—'}</span>
+                </span>
+              ))}
+              {opsHealth?.screener?.date && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  <span className="font-medium">选股宽表 ({opsHealth.screener.rows}只)</span>
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">{opsHealth.screener.date}</span>
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+              {(['batch', 'morning', 'health', 'backup'] as const).map((k) => {
+                const st = opsHealth?.server_states?.[k] || {}
+                const ok = st.available && st.healthy !== false && !['failed', 'error'].includes(String(st.status || '').toLowerCase())
+                const errs: any[] = [...(st.validation_errors || []), ...(st.errors || [])]
+                return (
+                  <div key={k} className="p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold uppercase tracking-wide">{k}</span>
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${!st.available ? 'bg-[var(--bg-muted)] text-[var(--text-faint)]' : ok ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300' : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'}`}>
+                        {!st.available ? '本地不可见' : ok ? (st.status || 'healthy') : (st.status || '异常')}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[var(--text-muted)] font-mono">
+                      日期：{st.date || st.checked_at || '—'}
+                    </div>
+                    {st.run_id && <div className="text-[10px] text-[var(--text-faint)] font-mono truncate">{st.run_id}</div>}
+                    {errs.length > 0 && (
+                      <div className="text-[11px] text-rose-600 dark:text-rose-300 truncate" title={errs.join('; ')}>
+                        异常：{errs[0]}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Agent Hub 7d Telemetry */}
+          <div className="card p-4 sm:p-5 space-y-3">
+            <div className="flex items-center gap-2">
+              <Bot className="w-4 h-4 text-[var(--accent)]" />
+              <h2 className="font-bold text-sm">Agent Hub 近 7 日调用遥测</h2>
+              <span className="text-xs text-[var(--text-muted)]">
+                总调用 <strong className="text-[var(--text-primary)]">{opsHealth?.agent_telemetry?.total_calls ?? 0}</strong> 次
+              </span>
+            </div>
+            {opsHealth?.agent_telemetry?.by_tool && Object.keys(opsHealth.agent_telemetry.by_tool).length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold text-[var(--text-muted)]">工具调用排行</div>
+                  {Object.entries(opsHealth.agent_telemetry.by_tool)
+                    .sort((a: any, b: any) => Number(b[1]) - Number(a[1]))
+                    .map(([tool, cnt]: any) => (
+                      <div key={tool} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)]">
+                        <span className="font-mono">{tool}</span>
+                        <span className="font-bold text-[var(--accent)]">{cnt}</span>
+                      </div>
+                    ))}
+                </div>
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold text-[var(--text-muted)]">近 7 日每日调用</div>
+                  {Object.entries(opsHealth.agent_telemetry.by_day || {}).map(([day, cnt]: any) => (
+                    <div key={day} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)]">
+                      <span className="font-mono">{day}</span>
+                      <span className="font-semibold">{cnt} 次</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs text-[var(--text-muted)]">近 7 日暂无 Agent 调用日志。</div>
+            )}
           </div>
         </div>
       )}
