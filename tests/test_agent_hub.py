@@ -548,7 +548,7 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
         body = r.json()
         self.assertIn("provenance", body["meta"])
         self.assertEqual(body["data"]["workflow"], "daily_review")
-        self.assertEqual(set(body["data"]["steps_executed"]), {"market_regime", "themes_and_pools", "intraday_watch"})
+        self.assertEqual(set(body["data"]["steps_executed"]), {"market_regime", "themes_and_pools", "abnormal_boundary", "intraday_watch"})
         self.assertIn("review", body["data"]["web_links"])
 
         # stock_deep_dive missing symbol returns warning & clear error

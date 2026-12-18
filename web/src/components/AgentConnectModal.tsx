@@ -106,30 +106,34 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
     if (scenario === 'review') {
       return (
         `请帮我接入 Chilam Club A股复盘工具站，并做一次最新盘面复盘。\n` +
-        `请先阅读接入说明书并自动选择你最擅长的方式完成接入与自检：${setupUrl}${keyClause}\n` +
-        `接通后优先调用一键复盘工作流（run_research_workflow: daily_review；CLI 可用 workflow --type daily_review --format md），用大白话告诉我：当前数据日期、市场体制与四维接力温度、此刻/最新主线是谁、有哪些高标临近异动红线，并按纪律给出 2 个值得观察的方向及失效条件。`
+        `请先阅读接入说明书并自动选择最稳的方式接入（若自定义 MCP 需我点「信任」，请先用 CLI 或 Markdown 通道立刻完成本次复盘，别卡住）：${setupUrl}${keyClause}\n` +
+        `接通后优先调用一键复盘工作流（MCP 用 run_research_workflow: daily_review；CLI 用 workflow --type daily_review --format md），直接用大白话告诉我：\n` +
+        `1. 当前数据截止时间、市场体制与四维接力温度；\n` +
+        `2. 此刻/最新核心主线与高标异动红线；\n` +
+        `3. 昨天盘后至今最影响盘面的 2~3 条重要催化（可补查 news --mode digest --hours 24 --format md）；\n` +
+        `4. 按纪律给出 2 个值得观察的方向，并写明触发条件与失效条件（不喊单、不编造）。`
       )
     }
     if (scenario === 'watch') {
       const codes = watchCodes.trim() || '300703,002242'
       const ruleText = watchRule.trim() ? `，监控规则：${watchRule.trim()}` : ''
       return (
-        `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}，\n` +
-        `接通后用盘中看盘哨兵（get_intraday_watch）帮我查一下自选股 ${codes} 的实时状态${ruleText}。\n` +
+        `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}（若 MCP 需点「信任」请先用 CLI 完成本次巡检）。\n` +
+        `接通后用盘中看盘哨兵（get_intraday_watch；CLI 可加 --format md）帮我查一下自选股 ${codes} 的实时状态${ruleText}。\n` +
         `告诉我目前有没有触警、盘中领涨方向是谁；如果你支持后台轮询，请用零 Token 的 5 分钟哨兵模式（--loop 300 --exit-on-alert）帮我盯盘，只有真触警时再叫我。`
       )
     }
     if (scenario === 'stock') {
       const sym = stockQuery.trim() || '300703'
       return (
-        `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}，\n` +
-        `接通后帮我深度研讨 ${sym}：优先调用一键深研工作流（run_research_workflow: stock_deep_dive，自动并发拉取全息研报包、精确异动红线、近期快讯公告与基本面估值），再结合当前市场体制，按「数据口径 → 客观事实 → 正方依据 → 反证与风险 → 触发与失效条件」汇报，输出前用纪律质检工具（lint）自检通过后再发给我。`
+        `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}（若 MCP 需点「信任」请先用 CLI --format md 完成本次研讨）。\n` +
+        `接通后帮我深度研讨 ${sym}：优先调用一键深研工作流（run_research_workflow: stock_deep_dive；CLI 用 workflow --type stock_deep_dive --symbol ${sym} --format md，自动并发拉取全息研报包、精确异动红线、近期快讯公告与基本面估值），再结合当前市场体制，按「数据口径 → 客观事实 → 正方依据 → 反证与风险 → 触发与失效条件」汇报，输出前用纪律质检工具（lint）自检通过后再发给我。`
       )
     }
     if (scenario === 'fundamental') {
       const sym = stockQuery.trim() || '002242'
       return (
-        `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}，\n` +
+        `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}（CLI 建议追加 --format md）。\n` +
         `接通后用基本面估值工具（get_fundamental_valuation）和公告快讯工具（get_news_and_catalysts）帮我深度体检 ${sym}：\n` +
         `核对近 8 季营收/扣非/ROE/毛利率/经营现金流与净现比、最新业绩预告、近 3 年 PE 历史分位带、交易所官方公告和宏观 ERP 坐标，重点标出财务红旗与失效条件。`
       )
@@ -137,13 +141,13 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
     if (scenario === 'news') {
       const qClause = newsQuery.trim() ? `围绕「${newsQuery.trim()}」检索快讯与近 7 日新闻` : '调用 24 小时重要催化摘要模式（mode=digest, hours=24）扫描昨天盘后至今的核心宏观与市场催化'
       return (
-        `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}，\n` +
+        `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}（CLI 建议追加 --format md）。\n` +
         `接通后调用快讯联动工具（get_news_and_catalysts），${qClause}，并用零幻觉盘面接地核对相关申万行业、概念、涨停梯队与 RPS 表现：告诉我哪些是消息与盘面资金共振，哪些只是空喊利好无承接。`
       )
     }
     const upClause = upMin.trim() ? `在市场上涨占比 >= ${upMin.trim()}% 条件下` : '在全样本及各市场情绪档位下'
     return (
-      `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}，\n` +
+      `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}（CLI 建议追加 --format md）。\n` +
       `接通后用防未来函数事件研究工具（run_pool_event_study）帮我回测 ${poolKey} 策略池${upClause}的 T+1 / T+3 / T+5 扣费后表现。\n` +
       `请务必同时列出：样本数、价格覆盖率、各市场情绪档位对比，以及最差 5 笔亏损案例（不要只报喜不报忧）。`
     )
@@ -244,7 +248,7 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
                 </span>
               </div>
               <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">
-                不用改 JSON、不用装插件：点下面按钮复制一段话，直接粘贴发给 <b>DeepSeek / OpenClaw / Claude / Cursor / 豆包 / Kimi</b> 等任何 AI，它会自动选择最佳方式接通本站。
+                不用改 JSON、不用装插件：点下面按钮复制一段话，直接粘贴发给 <b>WorkBuddy / DeepSeek / OpenClaw / Claude / Cursor / 豆包 / Kimi</b> 等任何 AI，它会自动选择最佳方式接通本站 10 大研究工具。
               </p>
             </div>
           </div>
@@ -274,7 +278,7 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
                 }}
                 className="text-xs font-semibold text-[var(--accent)] hover:underline"
               >
-                登录提升至 120~3000 次/日 →
+                登录解锁专属密钥（200~3000 次/日）→
               </button>
             ) : status?.key_table_ready ? (
               <div className="flex items-center gap-1.5">

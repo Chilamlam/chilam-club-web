@@ -784,34 +784,44 @@ def render_fundamental_md(symbol: str | None, pe_years: int = 3) -> str:
 def _make_onboarding_prompts(base_url: str, api_key_hint: str = "") -> dict[str, Any]:
     setup_url = f"{base_url}/agent-setup.md"
     key_line = f"\n我的专属访问密钥：{api_key_hint}" if api_key_hint else ""
+    key_inline = f"（密钥：{api_key_hint}）" if api_key_hint else ""
     return {
         "setup_url": setup_url,
         "prompts": {
             "quick_review": (
                 f"请帮我接入 Chilam Club A股复盘工具站，并做一次最新盘面复盘。\n"
-                f"请先阅读接入说明书并按你当前最擅长的方式自动完成配置与自检：{setup_url}{key_line}\n"
-                f"接通后直接用大白话告诉我：今天市场处于什么温度/体制、主线是谁、有哪些高标临近异动红线，并按纪律给出 2 个明天值得观察的方向及失效条件。"
+                f"请先阅读接入说明书并自动选择最稳的方式接入（若自定义 MCP 需我点「信任」，请先用 CLI 或 Markdown 通道立刻完成本次复盘，别卡住）：{setup_url}{key_line}\n"
+                f"接通后优先调用一键复盘工作流（MCP 用 run_research_workflow: daily_review；CLI 用 workflow --type daily_review --format md），用大白话告诉我：\n"
+                f"1. 当前数据截止时间、市场体制与四维接力温度；\n"
+                f"2. 此刻/最新核心主线与高标异动红线；\n"
+                f"3. 昨天盘后至今最影响盘面的 2~3 条重要催化（可补查 news --mode digest --hours 24 --format md）；\n"
+                f"4. 按纪律给出 2 个值得观察的方向，并写明触发条件与失效条件（不喊单、不编造）。"
             ),
             "stock_check": (
-                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
-                f"接通后帮我深度研讨【把这里换成股票代码或名称，例如 创源股份】：拉取它的全息研报包和精确异动红线，按「事实清单 → 正方依据 → 反证与风险 → 触发与失效条件」汇报给我。"
+                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{key_inline}（若 MCP 需点「信任」请先用 CLI `--format md` 完成本次任务）。\n"
+                f"接通后帮我深度研讨【把这里换成股票代码或名称，例如 创源股份】：优先调用一键深研工作流（run_research_workflow: stock_deep_dive；CLI 用 workflow --type stock_deep_dive --symbol 300703 --format md），"
+                f"结合当前市场体制按「数据口径 → 客观事实 → 正方依据 → 反证与风险 → 触发与失效条件」汇报，输出前用 lint 自检。"
             ),
             "strategy_backtest": (
-                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
-                f"接通后帮我做一次防未来函数回测：检验 rps 池前 20 名和 pool_10am_first 池在不同市场情绪档位下的 T+1 / T+3 / T+5 表现，重点告诉我哪些市场环境有效、哪些环境会亏大钱（附上最差亏损案例）。"
+                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{key_inline}（CLI 建议追加 `--format md`）。\n"
+                f"接通后调用防未来函数事件研究工具（run_pool_event_study）回测 rps 池前 20 名和 pool_10am_first 池在不同市场情绪档位下的 T+1 / T+3 / T+5 扣费后表现，"
+                f"重点告诉我哪些市场环境有效、哪些环境会亏大钱（务必列出样本数、价格覆盖率与最差 5 笔亏损案例）。"
             ),
             "intraday_watch": (
-                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
-                f"然后用盘中看盘哨兵帮我盯盘：关注自选【把这里换成你的股票，例如 300703,002242】，"
-                f"设置条件【例如 300703:above=19.5,below=17.2】。请先查一次当前盘面脉冲和异动红线；如果支持后台盯盘，就用每 5 分钟零 Token 哨兵模式，只有触警或盘面突变时再叫我。"
+                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{key_inline}。\n"
+                f"接通后用盘中看盘哨兵（get_intraday_watch）帮我盯盘：关注自选【例如 300703,002242】，"
+                f"设置条件【例如 300703:above=19.5,below=17.2】。请先查一次当前盘面脉冲、领涨方向和异动红线（CLI 可加 `--format md`）；"
+                f"如果支持后台轮询，请用每 5 分钟零 Token 哨兵模式（--loop 300 --exit-on-alert），只有真触警时再叫我。"
             ),
             "news_catalyst": (
-                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
-                f"接通后帮我做一次「快讯 ↔ 行情联动」研判：拉取站内最新实时快讯（get_news_and_catalysts），挑出最重要的 2~3 条行业催化，并用盘面接地核对这些消息对应的行业和个股今天资金到底认不认账。"
+                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{key_inline}（CLI 建议追加 `--format md`）。\n"
+                f"接通后调用快讯联动工具（get_news_and_catalysts，mode=digest, hours=24）扫描昨天盘后至今最重要的 2~3 条宏观与行业催化，"
+                f"并用零幻觉盘面接地核对对应行业、概念和梯队今天资金到底认不认账。"
             ),
             "fundamental_check": (
-                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{('（密钥：' + api_key_hint + '）') if api_key_hint else ''}，"
-                f"接通后帮我做一次深度基本面与估值体检【把这里换成股票名或代码，例如 九阳股份】：拉取近 8 季财报三表/经营现金流/净现比、业绩预告、3 年 PE 历史分位带、官方公告与宏观 ERP，按纪律列出红旗风险和反证条件。"
+                f"请先按 {setup_url} 自动接入 Chilam Club A股复盘工具站{key_inline}（CLI 建议追加 `--format md`）。\n"
+                f"接通后调用基本面估值工具（get_fundamental_valuation）和公告快讯工具深度体检【例如 九阳股份】："
+                f"核对近 8 季财报三表/经营现金流/净现比、业绩预告、3 年 PE 历史分位带、官方公告与宏观 ERP，按纪律列出红旗风险与失效条件。"
             ),
         },
     }

@@ -648,7 +648,7 @@ function FeedbackModal() {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { user, refreshUser, watchlist, setSearchOpen, setAuthOpen, setPasswordOpen, setFeedbackOpen, setWishOpen, theme, toggleTheme, showToast } = useApp()
-  // Public Beta: all 9 Agent tools & Streamable HTTP MCP verified live; expose public Agent entry.
+  // Public Beta: all 10 Agent tools (incl. workflow & 24h digest) & Streamable HTTP MCP verified live.
   const SHOW_AGENT_ENTRY = true
   const [agentOpen, setAgentOpen] = useState(() => {
     if (typeof window === 'undefined') return false
@@ -728,13 +728,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {SHOW_AGENT_ENTRY && (
             <button
               onClick={() => setAgentOpen(true)}
+              title="一句话把本站 10 大复盘、异动红线、24h 快讯与看盘哨兵接给你的 AI Agent"
               className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-gradient-to-r from-blue-500/20 to-indigo-500/15 hover:from-blue-500/30 hover:to-indigo-500/25 border border-blue-400/30 text-xs text-blue-100 hover:text-white font-semibold transition-colors cursor-pointer"
             >
               <span className="flex items-center gap-2 min-w-0">
                 <Bot className="w-3.5 h-3.5 text-blue-300 shrink-0" />
                 <span className="truncate">接给我的 Agent</span>
               </span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-400/20 text-blue-200 shrink-0">一键接入</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-400/20 text-blue-200 shrink-0">10工具</span>
             </button>
           )}
 
@@ -799,12 +800,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             {SHOW_AGENT_ENTRY && (
               <button
                 onClick={() => setAgentOpen(true)}
-                title="一句话把本站数据与看盘哨兵接给你的 AI Agent"
+                title="一句话把本站 10 大复盘、异动红线、24h 快讯与看盘哨兵接给你的 AI Agent"
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-blue-500/35 bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 <Bot className="w-3.5 h-3.5 shrink-0" />
                 <span className="sm:hidden">Agent</span>
                 <span className="hidden sm:inline">接给我的 Agent</span>
+                <span className="hidden md:inline text-[10px] px-1.5 py-0.2 rounded bg-blue-500/15 text-blue-600 dark:text-blue-300">10工具</span>
               </button>
             )}
 

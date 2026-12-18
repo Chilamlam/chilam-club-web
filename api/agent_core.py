@@ -3132,6 +3132,7 @@ def run_research_workflow(
         tasks = {
             "market_regime": lambda: dispatch_tool("get_market_regime", {}),
             "themes_and_pools": lambda: dispatch_tool("get_theme_and_pools", {"limit": 10}),
+            "abnormal_boundary": lambda: dispatch_tool("calc_abnormal_boundary", {}),
             "intraday_watch": lambda: dispatch_tool("get_intraday_watch", {"watchlist": wl}),
         }
         web_links = {
