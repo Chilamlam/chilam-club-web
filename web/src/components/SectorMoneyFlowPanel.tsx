@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeftRight,
   Calendar,
   ChevronLeft,
   ChevronRight,
+  Filter,
   Layers,
   RefreshCw,
   Search,
@@ -82,15 +84,39 @@ export function SectorMoneyFlowPanel({
 }: {
   onSelectBoard: (bkCode: string, boardName: string) => void
 }) {
-  const { theme } = useApp()
-  const [scope, setScope] = useState<'curated' | 'concept' | 'industry'>('curated')
+  const { theme, openStock } = useApp()
+  const navigate = useNavigate()
+  const [urlParams] = useSearchParams()
+  const initQ = (urlParams.get('q') || '').trim()
+  const initScopeParam = urlParams.get('scope')
+  const initScope: 'curated' | 'concept' | 'industry' =
+    initScopeParam === 'industry' || initScopeParam === 'concept' || initScopeParam === 'curated'
+      ? initScopeParam
+      : initQ
+      ? 'concept'
+      : 'curated'
+  const [scope, setScope] = useState<'curated' | 'concept' | 'industry'>(initScope)
   const [days, setDays] = useState<1 | 3 | 5 | 10>(1)
   const [selectedDate, setSelectedDate] = useState<string>('latest')
-  const [searchText, setSearchText] = useState('')
-  const [serverQuery, setServerQuery] = useState('')
+  const [searchText, setSearchText] = useState(initQ)
+  const [serverQuery, setServerQuery] = useState(initScope !== 'curated' ? initQ : '')
   const [data, setData] = useState<MoneyFlowPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    const qParam = (urlParams.get('q') || '').trim()
+    const sParam = urlParams.get('scope')
+    if (sParam === 'industry' || sParam === 'concept' || sParam === 'curated') {
+      setScope(sParam)
+    } else if (qParam) {
+      setScope('concept')
+    }
+    if (qParam) {
+      setSearchText(qParam)
+      setServerQuery(qParam)
+    }
+  }, [urlParams])
 
   useEffect(() => {
     if (scope === 'curated') {
@@ -536,11 +562,41 @@ export function SectorMoneyFlowPanel({
                       {fmtFlowYi(r.lg_yi)}
                     </td>
                     <td className={`py-2 pr-2 text-right font-semibold ${pctColorClass(r.pct_chg)}`}>{fmtPct(r.pct_chg)}</td>
-                    <td className="py-2 pr-2 text-[var(--text-secondary)]">{r.lead_stock || '—'}</td>
+                    <td className="py-2 pr-2 text-[var(--text-secondary)]">
+                      {r.lead_stock ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openStock(r.lead_code || r.lead_stock)
+                          }}
+                          title="点击查看领涨股研究抽屉"
+                          className="hover:text-[var(--accent)] hover:underline font-medium cursor-pointer"
+                        >
+                          {r.lead_stock}
+                        </button>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     <td className="py-2 text-right">
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
-                        <Layers className="w-3 h-3" /> 钻取
-                      </span>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            const targetName = r.em_name || r.name
+                            navigate(`/stocks?tab=screener&concept=${encodeURIComponent(targetName)}`)
+                          }}
+                          title="带入条件选股器继续叠加条件筛选"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[var(--border-subtle)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--text-secondary)] font-medium cursor-pointer"
+                        >
+                          <Filter className="w-3 h-3" /> 选股
+                        </button>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] font-semibold">
+                          <Layers className="w-3 h-3" /> 钻取
+                        </span>
+                      </div>
                     </td>
                   </tr>
                 ))}

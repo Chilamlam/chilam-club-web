@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Search, Star, X, ArrowUpRight, Layers, Newspaper, Zap, ExternalLink } from 'lucide-react'
+import { Search, Star, X, ArrowUpRight, Layers, Newspaper, Zap, ExternalLink, ArrowLeftRight, Filter } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtNum, fmtPct, pctColorClass, toneClass } from '../lib/format'
@@ -311,12 +311,38 @@ export function SearchModal() {
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         {isSector ? (
-                          <div className="flex items-center gap-2.5 tabular-nums">
+                          <div className="flex items-center gap-1.5 tabular-nums">
                             {item.pct_chg !== null && item.pct_chg !== undefined && (
-                              <span className={`text-xs font-bold ${pctColorClass(item.pct_chg)}`}>{fmtPct(item.pct_chg)}</span>
+                              <span className={`text-xs font-bold mr-1 ${pctColorClass(item.pct_chg)}`}>{fmtPct(item.pct_chg)}</span>
                             )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setSearchOpen(false)
+                                const mfScope = item.kind === 'industry' ? 'industry' : 'concept'
+                                navigate(`/market?tab=moneyflow&scope=${mfScope}&q=${encodeURIComponent(item.name)}`)
+                              }}
+                              title="查看该板块主力资金流向"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-subtle)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--text-secondary)] text-xs font-medium cursor-pointer"
+                            >
+                              <ArrowLeftRight className="w-3 h-3" /> 资金流
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setSearchOpen(false)
+                                const paramKey = item.kind === 'industry' ? 'sw_l2' : 'concept'
+                                navigate(`/stocks?tab=screener&${paramKey}=${encodeURIComponent(item.name)}`)
+                              }}
+                              title="带入条件选股器筛选"
+                              className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-subtle)] hover:border-[var(--accent)] hover:text-[var(--accent)] text-[var(--text-secondary)] text-xs font-medium cursor-pointer"
+                            >
+                              <Filter className="w-3 h-3" /> 选股
+                            </button>
                             <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold">
-                              <Layers className="w-3 h-3" /> 看成分股
+                              <Layers className="w-3 h-3" /> 成分股
                             </span>
                           </div>
                         ) : (

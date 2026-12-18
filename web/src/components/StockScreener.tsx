@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Lock, Plus, X, Download, Save, RotateCcw, ChevronUp, ChevronDown, Columns3, Star, Filter, Trash2, Cloud, CheckSquare } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
@@ -87,9 +87,11 @@ async function postJSON(url: string, body: unknown, method: 'POST' | 'PUT' = 'PO
 
 export function StockScreener() {
   const { openStock, watchlist, isWatched, toggleWatchlist, addWatchlistBatch, setAuthOpen, user, showToast } = useApp()
+  const [urlParams] = useSearchParams()
   const [meta, setMeta] = useState<Meta | null>(null)
   const [metaErr, setMetaErr] = useState('')
   const [conds, setConds] = useState<Cond[]>([])
+  const appliedUrlRef = useRef('')
   const [exclude, setExclude] = useState({ st: true, bj: false, new_days: 0 })
   const [watchlistOnly, setWatchlistOnly] = useState(false)
   const [q, setQ] = useState('')
@@ -117,6 +119,37 @@ export function StockScreener() {
   useEffect(() => {
     loadMeta()
   }, [loadMeta, user?.is_vip, user?.logged_in])
+
+  // 支持从资金流/全局搜索通过 ?concept=xxx 或 ?sw_l2=xxx 带入条件
+  useEffect(() => {
+    if (!meta) return
+    const concept = (urlParams.get('concept') || '').trim()
+    const swL2 = (urlParams.get('sw_l2') || '').trim()
+    const key = `${concept}|${swL2}`
+    if (!key || key === '|' || appliedUrlRef.current === key) return
+    appliedUrlRef.current = key
+    const next: Cond[] = []
+    if (concept) {
+      const exact = meta.concepts.find((c) => c.name === concept) || meta.concepts.find((c) => c.name.includes(concept) || concept.includes(c.name))
+      if (exact) {
+        next.push({ id: nid(), field: 'concepts', value: [exact.name], mode: 'any' })
+      } else {
+        setQ(concept)
+      }
+    }
+    if (swL2) {
+      const allL2: string[] = []
+      Object.values(meta.sw_tree || {}).forEach((l2Map) => allL2.push(...Object.keys(l2Map)))
+      const exactL2 = allL2.find((x) => x === swL2) || allL2.find((x) => x.includes(swL2) || swL2.includes(x))
+      if (exactL2) {
+        next.push({ id: nid(), field: 'sw_l2', value: [exactL2] })
+      }
+    }
+    if (next.length) {
+      setConds(next)
+      setPage(1)
+    }
+  }, [meta, urlParams])
 
   // 登录后拉取云端方案并与本地方案合并
   useEffect(() => {
