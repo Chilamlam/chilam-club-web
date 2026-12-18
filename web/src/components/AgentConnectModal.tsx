@@ -107,7 +107,7 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
       return (
         `请帮我接入 Chilam Club A股复盘工具站，并做一次最新盘面复盘。\n` +
         `请先阅读接入说明书并自动选择你最擅长的方式完成接入与自检：${setupUrl}${keyClause}\n` +
-        `接通后直接用大白话告诉我：当前数据日期、市场体制与四维接力温度、此刻/最新主线是谁、有哪些高标临近异动红线，并按纪律给出 2 个值得观察的方向及失效条件。`
+        `接通后优先调用一键复盘工作流（run_research_workflow: daily_review；CLI 可用 workflow --type daily_review --format md），用大白话告诉我：当前数据日期、市场体制与四维接力温度、此刻/最新主线是谁、有哪些高标临近异动红线，并按纪律给出 2 个值得观察的方向及失效条件。`
       )
     }
     if (scenario === 'watch') {
@@ -123,7 +123,7 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
       const sym = stockQuery.trim() || '300703'
       return (
         `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}，\n` +
-        `接通后帮我深度研讨 ${sym}：先查市场体制，再拉取该股的全息研报包（get_stock_dossier）、近期快讯与官方公告（get_news_and_catalysts）以及精确异动红线（calc_abnormal_boundary），按「数据口径 → 客观事实 → 正方依据 → 反证与风险 → 触发与失效条件」汇报，输出前用纪律质检工具（lint）自检通过后再发给我。`
+        `接通后帮我深度研讨 ${sym}：优先调用一键深研工作流（run_research_workflow: stock_deep_dive，自动并发拉取全息研报包、精确异动红线、近期快讯公告与基本面估值），再结合当前市场体制，按「数据口径 → 客观事实 → 正方依据 → 反证与风险 → 触发与失效条件」汇报，输出前用纪律质检工具（lint）自检通过后再发给我。`
       )
     }
     if (scenario === 'fundamental') {
@@ -135,7 +135,7 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
       )
     }
     if (scenario === 'news') {
-      const qClause = newsQuery.trim() ? `围绕「${newsQuery.trim()}」检索快讯与近 7 日新闻` : '扫描站内最新实时快讯，挑出最重要的 2~3 条核心催化'
+      const qClause = newsQuery.trim() ? `围绕「${newsQuery.trim()}」检索快讯与近 7 日新闻` : '调用 24 小时重要催化摘要模式（mode=digest, hours=24）扫描昨天盘后至今的核心宏观与市场催化'
       return (
         `请先按 ${setupUrl} 自动接入 Chilam Club A股复盘工具站${keyInline}，\n` +
         `接通后调用快讯联动工具（get_news_and_catalysts），${qClause}，并用零幻觉盘面接地核对相关申万行业、概念、涨停梯队与 RPS 表现：告诉我哪些是消息与盘面资金共振，哪些只是空喊利好无承接。`

@@ -536,6 +536,35 @@ def get_market_regime(trade_date: str | None = None, include_capital: bool = Tru
 
     if include_capital:
         funding = load_json("data/funding/status.json", {})
+        margin_block = None
+        margin_df = load_csv("data/funding/margin_history.csv")
+        if margin_df is not None and not margin_df.empty and "balance_yi" in margin_df.columns:
+            mdf = margin_df.dropna(subset=["balance_yi"]).copy()
+            if not mdf.empty:
+                last_row = mdf.iloc[-1]
+                bal_now = round_num(last_row.get("balance_yi"), 2)
+                chg_val = None
+                if len(mdf) >= 2:
+                    prev_bal = round_num(mdf.iloc[-2].get("balance_yi"), 2)
+                    if bal_now is not None and prev_bal is not None:
+                        chg_val = round_num(bal_now - prev_bal, 2)
+                m_status = None
+                if chg_val is not None:
+                    m_status = "融资净流入" if chg_val > 0 else ("融资净流出" if chg_val < 0 else "基本持平")
+                margin_block = {
+                    "data_date": _fmt_date(last_row.get("date") or funding.get("date")),
+                    "balance_yi": bal_now,
+                    "change_yi": chg_val,
+                    "status": m_status,
+                    "scope": funding.get("scope") or "SSE+SZSE",
+                }
+        if margin_block is None and funding:
+            margin_block = {
+                "data_date": _fmt_date(funding.get("date")),
+                "balance_yi": round_num(funding.get("rzye_yi") or funding.get("total_yi"), 2),
+                "change_yi": round_num(funding.get("chg_yi") or funding.get("delta_yi"), 2),
+                "status": funding.get("status"),
+            }
         etf_flows_raw = load_json("data/observatory/etf_flows.json", {})
         mkt_etf = services.get_market_overview().get("etf_flows") if etf_flows_raw else None
         compact_etf = None
@@ -554,12 +583,7 @@ def get_market_regime(trade_date: str | None = None, include_capital: bool = Tru
         futures = load_json("data/observatory/futures.json", {})
         cta = load_json("data/observatory/cta_positions.json", {})
         data["capital_flows"] = {
-            "margin_funding": {
-                "data_date": _fmt_date(funding.get("date")),
-                "balance_yi": round_num(funding.get("rzye_yi") or funding.get("total_yi"), 2),
-                "change_yi": round_num(funding.get("chg_yi") or funding.get("delta_yi"), 2),
-                "status": funding.get("status"),
-            } if funding else None,
+            "margin_funding": margin_block,
             "wide_etf_flows": compact_etf,
             "futures_basis_date": _fmt_date(futures.get("date")) if isinstance(futures, dict) else None,
             "cta_updated_at": cta.get("updated_at") if isinstance(cta, dict) else None,
@@ -672,7 +696,15 @@ def get_theme_and_pools(
 
     ep_latest = load_json("data/evening_plan/latest.json", {})
     latest_d = norm_date(ep_latest.get("date"))
+    now_bj_top = services.beijing_now()
+    exp_live_top, _ = _expected_trade_date(now_bj_top)
+    today_pending_eod = False
     is_hist = bool(req_d and req_d != latest_d)
+    if is_hist and req_d == exp_live_top:
+        # User asked for TODAY before the 18:37 evening batch finishes — bridge with live/preliminary EOD instead of returning missing!
+        if not load_json(f"data/evening_plan/history/{req_d}.json", {}) and not load_json(f"data/theme_history/{req_d}.json", {}):
+            is_hist = False
+            today_pending_eod = True
 
     # 1. Evening strategy pools (Point-in-Time if historical date requested)
     if is_hist:
@@ -765,6 +797,7 @@ def get_theme_and_pools(
                 "first_time": str(row.get("first_time") or ""),
             })
 
+    theme_hint: str | None = None
     if theme:
         kw = theme.strip().lower()
         theme_groups = [
@@ -772,6 +805,11 @@ def get_theme_and_pools(
             if kw in str(g.get("theme") or "").lower()
             or any(kw in str(m.get("name") or "").lower() or kw in str(m.get("reason") or "").lower() for m in (g.get("members") or []))
         ]
+        if not theme_groups:
+            sym_hit, sym_info = _resolve_symbol_query(theme)
+            if sym_hit:
+                sname = (sym_info or {}).get("name") or theme
+                theme_hint = f"「{sname}({sym_hit})」是单个股票且不在当日涨停梯队中；如需查其所属行业/概念与全息档案，请调用 get_stock_dossier(symbol='{sym_hit}')。"
 
     # 3. Strategy pools
     pools_out: dict[str, Any] = {}
@@ -847,8 +885,13 @@ def get_theme_and_pools(
         key=lambda x: (-x["count"], -x["max_height"], x["keyword"]),
     )[:15]
 
-    # Include live intraday hot industries when latest and today's 5-min snapshot is genuinely fresh
+    # Include live intraday hot industries & 15:05-18:37 preliminary EOD bridge when today's snapshot is fresh
     intraday_hot_themes = None
+    preliminary_eod = None
+    env_asof = _fmt_date(used_date)
+    env_trade_date = used_date
+    env_prov = "historical_archive_pit" if is_hist else "latest_eod_archive"
+    env_is_live = False
     if not is_hist:
         now_bj = services.beijing_now()
         exp_live, _ = _expected_trade_date(now_bj)
@@ -858,29 +901,65 @@ def get_theme_and_pools(
         lstale, _ = _compute_staleness(lqt, ltd, now_bj, is_trading)
         lvalid = bool(lmap) and bool(ltd) and (ltd == exp_live) and (not lstale)
         intraday_hot_themes = _extract_intraday_hot_themes(lsnap, is_valid_live=lvalid, limit=min(limit, 12))
+        if lvalid and intraday_hot_themes and ltd > norm_date(used_date):
+            hm_now = now_bj.strftime("%H:%M")
+            is_post_close = (not is_trading) and hm_now >= "15:00"
+            preliminary_eod = {
+                "stage": "preliminary_eod" if is_post_close else "intraday_live",
+                "trade_date": _fmt_date(ltd),
+                "quote_time": lqt,
+                "total_limit_up": intraday_hot_themes.get("total_limit_up"),
+                "total_broken": intraday_hot_themes.get("total_broken"),
+                "hot_industries": intraday_hot_themes.get("hot_industries"),
+                "live_high_boards": intraday_hot_themes.get("live_high_boards"),
+                "note": (
+                    f"当前为 {_fmt_date(ltd)} 收盘快报（preliminary_eod，基于 {lqt} 实时快照），"
+                    f"18:37 晚间主批完成后将升级为完整同花顺题材归因与六大战法池；"
+                    f"下方 limit_themes 与 strategy_pools 仍为上一归档日 {_fmt_date(used_date)}，请勿混用日期。"
+                ),
+            }
+            env_asof = lqt or _fmt_date(ltd)
+            env_trade_date = ltd
+            env_prov = "preliminary_eod_live_bridge" if is_post_close else "intraday_live_with_prev_eod_pools"
+            env_is_live = True
+            caveats.insert(
+                0,
+                f"已启用当日快照桥接（{_fmt_date(ltd)} {lqt}）；下方晚间战法池与同花顺归因仍为 {_fmt_date(used_date)} 归档（晚间主批 18:37 更新）。",
+            )
+        elif today_pending_eod:
+            caveats.insert(
+                0,
+                f"当日（{_fmt_date(exp_live)}）晚间主批尚未完成（预计 18:37），暂返回最近归档日 {_fmt_date(used_date)} 数据。",
+            )
+
+    payload_tp: dict[str, Any] = {
+        "preliminary_eod": preliminary_eod,
+        "intraday_hot_themes": intraday_hot_themes,
+        "eod_archive_date": _fmt_date(used_date),
+        "theme_source": theme_source_note,
+        "theme_keyword_rank": theme_keyword_rank,
+        "limit_themes": theme_groups[:limit],
+        "ladder_by_height": sorted_ladder,
+        "strategy_pools": pools_out,
+        "available_history": {
+            "evening_plan_days": len(ep_hist_dates),
+            "evening_plan_recent": ep_hist_dates[:10],
+            "theme_history_days": len(th_hist_dates),
+            "theme_history_recent": th_hist_dates[:10],
+        },
+    }
+    if theme_hint:
+        payload_tp["theme_hint"] = theme_hint
 
     return _envelope(
-        {
-            "intraday_hot_themes": intraday_hot_themes,
-            "eod_archive_date": _fmt_date(used_date),
-            "theme_source": theme_source_note,
-            "theme_keyword_rank": theme_keyword_rank,
-            "limit_themes": theme_groups[:limit],
-            "ladder_by_height": sorted_ladder,
-            "strategy_pools": pools_out,
-            "available_history": {
-                "evening_plan_days": len(ep_hist_dates),
-                "evening_plan_recent": ep_hist_dates[:10],
-                "theme_history_days": len(th_hist_dates),
-                "theme_history_recent": th_hist_dates[:10],
-            },
-        },
-        asof=_fmt_date(used_date),
-        trade_date=used_date,
-        provenance="historical_archive_pit" if is_hist else "latest_eod_archive",
+        payload_tp,
+        asof=env_asof,
+        trade_date=env_trade_date,
+        provenance=env_prov,
         data_quality="missing" if (is_hist and not ep_raw and not th_raw) else "complete",
         caveats=caveats,
         session_mode="historical_pit" if is_hist else None,
+        is_live_data=env_is_live,
     )
 
 
@@ -1108,19 +1187,73 @@ def calc_abnormal_boundary(
     # Mode A: Market-wide watchlist scan summary
     if not symbol:
         if abn_mon and abn_mon.get("counts"):
+            mon_td = norm_date(abn_mon.get("date_raw") or abn_mon.get("date"))
+            now_bj = services.beijing_now()
+            exp_live, _ = _expected_trade_date(now_bj)
+            is_trading = str(services._session_mode(now_bj).get("phase") or "") in ("集合竞价", "交易中")
+            live_overlay = None
+            abn_asof = str(abn_mon.get("generated_at") or abn_mon.get("date") or "")
+            abn_td = str(abn_mon.get("date_raw") or abn_mon.get("date") or "")
+            abn_is_live = False
+            abn_caveats = [abn_mon.get("rules_note") or "基于交易所公开异动规则推演，不代表监管认定或停牌预测。"]
+            if mon_td and mon_td < exp_live:
+                lsnap = services.live_mod.read_file("market-live.json")
+                ltd, lqt, lmap = services._live_stock_map(lsnap)
+                lstale, _ = _compute_staleness(lqt, ltd, now_bj, is_trading)
+                if lmap and ltd == exp_live and not lstale:
+                    ov_rows = []
+                    seen_c: set[str] = set()
+                    for src_list in (abn_mon.get("tomorrow_watch") or [], abn_mon.get("today_watch") or [], abn_mon.get("hot_deviations") or []):
+                        for item in src_list:
+                            c = norm_symbol(item.get("code") or item.get("symbol") or "")
+                            if not c or c in seen_c or c not in lmap:
+                                continue
+                            seen_c.add(c)
+                            lr = lmap[c]
+                            lpx = round_num(lr.get("price"), 2)
+                            trig = round_num(item.get("trigger_price") or item.get("next_trigger_price"), 2)
+                            room = round_num((trig / lpx - 1.0) * 100.0, 2) if (lpx and lpx > 0 and trig and trig > 0) else None
+                            ov_rows.append({
+                                "code": c,
+                                "name": item.get("name") or lr.get("name"),
+                                "live_price": lpx,
+                                "live_pct_chg": round_num(lr.get("pct_chg"), 2),
+                                "ref_trigger_price": trig,
+                                "room_from_live_pct": room,
+                                "above_ref_line": bool(lpx >= trig) if (lpx and trig) else None,
+                            })
+                            if len(ov_rows) >= 15:
+                                break
+                        if len(ov_rows) >= 15:
+                            break
+                    if ov_rows:
+                        live_overlay = {
+                            "trade_date": _fmt_date(ltd),
+                            "quote_time": lqt,
+                            "base_archive_date": _fmt_date(mon_td),
+                            "items": ov_rows,
+                            "note": f"全市场异动扫描归档截至 {_fmt_date(mon_td)}（18:37 更新当日正式版）；已叠加 {_fmt_date(ltd)} {lqt} 实时/收盘价对照参考红线。",
+                        }
+                        abn_asof = lqt or _fmt_date(ltd)
+                        abn_td = ltd
+                        abn_is_live = True
+                        abn_caveats.insert(0, live_overlay["note"])
             return _envelope(
                 {
                     "mode": "market_wide_monitor",
+                    "archive_date": _fmt_date(mon_td),
+                    "live_overlay": live_overlay,
                     "counts": abn_mon.get("counts"),
                     "tomorrow_watch": (abn_mon.get("tomorrow_watch") or [])[:20],
                     "today_watch": (abn_mon.get("today_watch") or [])[:20],
                     "hot_deviations": (abn_mon.get("hot_deviations") or [])[:20],
                     "recent_triggers": (abn_mon.get("recent_triggers") or [])[:15],
                 },
-                asof=str(abn_mon.get("generated_at") or abn_mon.get("date") or ""),
-                trade_date=str(abn_mon.get("date_raw") or abn_mon.get("date") or ""),
-                provenance="abnormal_monitor_full_scan",
-                caveats=[abn_mon.get("rules_note") or "基于交易所公开异动规则推演，不代表监管认定或停牌预测。"],
+                asof=abn_asof,
+                trade_date=abn_td,
+                provenance="abnormal_monitor_with_live_overlay" if live_overlay else "abnormal_monitor_full_scan",
+                caveats=abn_caveats,
+                is_live_data=abn_is_live,
             )
 
         # Graceful fallback when abnormal_monitor.json is not yet built locally: scan current ladder leaders via relay_prices
@@ -1277,6 +1410,9 @@ def calc_abnormal_boundary(
                     "latest_state": {
                         "date": latest["date"],
                         "close": latest["close"],
+                        "pct_chg": round_num((float(latest["close"]) / float(rows[-2]["close"]) - 1.0) * 100.0, 2)
+                        if (len(rows) >= 2 and rows[-2].get("close") and float(rows[-2]["close"]) > 0)
+                        else None,
                         "dev_3d": round_num(latest["ordinary"]["deviation"], 2),
                         "dev_10d": round_num(latest["ten"]["deviation"], 2),
                         "dev_30d": round_num(latest["thirty"]["deviation"], 2),
@@ -1364,6 +1500,7 @@ def calc_abnormal_boundary(
     return _envelope(
         {
             "symbol": ts_code,
+            "code": ts_code,
             "aw_symbol": aw_sym,
             "name": name,
             "board_rules": abnormal_scanner.board_rules(ts_code, name),
@@ -1996,10 +2133,12 @@ def get_methodology_and_lint(
     style: str | None = None,
     draft_text: str | None = None,
     limit: int = 5,
+    _caller_tier: str = "admin",
 ) -> dict[str, Any]:
     """Search 181 methodology / strategy playbooks, or lint an Agent research draft for discipline."""
     act = str(action or "search").strip().lower()
-    limit = min(max(int(limit or 5), 1), 15)
+    is_guest = str(_caller_tier or "guest").strip().lower() == "guest"
+    limit = min(max(int(limit or 5), 1), 3 if is_guest else 15)
 
     # Lint mode: check draft against anti-hallucination & discipline guardrails
     if act == "lint" or (draft_text and act != "search"):
@@ -2062,7 +2201,26 @@ def get_methodology_and_lint(
         matched_playbooks = playbooks.PLAYBOOKS
 
     matched_articles = []
-    q = str(query or "").strip().lower().lstrip("#")
+    raw_q = str(query or "").strip()
+    if is_guest and raw_q and re.fullmatch(r"#?\d{1,3}", raw_q):
+        return _envelope(
+            {
+                "playbook_version": playbooks.VERSION,
+                "playbooks": matched_playbooks,
+                "sources": playbooks.SOURCES,
+                "methodology_total": len(articles),
+                "matched_articles": [],
+                "access_tier": "guest",
+                "error": "访客模式不支持按编号逐篇枚举 181 篇方法论，请按主题关键词（如「低吸」「二板」「趋势」）检索，或登录账号生成个人 API Key 后使用完整检索。",
+            },
+            asof=str(m_doc.get("version") or playbooks.VERSION),
+            trade_date="",
+            provenance="methodology_181_and_playbooks",
+            data_quality="invalid_request",
+            caveats=["访客模式仅开放主题关键词摘要检索，防止批量枚举知识库。"],
+        )
+
+    q = raw_q.lower().lstrip("#")
     for art in articles:
         if q:
             hay = " ".join([
@@ -2074,25 +2232,32 @@ def get_methodology_and_lint(
             ]).lower()
             if q not in hay:
                 continue
-        matched_articles.append({
+        item_out: dict[str, Any] = {
             "id": f"#{art.get('id')}",
             "title": art.get("title"),
             "category": art.get("category_name"),
             "pool_key": art.get("pool_key"),
             "core_rule": review_language.current_wording(art.get("core_rule") or ""),
-            "excerpt": str(art.get("content") or "")[:360],
-        })
+        }
+        if not is_guest:
+            item_out["excerpt"] = str(art.get("content") or "")[:360]
+        matched_articles.append(item_out)
         if len(matched_articles) >= limit:
             break
 
+    payload_out: dict[str, Any] = {
+        "playbook_version": playbooks.VERSION,
+        "playbooks": matched_playbooks,
+        "sources": playbooks.SOURCES,
+        "methodology_total": len(articles),
+        "matched_articles": matched_articles,
+        "access_tier": "guest" if is_guest else str(_caller_tier),
+    }
+    if is_guest:
+        payload_out["guest_note"] = "当前为访客摘要模式（单次最多返回 3 篇核心规则要点，每日限 8 次检索）；登录 chilam.club 生成个人 API Key 后可解锁完整正文摘录与更高频次。"
+
     return _envelope(
-        {
-            "playbook_version": playbooks.VERSION,
-            "playbooks": matched_playbooks,
-            "sources": playbooks.SOURCES,
-            "methodology_total": len(articles),
-            "matched_articles": matched_articles,
-        },
+        payload_out,
         asof=str(m_doc.get("version") or playbooks.VERSION),
         trade_date="",
         provenance="methodology_181_and_playbooks",
@@ -2312,6 +2477,17 @@ def get_intraday_watch(
                 rt_score = round_num(relay_temp.get("score"), 1)
                 rt_label = str(relay_temp.get("label") or "")
             live_relay_summary, _ = services._build_live_relay_summary(ladder_stocks, ladder_date, live_snap)
+            if isinstance(live_relay_summary, dict) and rt_score is not None:
+                live_relay_summary = dict(live_relay_summary)
+                live_relay_summary["aligned_relay_temp"] = rt_score
+                live_relay_summary["aligned_label"] = rt_label
+                raw_lbl = str(live_relay_summary.get("label") or live_relay_summary.get("status") or "")
+                if rt_score < 45.0 and any(k in raw_lbl for k in ("暖", "顺畅", "强", "热", "活跃")):
+                    live_relay_summary["raw_sample_label"] = raw_lbl
+                    live_relay_summary["label"] = f"{rt_label}（以四维接力温度 {rt_score}℃ 为准；昨日连板样本溢价分化）"
+                    if "status" in live_relay_summary:
+                        live_relay_summary["status"] = rt_label
+                    live_relay_summary["calibration_note"] = "已与 get_market_regime 四维接力温度口径强制对齐，避免少量昨日连板红盘掩盖高标炸板与大面风险。"
         elif ladder_date == live_td and norm_date(derived.get("date")) == live_td:
             eod_rt = derived.get("relay_temperature") if isinstance(derived, dict) else None
             if isinstance(eod_rt, dict) and eod_rt.get("status") == "ok":
@@ -2785,6 +2961,7 @@ TOOL_SPECS: list[dict[str, Any]] = [
             style=args.get("style"),
             draft_text=args.get("draft_text"),
             limit=int(args.get("limit", 5) or 5),
+            _caller_tier=str(args.get("_caller_tier") or "admin"),
         ),
     },
     {
@@ -2837,6 +3014,8 @@ TOOL_SPECS: list[dict[str, Any]] = [
                 "symbol": {"type": "string", "description": "可选，股票代码或名称；传入时同步抓取该股近7日新闻与交易所官方公告。"},
                 "ground_industries": {"type": "array", "items": {"type": "string"}, "description": "可选，Agent 从快讯提炼出的申万行业名列表，用于精确联动盘面。"},
                 "ground_concepts": {"type": "array", "items": {"type": "string"}, "description": "可选，Agent 从快讯提炼出的概念主题列表，用于精确联动盘面。"},
+                "mode": {"type": "string", "enum": ["auto", "digest"], "description": "可选，'digest' 强制返回过去 hours 小时去重后的高影响宏观/政策/盘后催化摘要；无 query/symbol 时默认同时附带 digest_24h。", "default": "auto"},
+                "hours": {"type": "integer", "description": "digest 模式回看小时数（1-168，默认 24，适合回答'昨天盘后到今天有什么大事'）。", "default": 24},
                 "auto_ground": {"type": "boolean", "description": "有关键词时是否自动做零幻觉盘面行情接地，默认 true。", "default": True},
                 "limit": {"type": "integer", "description": "最多返回条数（1-40，默认 15）。", "default": 15},
             },
@@ -2850,6 +3029,8 @@ TOOL_SPECS: list[dict[str, Any]] = [
             ground_concepts=args.get("ground_concepts"),
             auto_ground=bool(args.get("auto_ground", True)),
             limit=int(args.get("limit", 15) or 15),
+            mode=str(args.get("mode") or "auto"),
+            hours=int(args.get("hours", 24) or 24),
         ),
     },
     {
@@ -2950,7 +3131,7 @@ def run_research_workflow(
         wl = [str(c).strip() for c in (watchlist or []) if str(c).strip()][:20]
         tasks = {
             "market_regime": lambda: dispatch_tool("get_market_regime", {}),
-            "themes_and_pools": lambda: dispatch_tool("get_theme_and_pools", {"top_n": 5}),
+            "themes_and_pools": lambda: dispatch_tool("get_theme_and_pools", {"limit": 10}),
             "intraday_watch": lambda: dispatch_tool("get_intraday_watch", {"watchlist": wl}),
         }
         web_links = {

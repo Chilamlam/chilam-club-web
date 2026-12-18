@@ -41,10 +41,11 @@ python tools_agent_cli.py news --query "半导体"
 python tools_agent_cli.py fundamental --symbol 002242
 python tools_agent_cli.py lint --text "待检查的研报草稿..."
 ```
+> 使用线上零依赖单文件客户端 `chilam_agent.py` 时，支持追加 `--format md` 直接输出精简 Markdown 摘要，并支持一键并发工作流 `python chilam_agent.py workflow --type daily_review --format md`。
 
 ---
 
-## 9 大核心工具与强制工作流
+## 10 大核心工具与强制工作流
 
 1. **`get_market_regime`（第一步必调）**
    - 先定“市场天气指纹”：四维接力温度、涨跌家数与上涨占比、20 日量比、1进2/高位晋级率、Top10 主线延续重合度、融资与宽基 ETF 资金。

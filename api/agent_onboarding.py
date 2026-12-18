@@ -41,7 +41,8 @@ def render_agent_setup_md(base_url: str) -> str:
 - MCP Endpoint：`{base}/mcp`
 - 传输协议：`streamable-http`（标准 JSON-RPC 2.0，支持 `initialize`、`tools/list`、`tools/call`、`resources/*`、`prompts/*`）
 - 如果用户给了你 `API Key`（形如 `ck_...`），在请求头带上：`Authorization: Bearer <API_KEY>`；如果用户没给且服务端处于开放模式，直接无头访问。
-- 接入后立即调用一次 `tools/list` 和 `get_market_regime()` 做连通性自检。
+- **注意**：部分桌面 Agent（如 WorkBuddy）写入 `mcp.json` 后需用户在界面点击一次「信任」才生效；若当前会话无法立即调用 MCP 工具，**立刻无缝回退到通道 B 或通道 C 完成本次任务**，切勿卡住等待！
+- 接入后立即调用一次 `tools/list` 和 `run_research_workflow(workflow="daily_review")`（或 `get_market_regime()`）做连通性自检。
 
 ### 通道 B（次优先）：如果你有终端 / Shell / Python 执行能力（如 DeepSeek Harness、OpenClaw、Claude Code）
 直接执行以下两条命令下载**零第三方依赖（仅 Python 标准库）**的单文件客户端与纪律文档，无需 `pip install`：
@@ -54,15 +55,18 @@ python chilam_agent.py ping
 （Windows PowerShell 若无 `curl.exe` 可用 `Invoke-WebRequest {base}/agent/client.py -OutFile chilam_agent.py`）
 
 如果用户提供了 API Key，设置环境变量 `CHILAM_AGENT_API_KEY=<KEY>` 或命令追加 `--api-key <KEY>`。
-下载完成后即可随时调用：
-- `python chilam_agent.py regime`（今日市场体制与四维接力温度）
-- `python chilam_agent.py pools --limit 15`（题材归因、连板天梯与 6 大战法池）
-- `python chilam_agent.py abnormal --symbol 300703`（异动红线精确推演）
-- `python chilam_agent.py dossier --symbol 002242`（个股全息研报包）
-- `python chilam_agent.py backtest --pool rps --up-min 45 --horizons 1,3,5`（分体制事件研究回测）
+**强烈建议追加 `--format md`**（直接输出精简 Markdown 摘要，省去自己写 Python 脚本解析大 JSON，避免语法报错并节省 Token）：
+- `python chilam_agent.py workflow --type daily_review --format md`（**一键并发盘后/盘中复盘**：同时拉齐体制+主线池+哨兵）
+- `python chilam_agent.py workflow --type stock_deep_dive --symbol 002242 --format md`（**一键并发个股深研**：档案+异动+新闻公告+基本面估值）
+- `python chilam_agent.py workflow --type pool_audit --pool rps --format md`（**一键策略池反幸存者偏差审计**）
+- `python chilam_agent.py regime --format md`（今日市场体制与四维接力温度）
+- `python chilam_agent.py pools --limit 15 --format md`（题材归因、连板天梯与 6 大战法池）
+- `python chilam_agent.py abnormal --symbol 300703 --format md`（异动红线精确推演）
+- `python chilam_agent.py dossier --symbol 002242 --format md`（个股全息研报包）
+- `python chilam_agent.py backtest --pool rps --up-min 45 --horizons 1,3,5 --format md`（分体制事件研究回测）
 - `python chilam_agent.py watch --watchlist 300703,002242 --rule "300703:above=19.5,below=17.2"`（半实时盘中看盘哨兵；加 `--loop 300 --exit-on-alert` 可后台零 Token 盯盘，仅触警时退出唤醒你！）
-- `python chilam_agent.py news --query "半导体"` 或 `--symbol 002242`（实时快讯 + 7日滚动新闻 + 官方公告 + 零幻觉行情联动接地）
-- `python chilam_agent.py fundamental --symbol 002242`（近8季财报三表/现金流 + 业绩预告 + 3年PE分位带 + 宏观ERP与行业拥挤度）
+- `python chilam_agent.py news --mode digest --hours 24 --format md`（**24小时重要宏观与盘后催化摘要**；也支持 `--query "半导体"` 或 `--symbol 002242`）
+- `python chilam_agent.py fundamental --symbol 002242 --format md`（近8季财报三表/现金流 + 业绩预告 + 3年PE分位带 + 宏观ERP与行业拥挤度）
 - `python chilam_agent.py lint --text "你的研报草稿"`（反幻觉与纪律质检）
 
 > 若你是 OpenAI / DeepSeek Function-Calling Harness，也可以直接拉取 `{base}/api/agent/v1/tools.json`（取 `openai_tools` 字段），并把所有工具调用 POST 到 `{base}/api/agent/v1/call/{{tool_name}}`。
@@ -149,6 +153,7 @@ def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="Chilam Club Agent Client (Zero-Dependency)")
     p.add_argument("--base-url", default=os.environ.get("CHILAM_BASE_URL", DEFAULT_BASE_URL))
     p.add_argument("--api-key", default=os.environ.get("CHILAM_AGENT_API_KEY", ""))
+    p.add_argument("--format", choices=("json", "md"), default="json", help="Output format: json (default) or compact md")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sub.add_parser("ping", help="Verify connection and list available tools")
@@ -208,9 +213,11 @@ def main(argv=None) -> int:
     p_watch.add_argument("--loop", type=int, default=0, help="Poll interval in seconds (e.g. 300 for 5-min watch)")
     p_watch.add_argument("--exit-on-alert", action="store_true", help="Exit immediately when should_wake_agent is true")
 
-    p_news = sub.add_parser("news", help="Live fast news, 7d archive, official notices & catalyst-to-market grounding")
+    p_news = sub.add_parser("news", help="Live fast news, 24h digest, 7d archive, official notices & catalyst grounding")
     p_news.add_argument("--query", default=None)
     p_news.add_argument("--symbol", default=None)
+    p_news.add_argument("--mode", choices=("auto", "digest"), default="auto", help="'digest' returns top 24h macro/postmarket catalysts")
+    p_news.add_argument("--hours", type=int, default=24, help="Lookback window in hours for digest mode (default 24)")
     p_news.add_argument("--no-ground", action="store_true")
     p_news.add_argument("--limit", type=int, default=15)
 
@@ -219,6 +226,12 @@ def main(argv=None) -> int:
     p_fund.add_argument("--pe-years", type=int, default=3)
     p_fund.add_argument("--no-macro", action="store_true")
     p_fund.add_argument("--gurus", action="store_true")
+
+    p_wf = sub.add_parser("workflow", help="One-shot parallel research workflow (daily_review / stock_deep_dive / pool_audit)")
+    p_wf.add_argument("--type", dest="wf_type", choices=("daily_review", "stock_deep_dive", "pool_audit"), default="daily_review")
+    p_wf.add_argument("--symbol", default=None)
+    p_wf.add_argument("--pool", default="rps")
+    p_wf.add_argument("--watchlist", default="")
 
     ns = p.parse_args(argv)
     base, key = ns.base_url.strip(), ns.api_key.strip()
@@ -280,17 +293,71 @@ def main(argv=None) -> int:
                 time.sleep(max(ns.loop, 15))
     elif ns.cmd == "news":
         out = _http_json("POST", "/api/agent/v1/call/get_news_and_catalysts",
-                         {{"query": ns.query, "symbol": ns.symbol, "auto_ground": not ns.no_ground, "limit": ns.limit}},
+                         {{"query": ns.query, "symbol": ns.symbol, "mode": ns.mode, "hours": ns.hours,
+                           "auto_ground": not ns.no_ground, "limit": ns.limit}},
                          base_url=base, api_key=key)
     elif ns.cmd == "fundamental":
         out = _http_json("POST", "/api/agent/v1/call/get_fundamental_valuation",
                          {{"symbol": ns.symbol, "pe_years": ns.pe_years, "include_macro": not ns.no_macro, "include_gurus": ns.gurus}},
                          base_url=base, api_key=key)
+    elif ns.cmd == "workflow":
+        wl = [x.strip() for x in ns.watchlist.split(",") if x.strip()]
+        out = _http_json("POST", "/api/agent/v1/call/run_research_workflow",
+                         {{"workflow": ns.wf_type, "symbol": ns.symbol, "pool": ns.pool, "watchlist": wl}},
+                         base_url=base, api_key=key)
     else:
         return 2
 
-    print(json.dumps(out, ensure_ascii=False, indent=2))
+    if ns.format == "md":
+        print(_render_md(ns.cmd, out))
+    else:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
+
+
+def _render_md(cmd: str, payload: dict) -> str:
+    """Compact Markdown renderer so Agents don't need to write ad-hoc Python JSON parsers."""
+    meta = payload.get("meta") if isinstance(payload, dict) else None
+    data = payload.get("data") if isinstance(payload, dict) and "data" in payload else payload
+    lines = [f"### Chilam Club `{{cmd}}`"]
+    if isinstance(meta, dict):
+        lines.append(
+            f"- **trade_date**: `{{meta.get('trade_date')}}` | **asof**: `{{meta.get('asof')}}` | "
+            f"**freshness**: `{{meta.get('freshness_verdict')}}` | **quality**: `{{meta.get('data_quality')}}`"
+        )
+        if meta.get("agent_warning"):
+            lines.append(f"> {{meta['agent_warning']}}")
+    def _emit(obj, depth=0):
+        indent = "  " * depth
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                if v is None or v == [] or v == {{}}:
+                    continue
+                if isinstance(v, (str, int, float, bool)):
+                    lines.append(f"{{indent}}- **{{k}}**: {{v}}")
+                elif isinstance(v, list):
+                    if all(isinstance(x, (str, int, float, bool)) for x in v):
+                        lines.append(f"{{indent}}- **{{k}}**: {{', '.join(str(x) for x in v[:12])}}")
+                    else:
+                        lines.append(f"{{indent}}- **{{k}}** ({{len(v)}}项):")
+                        for item in v[:8]:
+                            if isinstance(item, dict):
+                                flat = " | ".join(f"{{ik}}={{iv}}" for ik, iv in list(item.items())[:7] if iv not in (None, "", [], {{}}))
+                                lines.append(f"{{indent}}  - {{flat}}")
+                            else:
+                                lines.append(f"{{indent}}  - {{item}}")
+                elif isinstance(v, dict) and depth < 2:
+                    lines.append(f"{{indent}}- **{{k}}**:")
+                    _emit(v, depth + 1)
+                else:
+                    lines.append(f"{{indent}}- **{{k}}**: {{json.dumps(v, ensure_ascii=False)[:220]}}")
+        elif isinstance(obj, list):
+            for item in obj[:10]:
+                lines.append(f"{{indent}}- {{json.dumps(item, ensure_ascii=False)[:220]}}")
+        else:
+            lines.append(f"{{indent}}{{obj}}")
+    _emit(data)
+    return "\\n".join(lines)
 
 
 if __name__ == "__main__":

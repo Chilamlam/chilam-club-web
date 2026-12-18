@@ -88,6 +88,8 @@ def get_news_and_catalysts(
     ground_concepts: list[str] | None = None,
     auto_ground: bool = True,
     limit: int = 15,
+    mode: str = "auto",
+    hours: int = 24,
 ) -> dict[str, Any]:
     """Unified News, Official Notices & Catalyst-to-Market Grounding tool.
 
@@ -113,10 +115,12 @@ def get_news_and_catalysts(
                 kw_list.append(part)
 
     fast_news_block: dict[str, Any] | None = None
+    digest_block: dict[str, Any] | None = None
     rolling_search_block: dict[str, Any] | None = None
     stock_news_block: dict[str, Any] | None = None
     notices_block: dict[str, Any] | None = None
     grounding_block: dict[str, Any] | None = None
+    mode_norm = str(mode or "auto").strip().lower()
 
     # 1. Stock-specific 7d news & exchange official notices
     ts_code = ""
@@ -204,6 +208,13 @@ def get_news_and_catalysts(
     except Exception as exc:
         fast_news_block = {"error": str(exc)}
 
+    # 2.5 High-impact N-hour market news digest (always included on digest mode or unfiltered market news scan)
+    if mode_norm == "digest" or (not kw_list and not symbol):
+        try:
+            digest_block = resilient_feeds.get_news_digest(hours=hours, limit=limit)
+        except Exception as exc:
+            digest_block = {"error": str(exc)}
+
     # 3. 7-day rolling news archive search when keywords provided
     if kw_list:
         try:
@@ -258,6 +269,7 @@ def get_news_and_catalysts(
     return agent_core._envelope(
         {
             "fast_news": fast_news_block,
+            "digest_24h": digest_block,
             "rolling_7d_search": rolling_search_block,
             "stock_news_7d": stock_news_block,
             "official_notices": notices_block,

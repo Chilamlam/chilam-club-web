@@ -41,6 +41,14 @@ AGENT_TIERS: dict[str, dict[str, Any]] = {
     "admin": {"label": "管理员", "daily_limit": 99999},
 }
 
+METHODOLOGY_SEARCH_DAILY_LIMITS: dict[str, int] = {
+    "guest": 8,
+    "free": 30,
+    "basic": 200,
+    "pro": 1000,
+    "admin": 99999,
+}
+
 
 def _today_str() -> str:
     return datetime.now(CST).strftime("%Y%m%d")
@@ -205,6 +213,21 @@ def _consume_quota(quota_key: str, tier: str) -> tuple[bool, dict[str, Any]]:
             "daily_limit": limit,
             "remaining": max(0, limit - used - 1),
         }
+
+
+def consume_methodology_search_quota(quota_key: str, tier: str) -> tuple[bool, int, int]:
+    """Rate-limit methodology search separately to prevent bulk scraping of the 181-article KB."""
+    day = _today_str()
+    limit = int(METHODOLOGY_SEARCH_DAILY_LIMITS.get(tier, METHODOLOGY_SEARCH_DAILY_LIMITS["guest"]))
+    mkey = f"meth:{quota_key}"
+    with _quota_lock:
+        data = _read_quota_day(day)
+        used = int(data.get(mkey, 0))
+        if used >= limit:
+            return False, used, limit
+        data[mkey] = used + 1
+        _write_quota_day(day, data)
+        return True, used + 1, limit
 
 
 def authorize_agent_request(request: Request, *, consume_quota: bool = False) -> tuple[dict[str, Any] | None, JSONResponse | None]:
@@ -396,18 +419,31 @@ def record_agent_call(
         now = datetime.now(CST)
         day = now.strftime("%Y%m%d")
         meta = (result or {}).get("meta") if isinstance(result, dict) else None
+        data_obj = (result or {}).get("data") if isinstance(result, dict) else None
+        eff_ok = bool(ok)
+        eff_err = str(error)[:180] if error else None
+        if eff_ok and isinstance(result, dict):
+            if result.get("ok") is False:
+                eff_ok = False
+                eff_err = str(result.get("error") or "result_ok_false")[:180]
+            elif isinstance(data_obj, dict) and data_obj.get("error"):
+                eff_ok = False
+                eff_err = str(data_obj.get("error"))[:180]
+            elif isinstance(meta, dict) and meta.get("data_quality") in ("missing", "invalid_request"):
+                eff_ok = False
+                eff_err = f"data_quality:{meta.get('data_quality')}"
         rec = {
             "ts": now.strftime("%Y-%m-%d %H:%M:%S"),
             "channel": channel,
             "tool": tool,
             "tier": (ctx or {}).get("tier") or "guest",
             "caller": (ctx or {}).get("quota_key") or "guest:anon",
-            "ok": bool(ok),
+            "ok": eff_ok,
             "elapsed_ms": round(float(elapsed_ms), 1),
             "freshness": (meta or {}).get("freshness_verdict") if isinstance(meta, dict) else None,
             "quality": (meta or {}).get("data_quality") if isinstance(meta, dict) else None,
             "args": _summarize_args(args),
-            "error": (str(error)[:180] if error else None),
+            "error": eff_err,
         }
         line = json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n"
         with _audit_lock:

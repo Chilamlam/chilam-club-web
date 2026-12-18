@@ -242,6 +242,111 @@ def search_rolling_7d_news(keywords: list[str], limit: int = 15) -> dict[str, An
     }
 
 
+_DIGEST_HIGH_IMPACT_KEYWORDS: tuple[tuple[str, int, str], ...] = (
+    ("中央经济工作会议", 5, "宏观政策"),
+    ("政治局", 5, "宏观政策"),
+    ("国务院", 4, "宏观政策"),
+    ("证监会", 4, "监管政策"),
+    ("央行", 4, "货币政策"),
+    ("人民银行", 4, "货币政策"),
+    ("降准", 5, "货币政策"),
+    ("降息", 5, "货币政策"),
+    ("LPR", 4, "货币政策"),
+    ("财政部", 4, "财政政策"),
+    ("发改委", 3, "产业政策"),
+    ("工信部", 3, "产业政策"),
+    ("美联储", 4, "海外宏观"),
+    ("日本央行", 4, "海外宏观"),
+    ("欧洲央行", 3, "海外宏观"),
+    ("加息", 4, "海外宏观"),
+    ("关税", 4, "贸易政策"),
+    ("出口管制", 4, "地缘科技"),
+    ("制裁", 3, "地缘科技"),
+    ("稳市", 4, "市场政策"),
+    ("平准", 4, "市场政策"),
+    ("回购", 2, "公司事件"),
+    ("并购", 3, "并购重组"),
+    ("重组", 3, "并购重组"),
+    ("业绩预告", 3, "财报业绩"),
+    ("涨价", 3, "行业景气"),
+    ("订单", 2, "行业景气"),
+    ("中标", 2, "行业景气"),
+    ("算力", 2, "科技主线"),
+    ("半导体", 2, "科技主线"),
+    ("芯片", 2, "科技主线"),
+    ("机器人", 2, "科技主线"),
+    ("固态电池", 2, "新能源"),
+    ("AI", 2, "科技主线"),
+    ("ETF", 2, "资金动向"),
+    ("A股", 2, "市场动态"),
+)
+
+
+def get_news_digest(hours: int = 24, limit: int = 15) -> dict[str, Any]:
+    """Build a deduplicated, impact-ranked digest of market-moving news over the last N hours."""
+    hrs = min(max(int(hours or 24), 1), 168)
+    lim = min(max(int(limit or 15), 1), 40)
+    cutoff = (datetime.now(CST) - timedelta(hours=hrs)).strftime("%Y-%m-%d %H:%M:%S")
+    items, total_cnt, updated_at = _merge_news_pool()
+
+    scored: list[tuple[int, str, dict[str, Any]]] = []
+    seen_titles: set[str] = set()
+    window_total = 0
+
+    for row in items:
+        t = str(row.get("time") or "")
+        if t and t < cutoff:
+            continue
+        window_total += 1
+        title = str(row.get("title") or "").strip()
+        summary = str(row.get("summary") or "").strip()
+        norm_t = "".join(ch for ch in (title or summary[:30]) if ch.isalnum())[:24].casefold()
+        if norm_t and norm_t in seen_titles:
+            continue
+
+        blob = f"{title} {summary}"
+        score = 0
+        tags: list[str] = []
+        lv = str(row.get("level") or row.get("importance") or "").lower()
+        if lv in ("1", "2", "high", "important", "red", "top"):
+            score += 3
+        for kw, wt, cat in _DIGEST_HIGH_IMPACT_KEYWORDS:
+            if kw.casefold() in blob.casefold():
+                score += wt
+                if cat not in tags:
+                    tags.append(cat)
+        if score <= 0:
+            continue
+        if norm_t:
+            seen_titles.add(norm_t)
+        scored.append((
+            score,
+            t,
+            {
+                "time": t,
+                "title": title,
+                "content": summary[:200],
+                "source": row.get("source"),
+                "impact_score": score,
+                "impact_tags": tags[:4],
+            },
+        ))
+
+    scored.sort(key=lambda x: (-x[0], x[1]), reverse=False)
+    # Sort by descending score, then descending time
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    top_items = [x[2] for x in scored[:lim]]
+    return {
+        "hours": hrs,
+        "cutoff_time": cutoff,
+        "archive_count": total_cnt,
+        "window_total": window_total,
+        "updated_at": updated_at,
+        "count": len(top_items),
+        "items": top_items,
+    }
+
+
 def search_news_smart(
     query: str = "",
     extra_keywords: list[str] | None = None,

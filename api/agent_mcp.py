@@ -131,7 +131,7 @@ def _render_llms_txt(base_url: str = "https://chilam.club") -> str:
         f"- **OpenAI / DeepSeek Function-Calling Tool Schema**: `{base}/api/agent/v1/tools.json`",
         f"- **Unified Tool Call Endpoint**: `POST {base}/api/agent/v1/call/{{tool_name}}`",
         "",
-        "## 核心工具清单（9 个高信噪比工具）",
+        f"## 核心工具清单（{len(agent_core.TOOL_SPECS)} 个高信噪比工具）",
     ]
     for spec in agent_core.TOOL_SPECS:
         lines.append(f"- `{spec['name']}`: {spec['description']}")
@@ -296,10 +296,23 @@ async def _handle_single_rpc(msg: dict[str, Any], base_url: str, ctx: dict[str, 
 
     if method == "tools/call":
         name = str(params.get("name") or "")
-        arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+        arguments = dict(params.get("arguments")) if isinstance(params.get("arguments"), dict) else {}
         if name not in agent_core.TOOL_MAP:
             return _rpc_error(req_id, -32602, f"Unknown tool: {name}")
         t0 = time.monotonic()
+        if name == "get_methodology_and_lint":
+            act = str(arguments.get("action") or "search").strip().lower()
+            tier = (ctx or {}).get("tier") or "guest"
+            if act != "lint" and not arguments.get("draft_text"):
+                ok_m, used_m, lim_m = agent_auth.consume_methodology_search_quota((ctx or {}).get("quota_key") or "guest:anon", tier)
+                if not ok_m:
+                    err_msg = f"今日方法论检索额度已达上限（{tier} {lim_m} 次/日），登录生成个人 API Key 可提升额度，或改用 action='lint' 质检。"
+                    agent_auth.record_agent_call(channel="mcp", tool=name, ctx=ctx, elapsed_ms=0.5, ok=False, args=arguments, error=err_msg)
+                    return _rpc_result(req_id, {
+                        "content": [{"type": "text", "text": json.dumps({"ok": False, "tool": name, "error": err_msg}, ensure_ascii=False)}],
+                        "isError": True,
+                    })
+            arguments["_caller_tier"] = tier
         try:
             result = await asyncio.to_thread(agent_core.dispatch_tool, name, arguments)
             agent_auth.record_agent_call(
@@ -467,6 +480,16 @@ async def endpoint_agent_call_tool(request: Request) -> JSONResponse:
         return _json_resp({"ok": False, "error": "Invalid JSON body"}, status_code=400)
 
     t0 = time.monotonic()
+    if name == "get_methodology_and_lint":
+        act = str(args.get("action") or "search").strip().lower()
+        tier = (ctx or {}).get("tier") or "guest"
+        if act != "lint" and not args.get("draft_text"):
+            ok_m, used_m, lim_m = agent_auth.consume_methodology_search_quota((ctx or {}).get("quota_key") or "guest:anon", tier)
+            if not ok_m:
+                err_msg = f"今日方法论检索额度已达上限（{tier} {lim_m} 次/日），登录生成个人 API Key 可提升额度，或改用 action='lint' 质检。"
+                agent_auth.record_agent_call(channel="rest_call", tool=name, ctx=ctx, elapsed_ms=0.5, ok=False, args=args, error=err_msg)
+                return _json_resp({"ok": False, "tool": name, "error": err_msg}, status_code=429)
+        args = {**args, "_caller_tier": tier}
     try:
         res = await asyncio.to_thread(agent_core.dispatch_tool, name, args)
         agent_auth.record_agent_call(
@@ -483,29 +506,33 @@ async def endpoint_agent_call_tool(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_market_regime(request: Request) -> JSONResponse:
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     td = request.query_params.get("date") or request.query_params.get("trade_date")
     inc_cap = request.query_params.get("capital", "1") != "0"
+    t0 = time.monotonic()
     res = await asyncio.to_thread(agent_core.get_market_regime, td, inc_cap)
+    agent_auth.record_agent_call(channel="rest", tool="get_market_regime", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args={"trade_date": td})
     return _json_resp(res)
 
 
 async def endpoint_rest_themes_pools(request: Request) -> JSONResponse:
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     td = request.query_params.get("date") or request.query_params.get("trade_date")
     pool = request.query_params.get("pool")
     theme = request.query_params.get("theme")
     limit = int(request.query_params.get("limit", "20") or 20)
+    t0 = time.monotonic()
     res = await asyncio.to_thread(agent_core.get_theme_and_pools, td, pool, theme, limit)
+    agent_auth.record_agent_call(channel="rest", tool="get_theme_and_pools", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args={"trade_date": td, "pool": pool, "theme": theme})
     return _json_resp(res)
 
 
 async def endpoint_rest_abnormal(request: Request) -> JSONResponse:
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     sym = request.query_params.get("symbol")
@@ -514,24 +541,28 @@ async def endpoint_rest_abnormal(request: Request) -> JSONResponse:
     daily_raw = request.query_params.get("assume_daily_chg")
     daily_chg = float(daily_raw) if daily_raw not in (None, "") else None
     inc_cand = request.query_params.get("candidates", "1") != "0"
+    t0 = time.monotonic()
     res = await asyncio.to_thread(agent_core.calc_abnormal_boundary, sym, asof, idx_chg, daily_chg, inc_cand)
+    agent_auth.record_agent_call(channel="rest", tool="calc_abnormal_boundary", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args={"symbol": sym, "asof": asof})
     return _json_resp(res)
 
 
 async def endpoint_rest_stock_dossier(request: Request) -> JSONResponse:
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     sym = request.path_params["symbol"]
     inc_live = request.query_params.get("live", "0") == "1"
     inc_news = request.query_params.get("news", "0") == "1"
     inc_lhb = request.query_params.get("lhb", "0") == "1"
+    t0 = time.monotonic()
     res = await asyncio.to_thread(agent_core.get_stock_dossier, sym, inc_live, inc_news, inc_lhb)
+    agent_auth.record_agent_call(channel="rest", tool="get_stock_dossier", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args={"symbol": sym})
     return _json_resp(res)
 
 
 async def endpoint_rest_event_study(request: Request) -> JSONResponse:
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     try:
@@ -539,33 +570,56 @@ async def endpoint_rest_event_study(request: Request) -> JSONResponse:
         args = json.loads(raw.decode("utf-8")) if raw.strip() else {}
     except Exception:
         return _json_resp({"ok": False, "error": "Invalid JSON body"}, status_code=400)
-    res = await asyncio.to_thread(agent_core.dispatch_tool, "run_pool_event_study", args if isinstance(args, dict) else {})
+    args_d = args if isinstance(args, dict) else {}
+    t0 = time.monotonic()
+    res = await asyncio.to_thread(agent_core.dispatch_tool, "run_pool_event_study", args_d)
+    agent_auth.record_agent_call(channel="rest", tool="run_pool_event_study", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args=args_d)
     return _json_resp(res)
 
 
 async def endpoint_rest_methodology(request: Request) -> JSONResponse:
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
+    tier = (ctx or {}).get("tier") or "guest"
     if request.method == "POST":
         try:
             args = await request.json()
         except Exception:
             return _json_resp({"ok": False, "error": "Invalid JSON body"}, status_code=400)
-        res = await asyncio.to_thread(agent_core.dispatch_tool, "get_methodology_and_lint", args if isinstance(args, dict) else {})
+        args_d = dict(args) if isinstance(args, dict) else {}
+        act = str(args_d.get("action") or "search").strip().lower()
+        if act != "lint" and not args_d.get("draft_text"):
+            ok_m, _, lim_m = agent_auth.consume_methodology_search_quota((ctx or {}).get("quota_key") or "guest:anon", tier)
+            if not ok_m:
+                err_msg = f"今日方法论检索额度已达上限（{tier} {lim_m} 次/日），登录生成个人 API Key 可提升额度。"
+                agent_auth.record_agent_call(channel="rest", tool="get_methodology_and_lint", ctx=ctx, elapsed_ms=0.5, ok=False, args=args_d, error=err_msg)
+                return _json_resp({"ok": False, "error": err_msg}, status_code=429)
+        args_d["_caller_tier"] = tier
+        t0 = time.monotonic()
+        res = await asyncio.to_thread(agent_core.dispatch_tool, "get_methodology_and_lint", args_d)
+        agent_auth.record_agent_call(channel="rest", tool="get_methodology_and_lint", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args=args_d)
         return _json_resp(res)
+    ok_m, _, lim_m = agent_auth.consume_methodology_search_quota((ctx or {}).get("quota_key") or "guest:anon", tier)
+    if not ok_m:
+        err_msg = f"今日方法论检索额度已达上限（{tier} {lim_m} 次/日），登录生成个人 API Key 可提升额度。"
+        agent_auth.record_agent_call(channel="rest", tool="get_methodology_and_lint", ctx=ctx, elapsed_ms=0.5, ok=False, args={"action": "search"}, error=err_msg)
+        return _json_resp({"ok": False, "error": err_msg}, status_code=429)
     args = {
         "action": "search",
         "query": request.query_params.get("q") or request.query_params.get("query"),
         "style": request.query_params.get("style"),
         "limit": int(request.query_params.get("limit", "5") or 5),
+        "_caller_tier": tier,
     }
+    t0 = time.monotonic()
     res = await asyncio.to_thread(agent_core.dispatch_tool, "get_methodology_and_lint", args)
+    agent_auth.record_agent_call(channel="rest", tool="get_methodology_and_lint", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args=args)
     return _json_resp(res)
 
 
 async def endpoint_rest_intraday_watch(request: Request) -> JSONResponse:
-    auth_err = _check_agent_auth(request)
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
         return auth_err
     if request.method == "POST":
@@ -574,7 +628,10 @@ async def endpoint_rest_intraday_watch(request: Request) -> JSONResponse:
             args = json.loads(raw.decode("utf-8")) if raw.strip() else {}
         except Exception:
             return _json_resp({"ok": False, "error": "Invalid JSON body"}, status_code=400)
-        res = await asyncio.to_thread(agent_core.dispatch_tool, "get_intraday_watch", args if isinstance(args, dict) else {})
+        args_d = args if isinstance(args, dict) else {}
+        t0 = time.monotonic()
+        res = await asyncio.to_thread(agent_core.dispatch_tool, "get_intraday_watch", args_d)
+        agent_auth.record_agent_call(channel="rest", tool="get_intraday_watch", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args=args_d)
         return _json_resp(res)
     qp = request.query_params
     args: dict[str, Any] = {
@@ -592,7 +649,9 @@ async def endpoint_rest_intraday_watch(request: Request) -> JSONResponse:
     ):
         if qp.get(qk) not in (None, ""):
             args[ak] = float(qp[qk])
+    t0 = time.monotonic()
     res = await asyncio.to_thread(agent_core.dispatch_tool, "get_intraday_watch", args)
+    agent_auth.record_agent_call(channel="rest", tool="get_intraday_watch", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args=args)
     return _json_resp(res)
 
 
@@ -611,7 +670,7 @@ async def endpoint_web_agent_status(request: Request) -> JSONResponse:
             "tiers": agent_auth.AGENT_TIERS,
             "keys": [],
             "key_table_ready": False,
-            "key_note": "登录后可生成个人专属密钥，享更高每日调用额度（免费 120 / 基础会员 600 / 专业版 3000 次/日）；未登录也可先用下方体验指令直接测试。",
+            "key_note": "登录后可生成个人专属密钥，享更高每日调用额度（免费 200 / 基础会员 600 / 专业版 3000 次/日）及完整方法论检索；未登录也可先用下方体验指令直接测试。",
             "onboarding": agent_onboarding._make_onboarding_prompts(base_url),
             "mcp_url": f"{base_url}/mcp",
             "setup_url": f"{base_url}/agent-setup.md",
@@ -672,6 +731,8 @@ async def endpoint_rest_news_catalysts(request: Request) -> JSONResponse:
         "query": qp.get("q") or qp.get("query"),
         "keywords": qp.get("keywords"),
         "symbol": qp.get("symbol"),
+        "mode": qp.get("mode") or "auto",
+        "hours": int(qp.get("hours", "24") or 24),
         "auto_ground": qp.get("ground", "1") != "0",
         "limit": int(qp.get("limit", "15") or 15),
     }
