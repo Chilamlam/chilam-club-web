@@ -8,12 +8,30 @@ import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { EChart } from './EChart'
 import { StockNewsModal } from './StockNewsModal'
 import { StockAiPanel } from './StockAiPanel'
+import {
+  buildKlineChartOption,
+  loadChartPrefs,
+  saveChartPrefs,
+  subscribeChartPrefs,
+  type ChartPrefs,
+  type MainIndicator,
+  type SubIndicator,
+} from '../lib/techIndicators'
 
 export function StockDrawer() {
   const { user, drawerSymbol, closeStock, isWatched, toggleWatchlist, addNote, getStockAi, runStockAi } = useApp()
   const navigate = useNavigate()
   const [period, setPeriod] = useState<'day' | 'week' | 'm30'>('day')
   const [showChan, setShowChan] = useState(true)
+  const [chartPrefs, setChartPrefs] = useState<ChartPrefs>(() => loadChartPrefs())
+
+  useEffect(() => subscribeChartPrefs(setChartPrefs), [])
+
+  const updateDrawerPrefs = (patch: Partial<ChartPrefs>) => {
+    const next = { ...chartPrefs, ...patch }
+    setChartPrefs(next)
+    saveChartPrefs(next)
+  }
   const [data, setData] = useState<any>(null)
   const [liveTick, setLiveTick] = useState<{ price?: number; pct_chg?: number; quote_time?: string } | null>(null)
   const [loading, setLoading] = useState(false)
@@ -78,63 +96,15 @@ export function StockDrawer() {
 
   const klineOption = useMemo(() => {
     const bars: any[] = data?.kline?.bars || []
-    if (!bars.length) return null
-    const slice = bars.slice(-90)
-    const dates = slice.map((b) => b.date)
-    const ohlc = slice.map((b) => [b.open, b.close, b.low, b.high])
-    const closes = slice.map((b) => b.close)
-    const ma = (n: number) =>
-      closes.map((_, i) => {
-        if (i < n - 1) return null
-        const sum = closes.slice(i - n + 1, i + 1).reduce((a, b) => a + (b || 0), 0)
-        return Number((sum / n).toFixed(3))
-      })
-
-    const dateSet = new Set(dates)
-    const markLineData: any[] = []
-    const markAreaData: any[] = []
-
-    if (showChan && data?.kline?.tech) {
-      for (const s of data.kline.tech.strokes || []) {
-        if (dateSet.has(s.start_date) && dateSet.has(s.end_date)) {
-          markLineData.push([
-            { coord: [s.start_date, s.start_price] },
-            { coord: [s.end_date, s.end_price] },
-          ])
-        }
-      }
-      for (const pv of data.kline.tech.pivots || []) {
-        if (dateSet.has(pv.start_date) && dateSet.has(pv.end_date)) {
-          markAreaData.push([
-            { coord: [pv.start_date, pv.zd], itemStyle: { color: 'rgba(217, 119, 6, 0.13)', borderColor: '#d97706', borderWidth: 1 } },
-            { coord: [pv.end_date, pv.zg] },
-          ])
-        }
-      }
-    }
-
-    return {
-      animation: false,
-      grid: { left: 48, right: 16, top: 20, bottom: 28 },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
-      xAxis: { type: 'category', data: dates, axisLabel: { fontSize: 10, color: '#66758f' } },
-      yAxis: { scale: true, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.16)' } }, axisLabel: { fontSize: 10, color: '#66758f' } },
-      series: [
-        {
-          name: 'K线',
-          type: 'candlestick',
-          data: ohlc,
-          itemStyle: { color: '#d83a52', color0: '#16896a', borderColor: '#d83a52', borderColor0: '#16896a' },
-          markLine: markLineData.length
-            ? { symbol: ['none', 'none'], silent: true, lineStyle: { color: '#2563eb', width: 1.4, type: 'solid' }, data: markLineData }
-            : undefined,
-          markArea: markAreaData.length ? { silent: true, data: markAreaData } : undefined,
-        },
-        { name: 'MA5', type: 'line', data: ma(5), smooth: false, showSymbol: false, lineStyle: { width: 1, color: '#f59e0b' } },
-        { name: 'MA20', type: 'line', data: ma(20), smooth: false, showSymbol: false, lineStyle: { width: 1.2, color: '#8b5cf6' } },
-      ],
-    }
-  }, [data, showChan])
+    return buildKlineChartOption({
+      bars,
+      tech: data?.kline?.tech,
+      prefs: chartPrefs,
+      showChan,
+      showDinapoli: false,
+      compact: true,
+    })
+  }, [data, chartPrefs, showChan])
 
   if (!drawerSymbol) return null
 
@@ -386,12 +356,39 @@ export function StockDrawer() {
               </label>
             </div>
 
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+              <div className="flex gap-0.5 p-0.5 rounded-lg bg-[var(--bg-muted)]">
+                {([['ma', 'MA'], ['bbiboll', 'BBIBOLL'], ['boll', 'BOLL']] as Array<[MainIndicator, string]>).map(([m, lbl]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => updateDrawerPrefs({ main: m })}
+                    className={`px-2 py-0.5 rounded font-semibold ${chartPrefs.main === m ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-muted)]'}`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              <div className="flex gap-0.5 p-0.5 rounded-lg bg-[var(--bg-muted)]">
+                {([['macd', 'MACD'], ['kdj', 'KDJ'], ['none', '无副图']] as Array<[SubIndicator, string]>).map(([s, lbl]) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => updateDrawerPrefs({ sub: s })}
+                    className={`px-2 py-0.5 rounded font-semibold ${chartPrefs.sub === s ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-muted)]'}`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {loading ? (
               <div className="h-[240px] flex items-center justify-center text-xs text-[var(--text-muted)]">
                 正在加载前复权 K 线与结构识别…
               </div>
             ) : klineOption ? (
-              <EChart option={klineOption} height={240} />
+              <EChart option={klineOption} height={chartPrefs.sub === 'none' ? 240 : 320} />
             ) : (
               <div className="h-[180px] flex items-center justify-center text-xs text-[var(--text-muted)] bg-[var(--bg-subtle)] rounded-lg">
                 暂未获取到该标的外部实时 K 线（本地离线或接口限流）

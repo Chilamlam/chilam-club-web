@@ -1409,7 +1409,7 @@ def get_stock_detail(symbol: str, period: str = "day", with_tech: bool = True) -
             live_q = fetch_live_quote(code)
 
     hit = hits.get(code) or {"badges": [], "themes": [], "reasons": [], "pools": []}
-    kline = fetch_kline_and_tech(code or raw, period=period, count=220, with_tech=with_tech)
+    kline = fetch_kline_and_tech(code or raw, period=period, count=280, with_tech=with_tech)
 
     return sanitize({
         "code": code or raw,

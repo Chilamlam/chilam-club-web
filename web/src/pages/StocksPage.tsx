@@ -10,6 +10,17 @@ import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { StockScreener } from '../components/StockScreener'
 import { StockSymbolInput } from '../components/StockSymbolInput'
 import { matchesQuery } from '../lib/pinyinMatch'
+import {
+  buildKlineChartOption,
+  loadChartPrefs,
+  MA_PRESETS,
+  sanitizeMaPeriods,
+  saveChartPrefs,
+  subscribeChartPrefs,
+  type ChartPrefs,
+  type MainIndicator,
+  type SubIndicator,
+} from '../lib/techIndicators'
 
 const TABS = ['ladder', 'filter', 'screener', 'pools', 'abnormal', 'tech'] as const
 type TabKey = (typeof TABS)[number]
@@ -53,6 +64,30 @@ export function StocksPage() {
   const [techPeriod, setTechPeriod] = useState<'day' | 'week' | 'month' | 'm30' | 'm60'>('day')
   const [showChan, setShowChan] = useState(true)
   const [showDinapoli, setShowDinapoli] = useState(true)
+  const [chartPrefs, setChartPrefs] = useState<ChartPrefs>(() => loadChartPrefs())
+  const [showMaEditor, setShowMaEditor] = useState(false)
+  const [maDraft, setMaDraft] = useState(() => loadChartPrefs().maPeriods.join(','))
+
+  useEffect(() => subscribeChartPrefs((next) => {
+    setChartPrefs(next)
+    setMaDraft(next.maPeriods.join(','))
+  }), [])
+
+  const updateChartPrefs = (patch: Partial<ChartPrefs>) => {
+    const next: ChartPrefs = { ...chartPrefs, ...patch }
+    setChartPrefs(next)
+    saveChartPrefs(next)
+  }
+
+  const applyMaDraft = (raw: string) => {
+    const nums = raw
+      .split(/[,，\s/]+/)
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n))
+    const cleaned = sanitizeMaPeriods(nums)
+    setMaDraft(cleaned.join(','))
+    updateChartPrefs({ main: 'ma', maPeriods: cleaned })
+  }
   const [techData, setTechData] = useState<any>(null)
   const [techLoading, setTechLoading] = useState(false)
 
@@ -126,87 +161,15 @@ export function StocksPage() {
 
   const techChartOption = useMemo(() => {
     const bars: any[] = techData?.kline?.bars || []
-    if (!bars.length) return null
-    const dates = bars.map((b) => b.date)
-    const ohlc = bars.map((b) => [b.open, b.close, b.low, b.high])
-    const vols = bars.map((b) => ({
-      value: b.vol || 0,
-      itemStyle: { color: (b.close ?? 0) >= (b.open ?? 0) ? 'rgba(216,58,82,0.45)' : 'rgba(22,137,106,0.45)' },
-    }))
-    const closes = bars.map((b) => b.close)
-    const ma = (n: number) =>
-      closes.map((_, i) => (i < n - 1 ? null : Number((closes.slice(i - n + 1, i + 1).reduce((a, b) => a + (b || 0), 0) / n).toFixed(3))))
-
-    const dateSet = new Set(dates)
-    const markLineData: any[] = []
-    const markAreaData: any[] = []
-    const tech = techData?.kline?.tech
-
-    if (showChan && tech) {
-      for (const s of tech.strokes || []) {
-        if (dateSet.has(s.start_date) && dateSet.has(s.end_date)) {
-          markLineData.push([{ coord: [s.start_date, s.start_price] }, { coord: [s.end_date, s.end_price] }])
-        }
-      }
-      for (const pv of tech.pivots || []) {
-        if (dateSet.has(pv.start_date) && dateSet.has(pv.end_date)) {
-          markAreaData.push([
-            { coord: [pv.start_date, pv.zd], itemStyle: { color: 'rgba(217,119,6,0.13)', borderColor: '#d97706', borderWidth: 1 } },
-            { coord: [pv.end_date, pv.zg] },
-          ])
-        }
-      }
-    }
-    if (showDinapoli && tech?.levels?.length) {
-      for (const lv of tech.levels.slice(0, 6)) {
-        if (lv.price) {
-          markLineData.push({
-            yAxis: lv.price,
-            name: lv.label,
-            lineStyle: { color: '#6366f1', type: 'dashed', width: 1 },
-            label: { formatter: `${lv.label} ${fmtNum(lv.price, 2)}`, fontSize: 10, color: '#4f46e5' },
-          })
-        }
-      }
-    }
-
-    return {
-      animation: false,
-      tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
-      legend: { top: 0, textStyle: { fontSize: 11, color: '#66758f' } },
-      axisPointer: { link: [{ xAxisIndex: 'all' }] },
-      grid: [
-        { left: 56, right: 20, top: 32, height: '62%' },
-        { left: 56, right: 20, top: '76%', height: '14%' },
-      ],
-      xAxis: [
-        { type: 'category', data: dates, axisLabel: { show: false } },
-        { type: 'category', gridIndex: 1, data: dates, axisLabel: { fontSize: 10, color: '#66758f' } },
-      ],
-      yAxis: [
-        { scale: true, splitLine: { lineStyle: { color: 'rgba(148,163,184,0.16)' } }, axisLabel: { fontSize: 10, color: '#66758f' } },
-        { scale: true, gridIndex: 1, splitNumber: 2, axisLabel: { show: false }, splitLine: { show: false } },
-      ],
-      dataZoom: [
-        { type: 'inside', xAxisIndex: [0, 1], start: 45, end: 100 },
-        { type: 'slider', xAxisIndex: [0, 1], top: '93%', height: 16, start: 45, end: 100 },
-      ],
-      series: [
-        {
-          name: 'K线',
-          type: 'candlestick',
-          data: ohlc,
-          itemStyle: { color: '#d83a52', color0: '#16896a', borderColor: '#d83a52', borderColor0: '#16896a' },
-          markLine: markLineData.length ? { symbol: ['none', 'none'], silent: true, lineStyle: { color: '#2563eb', width: 1.5 }, data: markLineData } : undefined,
-          markArea: markAreaData.length ? { silent: true, data: markAreaData } : undefined,
-        },
-        { name: 'MA5', type: 'line', data: ma(5), showSymbol: false, lineStyle: { width: 1, color: '#f59e0b' } },
-        { name: 'MA20', type: 'line', data: ma(20), showSymbol: false, lineStyle: { width: 1.3, color: '#8b5cf6' } },
-        { name: 'MA60', type: 'line', data: ma(60), showSymbol: false, lineStyle: { width: 1.3, color: '#0ea5e9' } },
-        { name: '成交量', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: vols },
-      ],
-    }
-  }, [techData, showChan, showDinapoli])
+    return buildKlineChartOption({
+      bars,
+      tech: techData?.kline?.tech,
+      prefs: chartPrefs,
+      showChan,
+      showDinapoli,
+      compact: false,
+    })
+  }, [techData, chartPrefs, showChan, showDinapoli])
 
   const selectedPoolObj = (data?.strategy_pools || []).find((p: any) => p.key === activePool)
 
@@ -1311,10 +1274,140 @@ export function StocksPage() {
 
             <StockAiPanel code={techData?.code || techSymbol} name={techData?.name || techSymbol} />
 
+            {/* Indicator Toolbar: Main Overlay (Custom MA / BBIBOLL / BOLL) + Sub Pane (VOL + MACD / KDJ) */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold text-[var(--text-muted)]">主图</span>
+                <div className="flex gap-0.5 p-0.5 rounded-lg bg-[var(--bg-muted)]">
+                  {([
+                    ['ma', 'MA 均线'],
+                    ['bbiboll', 'BBIBOLL 多空布林'],
+                    ['boll', 'BOLL 布林'],
+                    ['none', '纯K线'],
+                  ] as Array<[MainIndicator, string]>).map(([m, lbl]) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => updateChartPrefs({ main: m })}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        chartPrefs.main === m
+                          ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+
+                {chartPrefs.main === 'ma' && (
+                  <button
+                    type="button"
+                    onClick={() => setShowMaEditor((v) => !v)}
+                    className="px-2 py-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:border-[var(--accent)] text-[11px] font-mono text-[var(--text-secondary)]"
+                    title="点击自定义均线周期（本地自动记忆）"
+                  >
+                    MA({chartPrefs.maPeriods.join('/')}) · {showMaEditor ? '收起' : '自定义'}
+                  </button>
+                )}
+
+                {chartPrefs.main === 'bbiboll' && (
+                  <div className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] tabular-nums">
+                    <span>N</span>
+                    <input
+                      type="number"
+                      min={3}
+                      max={60}
+                      value={chartPrefs.bbibollN}
+                      onChange={(e) => updateChartPrefs({ bbibollN: Math.max(3, Math.min(60, Number(e.target.value) || 11)) })}
+                      className="w-12 px-1.5 py-0.5 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] text-center font-mono"
+                    />
+                    <span>M</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={20}
+                      step={0.5}
+                      value={chartPrefs.bbibollM}
+                      onChange={(e) => updateChartPrefs({ bbibollM: Math.max(1, Math.min(20, Number(e.target.value) || 6)) })}
+                      className="w-12 px-1.5 py-0.5 rounded border border-[var(--border-strong)] bg-[var(--bg-surface)] text-center font-mono"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-semibold text-[var(--text-muted)]">副图</span>
+                <div className="flex gap-0.5 p-0.5 rounded-lg bg-[var(--bg-muted)]">
+                  {([
+                    ['macd', 'VOL + MACD'],
+                    ['kdj', 'VOL + KDJ'],
+                    ['none', '仅成交量'],
+                  ] as Array<[SubIndicator, string]>).map(([s, lbl]) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => updateChartPrefs({ sub: s })}
+                      className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                        chartPrefs.sub === s
+                          ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {chartPrefs.main === 'ma' && showMaEditor && (
+              <div className="p-3 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-strong)] flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-[var(--text-muted)]">常用预设：</span>
+                  {MA_PRESETS.map((pr) => (
+                    <button
+                      key={pr.label}
+                      type="button"
+                      onClick={() => {
+                        setMaDraft(pr.periods.join(','))
+                        updateChartPrefs({ main: 'ma', maPeriods: pr.periods })
+                      }}
+                      className="px-2 py-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-[11px] font-medium"
+                    >
+                      {pr.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[11px] text-[var(--text-muted)]">自定义周期（逗号分隔，最多5条）：</span>
+                  <input
+                    value={maDraft}
+                    onChange={(e) => setMaDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        applyMaDraft(maDraft)
+                      }
+                    }}
+                    placeholder="如 5,10,20,60,120"
+                    className="w-40 px-2 py-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] font-mono text-xs outline-none focus:border-[var(--accent)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => applyMaDraft(maDraft)}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold"
+                  >
+                    应用
+                  </button>
+                </div>
+              </div>
+            )}
+
             {techLoading ? (
               <div className="h-[440px] flex items-center justify-center text-xs text-[var(--text-muted)]">正在拉取前复权 K 线并计算缠论/帝纳波利结构…</div>
             ) : techChartOption ? (
-              <EChart option={techChartOption} height={440} />
+              <EChart option={techChartOption} height={chartPrefs.sub === 'none' ? 460 : 580} />
             ) : (
               <div className="h-[320px] flex items-center justify-center text-xs text-[var(--text-muted)] bg-[var(--bg-subtle)] rounded-xl">
                 暂未获取到该标的实时 K 线（请检查代码或网络连通性）
