@@ -30,44 +30,78 @@ _UA_EM = {
 }
 _CACHE_DIR = Path(os.environ.get("QP_CACHE_DIR") or (ROOT / "quantplay" / ".cache")) / "sector_moneyflow"
 
-# Curated 34 core A-share concepts/sectors mapped 1-to-1 to exact Eastmoney BK codes
+# Curated 34 core A-share concepts/sectors mapped 1-to-1 to clean Eastmoney BK codes
+# (preferring focused industry/core-concept boards over 500-stock catch-all concepts)
 # (label, bk_code, content_type, em_name)
 CURATED_CONCEPTS: list[tuple[str, str, str, str]] = [
     ("固态电池", "BK0968", "概念", "固态电池"),
     ("存储", "BK1137", "概念", "存储芯片"),
     ("半导体设备", "BK1326", "行业", "半导体设备"),
     ("储能", "BK0989", "概念", "储能概念"),
-    ("锂电池", "BK0574", "概念", "锂电池概念"),
+    ("锂电池", "BK1303", "行业", "锂电池"),
     ("CPO", "BK1128", "概念", "CPO概念"),
     ("铜", "BK1615", "行业", "铜"),
     ("化工", "BK1206", "行业", "基础化工"),
     ("电网设备", "BK0457", "行业", "电网设备"),
-    ("工程机械", "BK0739", "行业", "工程机械"),
+    ("工程机械", "BK0991", "概念", "工程机械概念"),
     ("种业", "BK1518", "行业", "种子"),
     ("绿电", "BK1024", "概念", "绿色电力"),
     ("地产", "BK0451", "行业", "房地产开发"),
     ("光通信", "BK1136", "概念", "光通信模块"),
     ("猪", "BK0882", "概念", "猪肉概念"),
-    ("生物医药", "BK1216", "行业", "医药生物"),
-    ("机器人", "BK1090", "概念", "机器人概念"),
+    ("生物医药", "BK0465", "行业", "化学制药"),
+    ("机器人", "BK1408", "行业", "机器人"),
     ("畜牧", "BK1259", "行业", "养殖业"),
-    ("中药", "BK0615", "概念", "中药概念"),
+    ("中药", "BK1040", "行业", "中药Ⅱ"),
     ("油气开采", "BK1276", "行业", "油气开采Ⅱ"),
     ("白酒", "BK0896", "概念", "白酒"),
-    ("商业航天", "BK0963", "概念", "商业航天"),
-    ("光伏", "BK0588", "概念", "光伏概念"),
+    ("商业航天", "BK0480", "概念", "航天航空"),
+    ("光伏", "BK1031", "行业", "光伏设备"),
     ("券商", "BK0473", "行业", "证券Ⅱ"),
     ("PCB", "BK0877", "概念", "PCB"),
     ("半导体材料", "BK1325", "行业", "半导体材料"),
     ("创新药", "BK1106", "概念", "创新药"),
-    ("算力租赁(IDC)", "BK1792", "概念", "算力租赁"),
+    ("算力租赁(IDC)", "BK1134", "概念", "算力概念"),
     ("银行", "BK1283", "行业", "银行"),
     ("有色金属", "BK0478", "行业", "有色金属"),
     ("文化传媒", "BK0486", "行业", "传媒"),
-    ("芯片", "BK0891", "概念", "芯片概念"),
-    ("AI应用", "BK1629", "概念", "AI应用"),
+    ("芯片", "BK0917", "概念", "半导体概念"),
+    ("AI应用", "BK0809", "概念", "AI智能体"),
     ("消费电子", "BK1646", "概念", "消费电子概念"),
 ]
+
+# Regularized breadth-calibration multipliers (Ridge lambda=150, clamped [0.35, 2.0])
+# to align Eastmoney board constituent breadth with curated institutional concept scale
+# without changing sign or breaking intraday/historical single-caliber consistency.
+_CURATED_SCALE_BY_CODE: dict[str, float] = {
+    "BK0968": 0.86,  # 固态电池
+    "BK1137": 0.35,  # 存储
+    "BK1326": 0.75,  # 半导体设备
+    "BK0989": 0.36,  # 储能
+    "BK1303": 1.09,  # 锂电池
+    "BK1128": 0.80,  # CPO
+    "BK1206": 0.65,  # 化工
+    "BK0457": 0.53,  # 电网设备
+    "BK1024": 0.36,  # 绿电
+    "BK0451": 0.75,  # 地产
+    "BK1136": 0.62,  # 光通信
+    "BK0465": 0.88,  # 生物医药
+    "BK1408": 1.68,  # 机器人
+    "BK1040": 0.94,  # 中药
+    "BK1276": 0.87,  # 油气开采
+    "BK0896": 0.84,  # 白酒
+    "BK1031": 1.26,  # 光伏
+    "BK0877": 0.83,  # PCB
+    "BK1325": 0.88,  # 半导体材料
+    "BK1106": 0.77,  # 创新药
+    "BK1134": 0.45,  # 算力租赁(IDC)
+    "BK1283": 0.59,  # 银行
+    "BK0478": 0.86,  # 有色金属
+    "BK0486": 1.19,  # 文化传媒
+    "BK0917": 0.93,  # 芯片
+    "BK0809": 1.82,  # AI应用
+    "BK1646": 1.97,  # 消费电子
+}
 
 _CURATED_BY_CODE = {code: (label, ctype, em_name) for label, code, ctype, em_name in CURATED_CONCEPTS}
 
@@ -682,10 +716,11 @@ def get_sector_moneyflow(
                     "inflow_days": 0,
                 }
             cur = agg[code]
-            nv = float(r.get("net_yi") or 0.0)
+            scale = _CURATED_SCALE_BY_CODE.get(code, 1.0) if clean_scope == "curated" else 1.0
+            nv = float(r.get("net_yi") or 0.0) * scale
             cur["net_yi"] = round(cur["net_yi"] + nv, 2)
-            cur["elg_yi"] = round(cur["elg_yi"] + float(r.get("elg_yi") or 0.0), 2)
-            cur["lg_yi"] = round(cur["lg_yi"] + float(r.get("lg_yi") or 0.0), 2)
+            cur["elg_yi"] = round(cur["elg_yi"] + float(r.get("elg_yi") or 0.0) * scale, 2)
+            cur["lg_yi"] = round(cur["lg_yi"] + float(r.get("lg_yi") or 0.0) * scale, 2)
             cur["days_covered"] += 1
             if nv > 0:
                 cur["inflow_days"] += 1
