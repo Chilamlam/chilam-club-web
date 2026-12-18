@@ -65,6 +65,8 @@ BACKFILL_EXTRA_PASS = "extra_pass"
 STEPS: list[dict] = [
     {"key": "calendar", "script": "daily_trading_calendar.py", "label": "交易日历",
      "backfill": BACKFILL_NONE, "timeout": 60},
+    {"key": "index_constituents", "script": "daily_index_constituents.py", "label": "宽基指数成分股缓存",
+     "backfill": BACKFILL_NONE, "timeout": 120},
     {"key": "funding", "script": "daily_funding.py", "label": "融资余额与资金证据",
      "backfill": BACKFILL_NONE, "timeout": 90},
     {"key": "market_observatory", "script": "daily_market_observatory.py", "label": "期货贴水、ETF成交与海外市场归档",

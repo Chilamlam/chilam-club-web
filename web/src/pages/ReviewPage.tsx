@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, CalendarCheck2, FileEdit, Award, Crown, CheckCircle2, Trash2, RefreshCw, Plus } from 'lucide-react'
+import { BookOpen, CalendarCheck2, FileEdit, Award, Crown, CheckCircle2, Trash2, RefreshCw, Plus, Activity } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, pctColorClass } from '../lib/format'
+import { IndexResonancePanel } from '../components/IndexResonancePanel'
 
 const DRAFT_KEY = 'chilam_v2_review_draft'
 
@@ -97,7 +98,7 @@ function DigestMarkdown({ content }: { content: string }) {
 
 export function ReviewPage() {
   const { openStock, showToast, reviewPlans, addReviewPlan, updateReviewPlan, removeReviewPlan, refreshReviewPlans } = useApp()
-  const [tab, setTab] = useState<'digest' | 'plan' | 'quiz' | 'scorecard'>('digest')
+  const [tab, setTab] = useState<'digest' | 'resonance' | 'plan' | 'quiz' | 'scorecard'>('digest')
   const [data, setData] = useState<any>(null)
   const [digestDate, setDigestDate] = useState('')
   const [loading, setLoading] = useState(true)
@@ -142,6 +143,7 @@ export function ReviewPage() {
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
           {([
             ['digest', '收盘摘要', BookOpen],
+            ['resonance', '指数共振复盘', Activity],
             ['plan', '次日计划与法则', CalendarCheck2],
             ['quiz', '复盘答卷', FileEdit],
             ['scorecard', '策略战绩回看', Award],
@@ -163,6 +165,10 @@ export function ReviewPage() {
       {loading && !data && <div className="h-72 card animate-pulse" />}
 
       {/* TAB 1: Daily Closing Digest */}
+      {tab === 'resonance' && (
+        <IndexResonancePanel mode="review" />
+      )}
+
       {data && tab === 'digest' && (
         <div className="grid lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 card p-5 space-y-4">

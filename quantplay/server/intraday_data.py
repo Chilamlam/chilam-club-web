@@ -22,7 +22,7 @@ import requests
 
 CST = dt.timezone(dt.timedelta(hours=8))
 CACHE = Path(os.environ.get('QP_CACHE_DIR') or Path(__file__).resolve().parents[1] / '.cache')
-INDEXES = {'sh000001':'上证指数','sz399001':'深证成指','sz399006':'创业板指',
+INDEXES = {'sh000001':'上证指数','sz399001':'深证成指','sh000016':'上证50','sz399006':'创业板指',
            'sh000300':'沪深300','sh000905':'中证500','sh000852':'中证1000','sh000688':'科创50'}
 SOURCE = '腾讯批量行情 / Tushare当日涨跌停价'
 _memory = {}
@@ -410,6 +410,12 @@ def collect(T, force=False, now=None, min_interval_sec=None):
             if result.get('is_auction'):
                 try:
                     freeze_auction_snapshot(result)
+                except Exception:
+                    pass
+            else:
+                try:
+                    from api import index_resonance as _ir
+                    _ir.record_minute_tape(result, cache_dir=CACHE)
                 except Exception:
                     pass
             state=dict(status='ok' if not result['errors'] else 'partial',phase=result.get('phase'),attempted_at=now.isoformat(),failures=0,

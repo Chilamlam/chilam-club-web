@@ -30,6 +30,7 @@ DEFAULT_ALERT_RULES: dict[str, Any] = {
     "watchlist_abnormal": True,
     "market_extreme_down": 4000,
     "market_amount_yi": 20000.0,
+    "index_resonance_l3": True,
 }
 
 PLAN_STATUSES = {"watching", "triggered", "invalidated", "closed"}
@@ -230,6 +231,7 @@ def get_user_alert_config_public(user_id: int) -> dict[str, Any]:
         "watchlist_abnormal": bool(cfg.get("watchlist_abnormal", True)),
         "market_extreme_down": int(cfg.get("market_extreme_down") or 4000),
         "market_amount_yi": float(cfg.get("market_amount_yi") or 20000.0),
+        "index_resonance_l3": bool(cfg.get("index_resonance_l3", True)),
     }
 
 
@@ -272,6 +274,7 @@ def save_user_alert_config(user_id: int, body: dict[str, Any]) -> tuple[bool, di
         "watchlist_abnormal": bool(body.get("watchlist_abnormal", prev.get("watchlist_abnormal", True))),
         "market_extreme_down": ext_down,
         "market_amount_yi": round(amt_yi, 0),
+        "index_resonance_l3": bool(body.get("index_resonance_l3", prev.get("index_resonance_l3", True))),
     }
 
     if not auth_web.is_supabase_configured():
@@ -346,6 +349,25 @@ def evaluate_alerts(watchlist: list[str], rules: dict[str, Any] | None = None) -
                     "code": "",
                     "title": f"两市成交额放量：{latest_amt / 10000:.2f} 万亿",
                     "detail": f"突破设定阈值 {amt_thr / 10000:.2f} 万亿",
+                })
+        except Exception:
+            pass
+
+    if cfg.get("index_resonance_l3", True):
+        try:
+            from api import index_resonance
+            res_data = index_resonance.get_resonance_payload(min_level="L3")
+            for ev in (res_data.get("events") or [])[:2]:
+                dir_label = "向上强共振" if ev.get("direction") == "up" else "向下强共振"
+                idxs = " / ".join(p.get("index_name", "") for p in (ev.get("indexes") or []))
+                carriers = ev.get("sealed_carriers") or ev.get("top_carriers") or []
+                carrier_txt = "、".join(f"{c.get('name')}({c.get('interval_pct'):+.1f}%)" for c in carriers[:4])
+                triggers.append({
+                    "kind": "index_resonance_l3",
+                    "level": "info" if ev.get("direction") == "up" else "warning",
+                    "code": "",
+                    "title": f"L3 宽基{dir_label} [{ev.get('t_start')}–{ev.get('t_end')}]：{idxs}",
+                    "detail": f"置信度 {ev.get('confidence_score')} 分 · 放量 {ev.get('avg_vol_ratio')}x · 载体：{carrier_txt or '计算中'}",
                 })
         except Exception:
             pass

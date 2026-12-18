@@ -30,7 +30,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, industry_drill, portal, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
+from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, index_resonance, industry_drill, portal, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -126,6 +126,49 @@ def _json(data: Any, status_code: int = 200, cache_max_age: int = 0) -> JSONResp
 
 
 # ==================== Health & Core Domain Endpoints ====================
+
+def api_resonance(request: Request) -> Response:
+    trade_date = (request.query_params.get("date") or "").strip() or None
+    direction = (request.query_params.get("direction") or "").strip().lower() or None
+    index_code = (request.query_params.get("index") or "").strip() or None
+    min_level = (request.query_params.get("min_level") or "").strip().upper() or None
+    force = request.query_params.get("refresh") == "1"
+    if force:
+        return _json(
+            index_resonance.get_resonance_payload(
+                trade_date=trade_date,
+                direction=direction,
+                index_code=index_code,
+                min_level=min_level,
+            ),
+            cache_max_age=0,
+        )
+    ckey = f"resonance:{trade_date or 'latest'}:{direction or 'all'}:{index_code or 'all'}:{min_level or 'all'}"
+    return _cached_json_response(
+        ckey,
+        5.0,
+        lambda: index_resonance.get_resonance_payload(
+            trade_date=trade_date,
+            direction=direction,
+            index_code=index_code,
+            min_level=min_level,
+        ),
+        cache_max_age=5,
+    )
+
+
+def api_resonance_refresh_constituents(request: Request) -> JSONResponse:
+    user = auth_web.current_user(request)
+    if not user or not user.get("is_admin"):
+        return _json({"ok": False, "error": "需要管理员权限"}, status_code=403)
+    res = index_resonance.load_index_constituents(force_refresh=True, allow_network=True)
+    return _json({
+        "ok": True,
+        "updated_at": res.get("updated_at"),
+        "counts": res.get("counts") or {},
+        "union_count": res.get("union_count") or 0,
+    })
+
 
 def healthz(request: Request) -> JSONResponse:
     return _json({"ok": True, "service": "chilam-club-v2", "web_built": (WEB_DIST / "index.html").is_file()})
@@ -1133,6 +1176,8 @@ routes = [
     Route("/api/v2/auction/industry/{industry_name:str}", api_auction_industry_stocks, methods=["GET"]),
     Route("/api/v2/search", api_search, methods=["GET"]),
     Route("/api/v2/market", api_market, methods=["GET"]),
+    Route("/api/v2/resonance", api_resonance, methods=["GET"]),
+    Route("/api/v2/resonance/refresh-constituents", api_resonance_refresh_constituents, methods=["POST"]),
     Route("/api/v2/market/sector-moneyflow", api_sector_moneyflow, methods=["GET"]),
     Route("/api/v2/themes", api_themes, methods=["GET"]),
     Route("/api/v2/themes/industry/{l2_code:str}/stocks", api_industry_stocks, methods=["GET"]),

@@ -12,11 +12,16 @@ import {
   Sparkles,
   Plus,
   Zap,
+  Monitor,
+  LayoutGrid,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
+import { IndexResonancePanel } from '../components/IndexResonancePanel'
+
+const COCKPIT_VIEW_KEY = 'chilam_v2_cockpit_view'
 
 export function CockpitPage() {
   const { watchlist, isWatched, toggleWatchlist, openStock, setSearchOpen } = useApp()
@@ -27,6 +32,20 @@ export function CockpitPage() {
   const [ladderView, setLadderView] = useState<'today' | 'prev'>('today')
   const [showMethod, setShowMethod] = useState(false)
   const [autoRefresh, setAutoRefresh] = useState(true)
+  const [viewMode, setViewMode] = useState<'desk' | 'overview'>(() => {
+    try {
+      const saved = localStorage.getItem(COCKPIT_VIEW_KEY)
+      if (saved === 'desk' || saved === 'overview') return saved
+    } catch {}
+    return 'overview'
+  })
+
+  const switchViewMode = (m: 'desk' | 'overview') => {
+    setViewMode(m)
+    try {
+      localStorage.setItem(COCKPIT_VIEW_KEY, m)
+    } catch {}
+  }
 
   const load = async (forceRefresh = false, silent = false) => {
     if (!silent) setLoading(true)
@@ -41,6 +60,11 @@ export function CockpitPage() {
       if (!silent) {
         if (res?.thermometer?.is_live) {
           setLadderView('prev')
+          try {
+            if (!localStorage.getItem(COCKPIT_VIEW_KEY)) {
+              setViewMode('desk')
+            }
+          } catch {}
         } else if (res?.short_term?.today_leaders?.length) {
           setLadderView('today')
         }
@@ -95,6 +119,218 @@ export function CockpitPage() {
   const aucBanner = data?.auction_banner
   const wlItems: any[] = data?.watchlist_health || []
   const upPct = Math.min(100, Math.max(0, t.up_ratio ?? 50))
+  const deskThemes: any[] = (st.hot_themes || []).slice(0, 6)
+  const deskLeaders: any[] = (t.is_live ? (st.prev_leaders || st.today_leaders || []) : (st.today_leaders || [])).slice(0, 6)
+
+  if (viewMode === 'desk') {
+    return (
+      <div className="space-y-3.5">
+        {/* Compact Single-Row Trading Secondary Screen Header */}
+        <section className="card px-4 py-3 flex flex-wrap items-center justify-between gap-3 tabular-nums">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
+                session.mode === 'intraday'
+                  ? 'badge-up'
+                  : session.mode === 'auction'
+                  ? 'badge-signal'
+                  : 'badge-accent'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full bg-current ${isLiveSession ? 'animate-pulse' : ''}`} />
+              {session.label || '交易副屏'}
+            </span>
+            <h1 className="text-base sm:text-lg font-bold tracking-tight">盘中交易副屏</h1>
+            <span className="text-xs text-[var(--text-muted)] inline-flex items-center gap-1">
+              <Clock className="w-3.5 h-3.5" />
+              {t.is_live ? `30s 实时 ${t.quote_time}` : `口径 ${t.quote_time || pub.asof || '最新'}`}
+            </span>
+            <span className="hidden md:inline-flex items-center gap-2 pl-2 ml-1 border-l border-[var(--border-subtle)] text-xs">
+              <span>
+                涨跌 <strong className="text-up">{fmtInt(t.up_count)}</strong> / <strong className="text-down">{fmtInt(t.down_count)}</strong>
+                <span className="text-[var(--text-muted)] ml-1">({fmtPct(upPct, 0, false)})</span>
+              </span>
+              <span className="text-[var(--border-strong)]">|</span>
+              <span>两市 <strong>{fmtYi(t.amount_yi, 0)}</strong></span>
+              <span className="text-[var(--border-strong)]">|</span>
+              <span>
+                涨停 <strong className="text-up">{fmtInt(t.limit_up)}</strong> · 跌停 <strong className="text-down">{fmtInt(t.limit_down)}</strong>
+                {t.seal_rate != null && <span className="text-[var(--text-muted)] ml-1">封板 {fmtNum(t.seal_rate, 0)}%</span>}
+              </span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="flex items-center p-0.5 rounded-lg bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs">
+              <button
+                onClick={() => switchViewMode('desk')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--bg-surface)] text-[var(--accent)] font-semibold shadow-xs"
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                交易副屏
+              </button>
+              <button
+                onClick={() => switchViewMode('overview')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                全景纵览
+              </button>
+            </div>
+            {isLiveSession && (
+              <button
+                onClick={() => setAutoRefresh((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-medium ${
+                  autoRefresh
+                    ? 'border-[var(--down)]/40 bg-[var(--down-soft)] text-down'
+                    : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
+                }`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full bg-current ${autoRefresh ? 'animate-pulse' : ''}`} />
+                {autoRefresh ? '30s' : '暂停'}
+              </button>
+            )}
+            <Link
+              to="/auction"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-subtle)] text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]/30"
+            >
+              <Zap className="w-3.5 h-3.5" /> 竞价
+            </Link>
+            <button
+              onClick={() => load(true, false)}
+              disabled={loading}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-semibold"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              刷新
+            </button>
+          </div>
+        </section>
+
+        {/* Single-Screen High-Density 12-Col Workspace (Zero Tab Switching) */}
+        <section className="grid xl:grid-cols-12 gap-3.5 items-start">
+          {/* Left 8 Cols: Index Resonance Pulse Radar */}
+          <div className="xl:col-span-8 min-w-0">
+            <IndexResonancePanel mode="intraday" isLive={isLiveSession} autoRefresh={autoRefresh} compact />
+          </div>
+
+          {/* Right 4 Cols: Mainline Themes/Leaders + Live Watchlist */}
+          <div className="xl:col-span-4 space-y-3.5 min-w-0">
+            {/* Compact Mainline Themes & Leaders */}
+            <div className="card p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Flame className="w-4 h-4 text-up" />
+                  <h2 className="font-bold text-sm">盘面主线与连板焦点</h2>
+                </div>
+                <Link to="/market" className="text-[11px] font-semibold text-[var(--accent)] hover:underline">
+                  盘面详情 →
+                </Link>
+              </div>
+
+              {deskThemes.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {deskThemes.map((th: any) => (
+                    <Link
+                      key={th.name}
+                      to={`/market?tab=themes`}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] hover:border-[var(--accent)] text-[11px]"
+                    >
+                      <span className="font-medium text-[var(--text-primary)]">{th.name}</span>
+                      <span className="font-bold text-up tabular-nums">{th.count}板</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+
+              {deskLeaders.length > 0 && (
+                <div className="divide-y divide-[var(--border-subtle)]/70 text-xs tabular-nums">
+                  {deskLeaders.map((row: any) => (
+                    <div
+                      key={row.code}
+                      onClick={() => openStock(row.code)}
+                      className="py-1.5 flex items-center justify-between gap-2 hover:bg-[var(--bg-subtle)] px-1 rounded cursor-pointer"
+                    >
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold badge-up shrink-0">
+                          {row.boards || row.limit_times || 1}板
+                        </span>
+                        <span className="font-semibold text-[var(--text-primary)] truncate">{row.name}</span>
+                        <span className="text-[10px] text-[var(--text-muted)] truncate">{row.theme || row.industry || ''}</span>
+                      </div>
+                      <span className={`font-bold shrink-0 ${pctColorClass(row.pct_chg)}`}>
+                        {row.pct_chg != null ? fmtPct(row.pct_chg) : '—'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Compact Live Watchlist Monitor */}
+            <div className="card p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                  <h2 className="font-bold text-sm">我的自选实时盯盘</h2>
+                  <span className="text-[11px] text-[var(--text-muted)]">({wlItems.length})</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setSearchOpen(true)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[var(--accent)] hover:underline"
+                  >
+                    <Plus className="w-3 h-3" /> 添加
+                  </button>
+                  <Link to="/watchlist" className="text-[11px] text-[var(--text-muted)] hover:text-[var(--accent)]">
+                    管理
+                  </Link>
+                </div>
+              </div>
+
+              {wlItems.length === 0 ? (
+                <div className="p-3 rounded-lg bg-[var(--bg-subtle)] text-center text-xs text-[var(--text-muted)] space-y-2">
+                  <div>暂无自选，点击脉冲标的旁的星标或右上角添加即可同屏盯盘。</div>
+                  <div className="flex justify-center flex-wrap gap-1.5">
+                    {['600519.SH', '300750.SZ', '000158.SZ'].map((c) => (
+                      <button
+                        key={c}
+                        onClick={() => toggleWatchlist(c)}
+                        className="px-2 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-strong)] text-[11px] hover:border-[var(--accent)]"
+                      >
+                        + {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--border-subtle)]/70 max-h-[290px] overflow-y-auto text-xs tabular-nums">
+                  {wlItems.map((item) => (
+                    <div
+                      key={item.code}
+                      onClick={() => openStock(item.code)}
+                      className="py-1.5 px-1 flex items-center justify-between gap-2 hover:bg-[var(--bg-subtle)] rounded cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-semibold text-[var(--text-primary)]">{item.name}</span>
+                        <span className="ml-1.5 text-[10px] font-mono text-[var(--text-muted)]">{item.code}</span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[var(--text-secondary)]">{fmtNum(item.close)}</span>
+                        <span className={`font-bold w-14 text-right ${pctColorClass(item.pct_chg)}`}>
+                          {item.pct_chg != null ? fmtPct(item.pct_chg) : '—'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-5">
@@ -158,6 +394,23 @@ export function CockpitPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center p-0.5 rounded-lg bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs">
+              <button
+                onClick={() => switchViewMode('desk')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium"
+                title="切换到一屏高密度盘中交易副屏（含宽基指数共振脉冲雷达）"
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                交易副屏
+              </button>
+              <button
+                onClick={() => switchViewMode('overview')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--bg-surface)] text-[var(--accent)] font-semibold shadow-xs"
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                全景纵览
+              </button>
+            </div>
             {isLiveSession && (
               <button
                 onClick={() => setAutoRefresh((v) => !v)}
