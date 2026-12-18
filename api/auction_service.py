@@ -629,9 +629,13 @@ def get_auction_hub(
 
     # Perspective 5: Personal Watchlist Auction Health + Severe Abnormal Monitor Redline Check
     wl_out = []
-    for raw_c in (watchlist_codes or [])[:30]:
+    seen_wl: set[str] = set()
+    for raw_c in (watchlist_codes or [])[:60]:
         c = store.norm_symbol(raw_c)
-        if c and c in by_code:
+        if not c or c in seen_wl:
+            continue
+        seen_wl.add(c)
+        if c in by_code:
             item = _enrich(by_code[c], extra_theme=ladder_theme_by_code.get(c, ""))
             ap = item["auction_pct"] or 0.0
             item["alert_tag"] = "竞价涨停" if item["limit_status"] == "U" else "竞价跌停" if item["limit_status"] == "D" else "竞价高开" if ap >= 3.0 else "竞价深跌" if ap <= -3.0 else ""

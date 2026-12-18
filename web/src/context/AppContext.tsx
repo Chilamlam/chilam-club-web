@@ -100,6 +100,21 @@ export interface ReviewPlanItem {
 
 const REVIEW_PLANS_KEY = 'chilam_v2_review_plans'
 
+function dedupWatchlist(codes: string[]): string[] {
+  const byBare = new Map<string, string>()
+  for (const raw of codes) {
+    const norm = String(raw || '').trim().toUpperCase()
+    if (!norm) continue
+    const bare = norm.split('.')[0]
+    const prev = byBare.get(bare)
+    // Prefer suffixed form (e.g. 603259.SH over bare 603259)
+    if (!prev || (!prev.includes('.') && norm.includes('.'))) {
+      byBare.set(bare, norm)
+    }
+  }
+  return Array.from(byBare.values())
+}
+
 function loadLocalReviewPlans(): ReviewPlanItem[] {
   try {
     const raw = localStorage.getItem(REVIEW_PLANS_KEY)
@@ -158,7 +173,7 @@ const AppContext = createContext<AppContextValue | null>(null)
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null)
-  const [watchlist, setWatchlist] = useState<string[]>(() => loadLocalWatchlist())
+  const [watchlist, setWatchlist] = useState<string[]>(() => dedupWatchlist(loadLocalWatchlist()))
   const [reviewPlans, setReviewPlans] = useState<ReviewPlanItem[]>(() => loadLocalReviewPlans())
   const [notes, setNotes] = useState<LocalResearchNote[]>(() => loadLocalNotes())
   const [drawerSymbol, setDrawerSymbol] = useState<string | null>(null)
@@ -269,7 +284,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const me = await apiGet<UserProfile>('/api/v2/auth/me')
       setUser(me)
       if (me.logged_in && Array.isArray(me.watchlist)) {
-        const merged = Array.from(new Set([...me.watchlist, ...loadLocalWatchlist()]))
+        const merged = dedupWatchlist([...me.watchlist, ...loadLocalWatchlist()])
         setWatchlist(merged)
         saveLocalWatchlist(merged)
       }

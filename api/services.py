@@ -424,10 +424,12 @@ def _evaluate_watchlist(codes: list[str], live_map: dict[str, dict] | None = Non
     stocks, hits = get_indexes()
     stock_map = {s["code"]: s for s in stocks}
     out = []
-    for raw in codes[:30]:
+    seen: set[str] = set()
+    for raw in codes[:60]:
         code = norm_symbol(raw)
-        if not code:
+        if not code or code in seen:
             continue
+        seen.add(code)
         info = stock_map.get(code) or {"code": code, "name": code, "industry": "", "close": None, "pct_chg": None, "date": ""}
         hit = hits.get(code) or {}
         lr = (live_map or {}).get(code)
