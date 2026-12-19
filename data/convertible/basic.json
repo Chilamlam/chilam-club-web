@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T18:39:41.772699+08:00",
+  "generated_at": "2026-12-19T18:38:50.979283+08:00",
   "rows": [
     {
       "ts_code": "124002.SZ",
@@ -37,7 +37,7 @@
       "stk_code": "603979.SH",
       "stk_short_name": "金诚信",
       "conv_price": 11.12,
-      "remain_size": 23048692.16,
+      "remain_size": 3000444.16,
       "list_date": "20210114",
       "delist_date": "20261223"
     },
@@ -67,7 +67,7 @@
       "stk_code": "603501.SH",
       "stk_short_name": "豪威集团",
       "conv_price": 159.02,
-      "remain_size": 2431719996.16,
+      "remain_size": 2431647483.04,
       "list_date": "20210122",
       "delist_date": "20261228"
     },
@@ -87,7 +87,7 @@
       "stk_code": "601229.SH",
       "stk_short_name": "上海银行",
       "conv_price": 8.05,
-      "remain_size": 8283068393.65,
+      "remain_size": 7771565037.6,
       "list_date": "20210210",
       "delist_date": "20270125"
     },
@@ -627,7 +627,7 @@
       "stk_code": "603466.SH",
       "stk_short_name": "风语筑",
       "conv_price": 11.8,
-      "remain_size": 438156975.8,
+      "remain_size": 424660702.2,
       "list_date": "20220422",
       "delist_date": ""
     },
@@ -967,7 +967,7 @@
       "stk_code": "601128.SH",
       "stk_short_name": "常熟银行",
       "conv_price": 5.12,
-      "remain_size": 5799244371.34,
+      "remain_size": 5799243372.94,
       "list_date": "20221017",
       "delist_date": ""
     },
@@ -1187,7 +1187,7 @@
       "stk_code": "605488.SH",
       "stk_short_name": "福莱新材",
       "conv_price": 11.11,
-      "remain_size": 101589001.1,
+      "remain_size": 101586001.4,
       "list_date": "20230207",
       "delist_date": ""
     },
@@ -2307,7 +2307,7 @@
       "stk_code": "603979.SH",
       "stk_short_name": "金诚信",
       "conv_price": 62.8,
-      "remain_size": 1999708393.2,
+      "remain_size": 1999707451.2,
       "list_date": "20251027",
       "delist_date": ""
     },
@@ -2367,7 +2367,7 @@
       "stk_code": "688502.SH",
       "stk_short_name": "茂莱光学",
       "conv_price": 364.15,
-      "remain_size": 562023402.15,
+      "remain_size": 562013570.1,
       "list_date": "20251210",
       "delist_date": ""
     },
@@ -2657,7 +2657,7 @@
       "stk_code": "603129.SH",
       "stk_short_name": "春风动力",
       "conv_price": 241.4,
-      "remain_size": 2178629023.0,
+      "remain_size": 2178608262.6,
       "list_date": "20260707",
       "delist_date": ""
     },
