@@ -1,8 +1,8 @@
 {
   "producer": "seoul",
-  "run_id": "20261220T203500-bd9ab56b",
+  "run_id": "20261220T222000-e459e66b",
   "date": "20261218",
-  "published_at": "2026-12-20T20:35:34.416827+08:00",
+  "published_at": "2026-12-20T22:20:36.721290+08:00",
   "degraded_steps": [
     "theme_relay"
   ]
