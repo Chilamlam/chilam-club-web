@@ -112,6 +112,15 @@ class TestApiV2(unittest.TestCase):
         self.assertEqual(data3["items"][0]["code"], "000300.SH")
         self.assertTrue(any(it["kind"] == "etf" for it in data3["items"]))
 
+        # 4. Colloquial Chinese index queries (e.g. "深圳成指" -> "深证成指", "中证1000指数" -> "中证1000")
+        st4, data4 = call_json("GET", "/api/v2/search?q=%E6%B7%B1%E5%9C%B3%E6%88%90%E6%8C%87&limit=6&news_limit=0")
+        self.assertEqual(st4, 200)
+        self.assertEqual(data4["items"][0]["code"], "399001.SZ")
+
+        st5, data5 = call_json("GET", "/api/v2/search?q=%E4%B8%AD%E8%AF%811000%E6%8C%87%E6%95%B0&limit=6&news_limit=0")
+        self.assertEqual(st5, 200)
+        self.assertEqual(data5["items"][0]["code"], "000852.SH")
+
     def test_market_themes_stocks_review_endpoints(self):
         for url in ("/api/v2/market", "/api/v2/themes", "/api/v2/stocks", "/api/v2/review"):
             st, data = call_json("GET", url)

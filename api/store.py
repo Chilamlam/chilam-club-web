@@ -128,26 +128,26 @@ def norm_symbol(raw: Any) -> str:
 
 
 CORE_MARKET_INDICES: tuple[dict[str, Any], ...] = (
-    {"code": "000001.SH", "name": "上证指数", "industry": "宽基指数", "aliases": ("szzs", "shzs", "上证综指", "大盘")},
-    {"code": "399001.SZ", "name": "深证成指", "industry": "宽基指数", "aliases": ("szcz", "深成指")},
-    {"code": "399006.SZ", "name": "创业板指", "industry": "宽基指数", "aliases": ("cybz", "cyb", "创业板")},
-    {"code": "000688.SH", "name": "科创50", "industry": "宽基指数", "aliases": ("kc50", "科创板50")},
-    {"code": "000698.SH", "name": "科创100", "industry": "宽基指数", "aliases": ("kc100",)},
-    {"code": "000680.SH", "name": "科创综指", "industry": "宽基指数", "aliases": ("kczz",)},
-    {"code": "899050.BJ", "name": "北证50", "industry": "宽基指数", "aliases": ("bz50",)},
-    {"code": "000016.SH", "name": "上证50", "industry": "宽基指数", "aliases": ("sz50",)},
-    {"code": "000300.SH", "name": "沪深300", "industry": "宽基指数", "aliases": ("hs300",)},
-    {"code": "000905.SH", "name": "中证500", "industry": "宽基指数", "aliases": ("zz500",)},
-    {"code": "000852.SH", "name": "中证1000", "industry": "宽基指数", "aliases": ("zz1000",)},
-    {"code": "000510.SH", "name": "中证A500", "industry": "宽基指数", "aliases": ("zza500", "a500")},
-    {"code": "399303.SZ", "name": "国证2000", "industry": "宽基指数", "aliases": ("gz2000", "zz2000", "中证2000")},
-    {"code": "000906.SH", "name": "中证800", "industry": "宽基指数", "aliases": ("zz800",)},
-    {"code": "000985.SH", "name": "中证全指", "industry": "宽基指数", "aliases": ("zzqz",)},
-    {"code": "399330.SZ", "name": "深证100", "industry": "宽基指数", "aliases": ("sz100",)},
-    {"code": "399005.SZ", "name": "中小100", "industry": "宽基指数", "aliases": ("zx100", "中小板指")},
-    {"code": "399673.SZ", "name": "创业板50", "industry": "宽基指数", "aliases": ("cyb50",)},
-    {"code": "000922.SH", "name": "中证红利", "industry": "策略指数", "aliases": ("zzhl",)},
-    {"code": "000015.SH", "name": "红利指数", "industry": "策略指数", "aliases": ("hlzs",)},
+    {"code": "000001.SH", "name": "上证指数", "industry": "宽基指数", "aliases": ("szzs", "shzs", "hz", "上证综指", "沪指", "大盘", "大盘指数", "上证大盘", "上证")},
+    {"code": "399001.SZ", "name": "深证成指", "industry": "宽基指数", "aliases": ("szcz", "sz", "深成指", "深圳成指", "深圳成分指数", "深证成分指数", "深圳指数", "深指")},
+    {"code": "399006.SZ", "name": "创业板指", "industry": "宽基指数", "aliases": ("cybz", "cyb", "cz", "创业板", "创业板指数", "创指")},
+    {"code": "000688.SH", "name": "科创50", "industry": "宽基指数", "aliases": ("kc50", "科创板50", "科创50指数", "科创板50指数")},
+    {"code": "000698.SH", "name": "科创100", "industry": "宽基指数", "aliases": ("kc100", "科创100指数", "科创板100")},
+    {"code": "000680.SH", "name": "科创综指", "industry": "宽基指数", "aliases": ("kczz", "科创板综指", "科创综合指数")},
+    {"code": "899050.BJ", "name": "北证50", "industry": "宽基指数", "aliases": ("bz50", "北证50指数", "北交所50", "北50")},
+    {"code": "000016.SH", "name": "上证50", "industry": "宽基指数", "aliases": ("sz50", "上证50指数")},
+    {"code": "000300.SH", "name": "沪深300", "industry": "宽基指数", "aliases": ("hs300", "沪深300指数", "300指数")},
+    {"code": "000905.SH", "name": "中证500", "industry": "宽基指数", "aliases": ("zz500", "中证500指数", "500指数")},
+    {"code": "000852.SH", "name": "中证1000", "industry": "宽基指数", "aliases": ("zz1000", "中证1000指数", "1000指数")},
+    {"code": "000510.SH", "name": "中证A500", "industry": "宽基指数", "aliases": ("zza500", "a500", "中证a500指数", "a500指数")},
+    {"code": "399303.SZ", "name": "国证2000", "industry": "宽基指数", "aliases": ("gz2000", "zz2000", "中证2000", "中证2000指数", "国证2000指数", "2000指数")},
+    {"code": "000906.SH", "name": "中证800", "industry": "宽基指数", "aliases": ("zz800", "中证800指数")},
+    {"code": "000985.SH", "name": "中证全指", "industry": "宽基指数", "aliases": ("zzqz", "中证全指指数")},
+    {"code": "399330.SZ", "name": "深证100", "industry": "宽基指数", "aliases": ("sz100", "深圳100", "深证100指数", "深圳100指数")},
+    {"code": "399005.SZ", "name": "中小100", "industry": "宽基指数", "aliases": ("zx100", "中小板指", "中小板指数", "中小100指数")},
+    {"code": "399673.SZ", "name": "创业板50", "industry": "宽基指数", "aliases": ("cyb50", "创50", "创业50", "创业板50指数")},
+    {"code": "000922.SH", "name": "中证红利", "industry": "策略指数", "aliases": ("zzhl", "中证红利指数")},
+    {"code": "000015.SH", "name": "红利指数", "industry": "策略指数", "aliases": ("hlzs", "上证红利", "上证红利指数")},
 )
 
 # Fallback core retail ETFs in case data/etf_universe.csv is absent in minimal environments
@@ -632,6 +632,19 @@ def search_universe(query: str, limit: int = 20) -> list[dict]:
             for s in featured[:limit]
         ]
 
+    # Build normalized query variants for common colloquial Chinese inputs
+    # e.g. "深圳成指" -> "深证成指", "中证1000指数" -> "中证1000"
+    q_variants: list[str] = [q]
+    if "深圳" in q:
+        q_variants.append(q.replace("深圳", "深证"))
+    if q.endswith("指数") and len(q) > 2:
+        stripped = q[:-2].strip()
+        if stripped:
+            q_variants.append(stripped)
+            if "深圳" in stripped:
+                q_variants.append(stripped.replace("深圳", "深证"))
+    q_variants = list(dict.fromkeys(q_variants))
+
     scored: list[tuple[int, float, dict]] = []
 
     # 1. Match SW L2 industries & Eastmoney concepts (exact/prefix matches rise to top!)
@@ -671,14 +684,15 @@ def search_universe(query: str, limit: int = 20) -> list[dict]:
         aliases = s.get("aliases") or ()
 
         rank = 99
-        if short_l == q or code_l == q or name_l == q or init_l == q or any(a == q for a in aliases):
-            rank = 0
-        elif short_l.startswith(q) or name_l.startswith(q) or init_l.startswith(q) or any(a.startswith(q) for a in aliases):
-            rank = 1
-        elif q in name_l or q in code_l or q in init_l or any(q in a for a in aliases):
-            rank = 2
-        elif q in spell_l or q in ind_l:
-            rank = 3
+        for qv in q_variants:
+            if short_l == qv or code_l == qv or name_l == qv or init_l == qv or any(a == qv for a in aliases):
+                rank = min(rank, 0)
+            elif short_l.startswith(qv) or name_l.startswith(qv) or init_l.startswith(qv) or any(a.startswith(qv) for a in aliases):
+                rank = min(rank, 1)
+            elif qv in name_l or qv in code_l or qv in init_l or any(qv in a for a in aliases):
+                rank = min(rank, 2)
+            elif qv in spell_l or qv in ind_l:
+                rank = min(rank, 3)
         if rank < 99:
             has_hit = 0 if s["code"] in hits else 1
             if s["kind"] == "index":
