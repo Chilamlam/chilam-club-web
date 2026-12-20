@@ -64,6 +64,8 @@ const PRESETS: { name: string; desc: string; conds: Omit<Cond, 'id'>[] }[] = [
   { name: '连板接力', desc: '连板数≥2', conds: [{ field: 'limit_times', value: [2, null] }] },
   { name: '近期涨停活跃', desc: '近10日涨停≥2次', conds: [{ field: 'zt_10', value: [2, null] }] },
   { name: '低估高股息', desc: 'PE 0–15、股息率≥4%', conds: [{ field: 'pe_ttm', value: [0, 15] }, { field: 'dv_ttm', value: [4, null] }] },
+  { name: '强势分歧低吸观察', desc: '昨日大涨≥5%、今日深水(-9%至-3%)、20日涨幅≥15%', conds: [{ field: 'pct_y', value: [5, null] }, { field: 'pct', value: [-9, -3] }, { field: 'ret_20', value: [15, null] }] },
+  { name: '破净高股息小盘', desc: '流通市值≤80亿、PB<1、PE 0–20、股息率≥3%', conds: [{ field: 'circ_mv_yi', value: [null, 80] }, { field: 'pb', value: [0.01, 1] }, { field: 'pe_ttm', value: [0, 20] }, { field: 'dv_ttm', value: [3, null] }] },
 ]
 
 function loadJSON<T>(key: string, fallback: T): T {

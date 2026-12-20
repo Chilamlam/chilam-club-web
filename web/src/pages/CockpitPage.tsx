@@ -20,6 +20,7 @@ import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { IndexResonancePanel } from '../components/IndexResonancePanel'
+import { InstitutionRadarPanel } from '../components/InstitutionRadarPanel'
 
 const COCKPIT_VIEW_KEY = 'chilam_v2_cockpit_view'
 
@@ -208,6 +209,7 @@ export function CockpitPage() {
         </section>
 
         {/* Single-Screen High-Density 12-Col Workspace (Zero Tab Switching) */}
+        <InstitutionRadarPanel mode="compact" />
         <section className="grid xl:grid-cols-12 gap-3.5 items-start">
           {/* Left 8 Cols: Index Resonance Pulse Radar */}
           <div className="xl:col-span-8 min-w-0">
@@ -630,6 +632,9 @@ export function CockpitPage() {
           </div>
         </div>
       </section>
+
+      {/* Institution Behavior & Extreme Liquidity Compact Radar */}
+      <InstitutionRadarPanel mode="compact" />
 
       {/* Dual-Track Main Desk: Short-Term Momentum (Left) + Trend & Rotation (Right) */}
       <section className="grid lg:grid-cols-2 gap-4">

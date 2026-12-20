@@ -98,6 +98,8 @@ export function WatchlistPage() {
   const [alertMasked, setAlertMasked] = useState('')
   const [alertPctAbs, setAlertPctAbs] = useState('7.0')
   const [alertAbnormal, setAlertAbnormal] = useState(true)
+  const [alertEtfGuard, setAlertEtfGuard] = useState(true)
+  const [alertLiqShock, setAlertLiqShock] = useState(true)
   const [alertExtDown, setAlertExtDown] = useState('4000')
   const [alertAmtYi, setAlertAmtYi] = useState('20000')
   const [alertPreview, setAlertPreview] = useState<any>(null)
@@ -208,6 +210,8 @@ export function WatchlistPage() {
             setAlertMasked(ar.config.webhook_masked || '')
             setAlertPctAbs(String(ar.config.watchlist_pct_abs ?? 7.0))
             setAlertAbnormal(ar.config.watchlist_abnormal !== false)
+            setAlertEtfGuard(ar.config.etf_guard_alert !== false)
+            setAlertLiqShock(ar.config.liquidity_shock_alert !== false)
             setAlertExtDown(String(ar.config.market_extreme_down ?? 4000))
             setAlertAmtYi(String(ar.config.market_amount_yi ?? 20000))
           }
@@ -360,6 +364,8 @@ export function WatchlistPage() {
         clear_webhook: clearWebhook,
         watchlist_pct_abs: Number(alertPctAbs) || 7.0,
         watchlist_abnormal: alertAbnormal,
+        etf_guard_alert: alertEtfGuard,
+        liquidity_shock_alert: alertLiqShock,
         market_extreme_down: Number(alertExtDown) || 4000,
         market_amount_yi: Number(alertAmtYi) || 20000,
       })
@@ -1134,16 +1140,38 @@ export function WatchlistPage() {
                     />
                   </label>
                 </div>
-                <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-                  <input
-                    type="checkbox"
-                    checked={alertAbnormal}
-                    disabled={!user?.logged_in}
-                    onChange={(e) => setAlertAbnormal(e.target.checked)}
-                    className="rounded accent-[var(--accent)]"
-                  />
-                  自选股命中「明日涨停可触严重异动红线」时推送告警
-                </label>
+                <div className="space-y-1.5">
+                  <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={alertAbnormal}
+                      disabled={!user?.logged_in}
+                      onChange={(e) => setAlertAbnormal(e.target.checked)}
+                      className="rounded accent-[var(--accent)]"
+                    />
+                    自选股命中「明日涨停可触严重异动红线」时推送告警
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={alertEtfGuard}
+                      disabled={!user?.logged_in}
+                      onChange={(e) => setAlertEtfGuard(e.target.checked)}
+                      className="rounded accent-[var(--accent)]"
+                    />
+                    大盘宽基 ETF（沪深300/上证50）异常放量或大额净申购时推送观察提醒
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <input
+                      type="checkbox"
+                      checked={alertLiqShock}
+                      disabled={!user?.logged_in}
+                      onChange={(e) => setAlertLiqShock(e.target.checked)}
+                      className="rounded accent-[var(--accent)]"
+                    />
+                    极端流动性压力（IM 深度年化贴水或全市场大面积跌停）时推送风险预警
+                  </label>
+                </div>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     onClick={() => handleSaveAlertConfig(false)}

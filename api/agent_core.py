@@ -3093,6 +3093,47 @@ TOOL_SPECS: list[dict[str, Any]] = [
             watchlist=args.get("watchlist"),
         ),
     },
+    {
+        "name": "get_institution_radar",
+        "description": (
+            "获取 A 股机构机械行为与极端流动性监测雷达："
+            "1) 核心宽基 ETF（沪深300/上证50/中证500/中证1000/创业板/科创50）相对 20 日量比与交易所份额净申购；"
+            "2) 极端流动性压力雷达（IM 中证1000主力年化贴水率、全市场跌停与普跌广度、破净高股息小盘初筛样本）；"
+            "3) 年度指数机械调仓窗口日历，以及可选的指数调仓冲击天数（Impact Days）与基本面排雷测算。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "include_rebalance": {
+                    "type": "boolean",
+                    "description": "是否同时返回指数调仓冲击测算表，默认 false。",
+                    "default": False,
+                },
+                "rebalance_index": {
+                    "type": "string",
+                    "description": "当 include_rebalance=true 且未传自定义名单时，预览该指数最小市值尾部边缘股（如 000300.SH / 000905.SH / 000852.SH）。",
+                    "default": "000300.SH",
+                },
+                "rebalance_items": {
+                    "type": "array",
+                    "description": "可选：自定义官方剔除/纳入名单，每项为 {code, passive_yi, direction('out'|'in')}。",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "code": {"type": "string"},
+                            "passive_yi": {"type": "number"},
+                            "direction": {"type": "string", "enum": ["out", "in"]},
+                        },
+                    },
+                },
+            },
+        },
+        "handler": lambda args: get_institution_radar_tool(
+            include_rebalance=bool(args.get("include_rebalance", False)),
+            rebalance_index=str(args.get("rebalance_index") or "000300.SH"),
+            rebalance_items=args.get("rebalance_items") if isinstance(args.get("rebalance_items"), list) else None,
+        ),
+    },
 ]
 
 
@@ -3200,6 +3241,58 @@ def run_research_workflow(
         provenance=f"agent_core.run_research_workflow({wf})",
         caveats=warnings or None,
         data_quality="complete" if not warnings else "partial",
+    )
+
+
+def get_institution_radar_tool(
+    include_rebalance: bool = False,
+    rebalance_index: str = "000300.SH",
+    rebalance_items: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Agent-native wrapper for institution_radar (ETF guard, liquidity stress, rebalance impact)."""
+    from api import institution_radar as ir
+
+    radar = ir.get_institution_radar_payload()
+    payload: dict[str, Any] = {
+        "overall": radar.get("overall"),
+        "etf_guard": {
+            "trade_date": radar.get("etf_guard", {}).get("trade_date"),
+            "flow_date": radar.get("etf_guard", {}).get("flow_date"),
+            "level": radar.get("etf_guard", {}).get("level"),
+            "label": radar.get("etf_guard", {}).get("label"),
+            "hint": radar.get("etf_guard", {}).get("hint"),
+            "summary": radar.get("etf_guard", {}).get("summary"),
+            "index_summary": radar.get("etf_guard", {}).get("index_summary"),
+            "top_etfs": (radar.get("etf_guard", {}).get("etfs") or [])[:8],
+        },
+        "liquidity_stress": {
+            "trade_date": radar.get("liquidity_stress", {}).get("trade_date"),
+            "futures_date": radar.get("liquidity_stress", {}).get("futures_date"),
+            "level": radar.get("liquidity_stress", {}).get("level"),
+            "label": radar.get("liquidity_stress", {}).get("label"),
+            "hint": radar.get("liquidity_stress", {}).get("hint"),
+            "summary": radar.get("liquidity_stress", {}).get("summary"),
+            "checks": radar.get("liquidity_stress", {}).get("checks"),
+            "futures": radar.get("liquidity_stress", {}).get("futures"),
+            "cash_cow_samples": (radar.get("liquidity_stress", {}).get("cash_cow_samples") or [])[:8],
+        },
+        "next_rebalance": radar.get("next_rebalance"),
+        "web_link": "https://chilam.club/toolbox?tab=radar",
+    }
+    if include_rebalance or rebalance_items:
+        reb = ir.compute_rebalance_impact(items=rebalance_items, index_code=rebalance_index)
+        payload["rebalance_impact"] = {
+            "mode": reb.get("mode"),
+            "index_code": reb.get("index_code"),
+            "rows": (reb.get("rows") or [])[:15],
+        }
+    td = str(radar.get("trade_date") or "")
+    return _envelope(
+        payload,
+        asof=str(radar.get("asof") or td),
+        trade_date=td,
+        provenance="institution_radar(etf.json+etf_flows.json+futures.json+screener)",
+        data_quality="complete",
     )
 
 

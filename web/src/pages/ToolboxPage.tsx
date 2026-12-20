@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Newspaper, Globe2, Scale, Coins, Briefcase, Ruler, RefreshCw, ExternalLink, Zap } from 'lucide-react'
+import { Newspaper, Globe2, Scale, Coins, Briefcase, Ruler, RefreshCw, ExternalLink, Zap, Activity } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass } from '../lib/format'
 import { EChart } from '../components/EChart'
+import { InstitutionRadarPanel } from '../components/InstitutionRadarPanel'
 
 export function ToolboxPage() {
   const [params, setParams] = useSearchParams()
   const { openStock } = useApp()
   const initTab = params.get('tab') || 'news'
-  const [tab, setTab] = useState<'news' | 'macro' | 'funding' | 'convertible' | 'gurus' | 'fib'>(
-    ['news', 'macro', 'funding', 'convertible', 'gurus', 'fib'].includes(initTab) ? (initTab as any) : 'news'
+  const [tab, setTab] = useState<'news' | 'radar' | 'macro' | 'funding' | 'convertible' | 'gurus' | 'fib'>(
+    ['news', 'radar', 'macro', 'funding', 'convertible', 'gurus', 'fib'].includes(initTab) ? (initTab as any) : 'news'
   )
 
   const [news, setNews] = useState<any>(null)
@@ -33,7 +34,7 @@ export function ToolboxPage() {
 
   useEffect(() => {
     const t = params.get('tab')
-    if (t && ['news', 'macro', 'funding', 'convertible', 'gurus', 'fib'].includes(t)) setTab(t as any)
+    if (t && ['news', 'radar', 'macro', 'funding', 'convertible', 'gurus', 'fib'].includes(t)) setTab(t as any)
     const qp = params.get('q')
     if (qp !== null && qp !== newsQuery) setNewsQuery(qp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -179,6 +180,7 @@ export function ToolboxPage() {
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
           {([
             ['news', '资讯雷达', Newspaper],
+            ['radar', '机构与调仓', Activity],
             ['macro', '宏观 ERP & 全球', Globe2],
             ['funding', '资金与 ETF 申赎', Scale],
             ['convertible', '可转债投机台', Coins],
@@ -198,6 +200,9 @@ export function ToolboxPage() {
           ))}
         </div>
       </div>
+
+      {/* TAB 1B: Institution Behavior & Rebalance Impact */}
+      {tab === 'radar' && <InstitutionRadarPanel mode="full" />}
 
       {/* TAB 1: News */}
       {tab === 'news' && (

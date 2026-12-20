@@ -30,7 +30,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, index_resonance, industry_drill, portal, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
+from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, index_resonance, industry_drill, institution_radar, portal, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -168,6 +168,46 @@ def api_resonance_refresh_constituents(request: Request) -> JSONResponse:
         "counts": res.get("counts") or {},
         "union_count": res.get("union_count") or 0,
     })
+
+
+def api_institution_radar(request: Request) -> Response:
+    force = request.query_params.get("refresh") == "1"
+    if force:
+        return _json(institution_radar.get_institution_radar_payload(), cache_max_age=0)
+    return _cached_json_response(
+        "radar:institution",
+        15.0,
+        institution_radar.get_institution_radar_payload,
+        cache_max_age=15,
+    )
+
+
+async def api_rebalance_impact(request: Request) -> Response:
+    if request.method == "POST":
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        items = body.get("items") if isinstance(body, dict) else None
+        index_code = str((body or {}).get("index_code") or "000300.SH").strip().upper()
+        try:
+            default_yi = float((body or {}).get("default_passive_yi") or 15.0)
+        except (TypeError, ValueError):
+            default_yi = 15.0
+        return _json(
+            institution_radar.compute_rebalance_impact(
+                items=items if isinstance(items, list) else None,
+                index_code=index_code,
+                default_passive_yi=max(0.1, min(500.0, default_yi)),
+            )
+        )
+    index_code = (request.query_params.get("index") or "000300.SH").strip().upper()
+    return _cached_json_response(
+        f"rebalance:tail:{index_code}",
+        30.0,
+        lambda: institution_radar.compute_rebalance_impact(index_code=index_code),
+        cache_max_age=30,
+    )
 
 
 def healthz(request: Request) -> JSONResponse:
@@ -1178,6 +1218,8 @@ routes = [
     Route("/api/v2/market", api_market, methods=["GET"]),
     Route("/api/v2/resonance", api_resonance, methods=["GET"]),
     Route("/api/v2/resonance/refresh-constituents", api_resonance_refresh_constituents, methods=["POST"]),
+    Route("/api/v2/radar/institution", api_institution_radar, methods=["GET"]),
+    Route("/api/v2/toolbox/rebalance-impact", api_rebalance_impact, methods=["GET", "POST"]),
     Route("/api/v2/market/sector-moneyflow", api_sector_moneyflow, methods=["GET"]),
     Route("/api/v2/themes", api_themes, methods=["GET"]),
     Route("/api/v2/themes/industry/{l2_code:str}/stocks", api_industry_stocks, methods=["GET"]),

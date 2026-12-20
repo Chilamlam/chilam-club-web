@@ -776,6 +776,21 @@ async def endpoint_rest_workflow(request: Request) -> JSONResponse:
     return _json_resp(res)
 
 
+async def endpoint_rest_institution_radar(request: Request) -> JSONResponse:
+    ctx, err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    if err:
+        return err
+    qp = request.query_params
+    args = {
+        "include_rebalance": qp.get("rebalance", "0") in ("1", "true", "yes"),
+        "rebalance_index": (qp.get("index") or "000300.SH").strip().upper(),
+    }
+    t0 = time.monotonic()
+    res = await asyncio.to_thread(agent_core.dispatch_tool, "get_institution_radar", args)
+    agent_auth.record_agent_call(channel="rest", tool="get_institution_radar", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args=args)
+    return _json_resp(res)
+
+
 async def endpoint_admin_agent_telemetry(request: Request) -> JSONResponse:
     user = auth_web.current_user(request)
     if not user or not user.get("is_admin"):
@@ -803,6 +818,7 @@ def get_agent_routes() -> list[Route]:
         Route("/api/agent/v1/news-catalysts", endpoint_rest_news_catalysts, methods=["GET"]),
         Route("/api/agent/v1/fundamental", endpoint_rest_fundamental, methods=["GET"]),
         Route("/api/agent/v1/workflow", endpoint_rest_workflow, methods=["POST"]),
+        Route("/api/agent/v1/institution-radar", endpoint_rest_institution_radar, methods=["GET"]),
         Route("/api/v2/agent/status", endpoint_web_agent_status, methods=["GET"]),
         Route("/api/v2/agent/keys", endpoint_web_agent_create_key, methods=["POST"]),
         Route("/api/v2/agent/keys/{key_id:str}", endpoint_web_agent_revoke_key, methods=["DELETE"]),

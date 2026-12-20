@@ -31,6 +31,8 @@ DEFAULT_ALERT_RULES: dict[str, Any] = {
     "market_extreme_down": 4000,
     "market_amount_yi": 20000.0,
     "index_resonance_l3": True,
+    "etf_guard_alert": True,
+    "liquidity_shock_alert": True,
 }
 
 PLAN_STATUSES = {"watching", "triggered", "invalidated", "closed"}
@@ -232,6 +234,8 @@ def get_user_alert_config_public(user_id: int) -> dict[str, Any]:
         "market_extreme_down": int(cfg.get("market_extreme_down") or 4000),
         "market_amount_yi": float(cfg.get("market_amount_yi") or 20000.0),
         "index_resonance_l3": bool(cfg.get("index_resonance_l3", True)),
+        "etf_guard_alert": bool(cfg.get("etf_guard_alert", True)),
+        "liquidity_shock_alert": bool(cfg.get("liquidity_shock_alert", True)),
     }
 
 
@@ -275,6 +279,8 @@ def save_user_alert_config(user_id: int, body: dict[str, Any]) -> tuple[bool, di
         "market_extreme_down": ext_down,
         "market_amount_yi": round(amt_yi, 0),
         "index_resonance_l3": bool(body.get("index_resonance_l3", prev.get("index_resonance_l3", True))),
+        "etf_guard_alert": bool(body.get("etf_guard_alert", prev.get("etf_guard_alert", True))),
+        "liquidity_shock_alert": bool(body.get("liquidity_shock_alert", prev.get("liquidity_shock_alert", True))),
     }
 
     if not auth_web.is_supabase_configured():
@@ -368,6 +374,39 @@ def evaluate_alerts(watchlist: list[str], rules: dict[str, Any] | None = None) -
                     "code": "",
                     "title": f"L3 宽基{dir_label} [{ev.get('t_start')}–{ev.get('t_end')}]：{idxs}",
                     "detail": f"置信度 {ev.get('confidence_score')} 分 · 放量 {ev.get('avg_vol_ratio')}x · 载体：{carrier_txt or '计算中'}",
+                })
+        except Exception:
+            pass
+
+    if cfg.get("etf_guard_alert", True) or cfg.get("liquidity_shock_alert", True):
+        try:
+            from api import institution_radar
+
+            radar = institution_radar.get_institution_radar_payload()
+            eg = radar.get("etf_guard") or {}
+            ls = radar.get("liquidity_stress") or {}
+            if cfg.get("etf_guard_alert", True) and eg.get("level") in ("strong_inflow", "watch"):
+                eg_sum = eg.get("summary") or {}
+                triggers.append({
+                    "kind": "etf_guard",
+                    "level": "info" if eg.get("level") == "strong_inflow" else "warning",
+                    "code": "",
+                    "title": f"宽基 ETF 异常放量：{eg.get('label')}",
+                    "detail": (
+                        f"沪深300/上证50 核心 ETF 量比 {eg_sum.get('large_cap_vol_ratio')}x"
+                        f"（成交 {eg_sum.get('large_cap_amount_yi')} 亿，近1日份额净申购 {eg_sum.get('large_cap_flow_1d_yi') or 0:+.1f} 亿）"
+                    ),
+                })
+            if cfg.get("liquidity_shock_alert", True) and ls.get("level") in ("extreme", "stress"):
+                ls_sum = ls.get("summary") or {}
+                im_ann = ls_sum.get("im_annual_pct")
+                im_txt = f"IM({ls_sum.get('im_contract')}) 年化贴水 {im_ann:+.2f}%" if im_ann is not None else "IM贴水待更新"
+                triggers.append({
+                    "kind": "liquidity_shock",
+                    "level": "danger" if ls.get("level") == "extreme" else "warning",
+                    "code": "",
+                    "title": f"流动性压力雷达：{ls.get('label')}",
+                    "detail": f"{im_txt} · 跌停 {ls_sum.get('limit_down_count') or 0} 家 · 下跌 {ls_sum.get('down_count') or 0} 家",
                 })
         except Exception:
             pass
