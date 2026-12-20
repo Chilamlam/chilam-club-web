@@ -127,12 +127,70 @@ def norm_symbol(raw: Any) -> str:
     return symbol_id(raw, equity=True) or str(raw or "").strip().upper()
 
 
+CORE_MARKET_INDICES: tuple[dict[str, Any], ...] = (
+    {"code": "000001.SH", "name": "上证指数", "industry": "宽基指数", "aliases": ("szzs", "shzs", "上证综指", "大盘")},
+    {"code": "399001.SZ", "name": "深证成指", "industry": "宽基指数", "aliases": ("szcz", "深成指")},
+    {"code": "399006.SZ", "name": "创业板指", "industry": "宽基指数", "aliases": ("cybz", "cyb", "创业板")},
+    {"code": "000688.SH", "name": "科创50", "industry": "宽基指数", "aliases": ("kc50", "科创板50")},
+    {"code": "000698.SH", "name": "科创100", "industry": "宽基指数", "aliases": ("kc100",)},
+    {"code": "000680.SH", "name": "科创综指", "industry": "宽基指数", "aliases": ("kczz",)},
+    {"code": "899050.BJ", "name": "北证50", "industry": "宽基指数", "aliases": ("bz50",)},
+    {"code": "000016.SH", "name": "上证50", "industry": "宽基指数", "aliases": ("sz50",)},
+    {"code": "000300.SH", "name": "沪深300", "industry": "宽基指数", "aliases": ("hs300",)},
+    {"code": "000905.SH", "name": "中证500", "industry": "宽基指数", "aliases": ("zz500",)},
+    {"code": "000852.SH", "name": "中证1000", "industry": "宽基指数", "aliases": ("zz1000",)},
+    {"code": "000510.SH", "name": "中证A500", "industry": "宽基指数", "aliases": ("zza500", "a500")},
+    {"code": "399303.SZ", "name": "国证2000", "industry": "宽基指数", "aliases": ("gz2000", "zz2000", "中证2000")},
+    {"code": "000906.SH", "name": "中证800", "industry": "宽基指数", "aliases": ("zz800",)},
+    {"code": "000985.SH", "name": "中证全指", "industry": "宽基指数", "aliases": ("zzqz",)},
+    {"code": "399330.SZ", "name": "深证100", "industry": "宽基指数", "aliases": ("sz100",)},
+    {"code": "399005.SZ", "name": "中小100", "industry": "宽基指数", "aliases": ("zx100", "中小板指")},
+    {"code": "399673.SZ", "name": "创业板50", "industry": "宽基指数", "aliases": ("cyb50",)},
+    {"code": "000922.SH", "name": "中证红利", "industry": "策略指数", "aliases": ("zzhl",)},
+    {"code": "000015.SH", "name": "红利指数", "industry": "策略指数", "aliases": ("hlzs",)},
+)
+
+# Fallback core retail ETFs in case data/etf_universe.csv is absent in minimal environments
+CORE_FALLBACK_ETFS: tuple[tuple[str, str], ...] = (
+    ("510300.SH", "沪深300ETF华泰柏瑞"),
+    ("510050.SH", "上证50ETF"),
+    ("510500.SH", "中证500ETF"),
+    ("512100.SH", "中证1000ETF南方"),
+    ("159845.SZ", "中证1000ETF华夏"),
+    ("560010.SH", "中证1000ETF广发"),
+    ("159629.SZ", "中证1000ETF富国"),
+    ("588000.SH", "科创50ETF"),
+    ("588080.SH", "科创板50ETF"),
+    ("159915.SZ", "创业板ETF"),
+    ("159949.SZ", "创业板50ETF"),
+    ("512050.SH", "A500ETF基金"),
+    ("159338.SZ", "中证A500ETF"),
+    ("563300.SH", "中证2000ETF"),
+    ("159531.SZ", "中证2000ETF南方"),
+    ("510880.SH", "红利ETF"),
+    ("512890.SH", "红利低波ETF"),
+    ("518880.SH", "黄金ETF"),
+    ("513100.SH", "纳指ETF"),
+    ("513500.SH", "标普500ETF"),
+    ("513180.SH", "恒生科技指数ETF"),
+    ("513130.SH", "恒生科技ETF"),
+    ("512480.SH", "半导体ETF"),
+    ("512880.SH", "证券ETF"),
+    ("512010.SH", "医药ETF"),
+)
+
+
 def _index_revision() -> tuple:
     paths = (
         "data/market_snapshot.csv",
         "data/strong_stocks.csv",
         "data/breakout_stocks.csv",
+        "data/etf_universe.csv",
         "data/strong_etfs.csv",
+        "data/index_history.csv",
+        "data/convertible/basic.json",
+        "data/convertible/bond_daily.csv",
+        "data/convertible.json",
         "data/limit_ladder.json",
         "data/limit_themes.json",
         "data/evening_plan/latest.json",
@@ -161,11 +219,13 @@ def _build_indexes() -> tuple[list[dict], dict[str, dict]]:
 
     def upsert(code: str, name: str = "", industry: str = "", kind: str = "stock",
                close: float | None = None, pct_chg: float | None = None,
-               amount: float | None = None, date: str = ""):
+               amount: float | None = None, date: str = "",
+               aliases: tuple[str, ...] = ()):
         code = norm_symbol(code)
         if not code:
             return
         cur = by_code.get(code)
+        alias_set = tuple(a.casefold() for a in aliases if a)
         if not cur:
             initials, spelling = name_aliases(name or code)
             cur = {
@@ -174,12 +234,13 @@ def _build_indexes() -> tuple[list[dict], dict[str, dict]]:
                 "name": name or code,
                 "industry": industry or "",
                 "kind": kind,
-                "close": round_num(close, 2),
+                "close": round_num(close, 3 if kind == "etf" else 2),
                 "pct_chg": round_num(pct_chg, 2),
                 "amount": round_num(amount, 2),
                 "date": str(date or ""),
                 "initials": initials,
                 "spelling": spelling,
+                "aliases": alias_set,
             }
             by_code[code] = cur
         else:
@@ -189,9 +250,39 @@ def _build_indexes() -> tuple[list[dict], dict[str, dict]]:
             if industry and not cur["industry"]:
                 cur["industry"] = industry
             if close is not None and cur["close"] is None:
-                cur["close"] = round_num(close, 2)
+                cur["close"] = round_num(close, 3 if cur["kind"] == "etf" else 2)
             if pct_chg is not None and cur["pct_chg"] is None:
                 cur["pct_chg"] = round_num(pct_chg, 2)
+            if amount is not None and cur["amount"] is None:
+                cur["amount"] = round_num(amount, 2)
+            if alias_set:
+                cur["aliases"] = tuple(dict.fromkeys((*cur.get("aliases", ()), *alias_set)))
+
+    # 0. Core broad-market & strategy indices (e.g. 上证指数 / 沪深300 / 中证1000 / 创业板指 / 科创50)
+    idx_close_map: dict[str, tuple[float | None, str]] = {}
+    idx_hist = load_csv("data/index_history.csv")
+    if not idx_hist.empty:
+        try:
+            last_idx = idx_hist.iloc[-1]
+            idx_dt = str(last_idx.get("date", "") or "")
+            if "zz1000" in idx_hist.columns:
+                idx_close_map["000852.SH"] = (round_num(last_idx.get("zz1000"), 2), idx_dt)
+            if "zz500" in idx_hist.columns:
+                idx_close_map["000905.SH"] = (round_num(last_idx.get("zz500"), 2), idx_dt)
+        except Exception:
+            pass
+    for idx_meta in CORE_MARKET_INDICES:
+        ic = idx_meta["code"]
+        ic_close, ic_dt = idx_close_map.get(ic, (None, ""))
+        upsert(
+            code=ic,
+            name=idx_meta["name"],
+            industry=idx_meta.get("industry", "宽基指数"),
+            kind="index",
+            close=ic_close,
+            date=ic_dt,
+            aliases=idx_meta.get("aliases", ()),
+        )
 
     # 1. Base universe from market_snapshot.csv
     snap = load_csv("data/market_snapshot.csv")
@@ -208,7 +299,29 @@ def _build_indexes() -> tuple[list[dict], dict[str, dict]]:
                 date=str(getattr(row, "date", "") or ""),
             )
 
-    # 2. Strong ETFs
+    # 2a. Full exchange ETF universe + core retail ETF fallback
+    etf_uni = load_csv("data/etf_universe.csv")
+    if not etf_uni.empty:
+        for row in etf_uni.itertuples(index=False):
+            code = norm_symbol(getattr(row, "ts_code", ""))
+            name = str(getattr(row, "name", "") or "")
+            if not code or not name:
+                continue
+            upsert(
+                code=code,
+                name=name,
+                industry="ETF",
+                kind="etf",
+                close=getattr(row, "close", None),
+                pct_chg=getattr(row, "pct_chg", None),
+                amount=getattr(row, "amount", None),
+                date=str(getattr(row, "update_date", "") or ""),
+            )
+    for etf_code, etf_name in CORE_FALLBACK_ETFS:
+        if etf_code not in by_code:
+            upsert(code=etf_code, name=etf_name, industry="ETF", kind="etf")
+
+    # 2b. Strong ETFs (adds RPS badges on top of full ETF universe)
     etfs = load_csv("data/strong_etfs.csv")
     if not etfs.empty:
         for row in etfs.itertuples(index=False):
@@ -221,6 +334,77 @@ def _build_indexes() -> tuple[list[dict], dict[str, dict]]:
             rps50 = round_num(getattr(row, "RPS_50", None), 1)
             h["rps50"] = rps50
             h["badges"].append({"label": f"强势ETF RPS {rps50}" if rps50 else "强势ETF", "tone": "trend"})
+
+    # 2c. Full listed convertible bonds (data/convertible/basic.json + bond_daily.csv + convertible.json)
+    cb_basic = load_json("data/convertible/basic.json", {})
+    cb_rows = cb_basic.get("rows") if isinstance(cb_basic, dict) else []
+    if isinstance(cb_rows, list) and cb_rows:
+        bond_latest: dict[str, dict[str, Any]] = {}
+        bd = load_csv("data/convertible/bond_daily.csv")
+        if not bd.empty and "ts_code" in bd.columns:
+            try:
+                if "date" in bd.columns:
+                    bd_sorted = bd.sort_values("date")
+                    bd_last = bd_sorted.drop_duplicates(subset=["ts_code"], keep="last")
+                else:
+                    bd_last = bd.drop_duplicates(subset=["ts_code"], keep="last")
+                for brow in bd_last.itertuples(index=False):
+                    bc = norm_symbol(getattr(brow, "ts_code", ""))
+                    if bc:
+                        bond_latest[bc] = {
+                            "close": getattr(brow, "close", None),
+                            "pct_chg": getattr(brow, "pct_chg", None),
+                            "amount": getattr(brow, "amount", None),
+                            "date": str(getattr(brow, "date", "") or ""),
+                        }
+            except Exception:
+                pass
+
+        cb_snap = load_json("data/convertible.json", {})
+        cb_badges: dict[str, list[dict[str, str]]] = {}
+        class_labels = {
+            "double_low": ("双低转债", "signal"),
+            "active": ("活跃转债", "hot"),
+            "strong": ("强势转债", "trend"),
+        }
+        for ckey, bucket in (cb_snap.get("classes") or {}).items():
+            b_rows = bucket.get("rows") if isinstance(bucket, dict) else bucket
+            lbl, tone = class_labels.get(ckey, ("", "neutral"))
+            if not lbl or not isinstance(b_rows, list):
+                continue
+            for item in b_rows:
+                bc = norm_symbol(item.get("bond_code") or item.get("code") or "")
+                if bc:
+                    cb_badges.setdefault(bc, []).append({"label": lbl, "tone": tone})
+
+        for row in cb_rows:
+            if not isinstance(row, dict):
+                continue
+            if str(row.get("delist_date") or "").strip():
+                continue
+            code = norm_symbol(row.get("ts_code") or "")
+            name = str(row.get("bond_short_name") or "").strip()
+            if not code or not name:
+                continue
+            stk_name = str(row.get("stk_short_name") or "").strip()
+            stk_code = norm_symbol(row.get("stk_code") or "")
+            lat = bond_latest.get(code) or {}
+            ind_label = f"可转债 · {stk_name}" if stk_name else "可转债"
+            aliases = (stk_code.split(".")[0],) if stk_code else ()
+            upsert(
+                code=code,
+                name=name,
+                industry=ind_label,
+                kind="bond",
+                close=lat.get("close"),
+                pct_chg=lat.get("pct_chg"),
+                amount=lat.get("amount"),
+                date=lat.get("date", ""),
+                aliases=aliases,
+            )
+            if code in cb_badges:
+                h = ensure_hit(code)
+                h["badges"].extend(cb_badges[code])
 
     # 3. RPS strong stocks
     strong = load_csv("data/strong_stocks.csv")
@@ -448,7 +632,7 @@ def search_universe(query: str, limit: int = 20) -> list[dict]:
             for s in featured[:limit]
         ]
 
-    scored: list[tuple[int, dict]] = []
+    scored: list[tuple[int, float, dict]] = []
 
     # 1. Match SW L2 industries & Eastmoney concepts (exact/prefix matches rise to top!)
     for sec in _get_searchable_sectors():
@@ -470,13 +654,13 @@ def search_universe(query: str, limit: int = 20) -> list[dict]:
             rank = 3
         if rank < 99:
             kind_tie = 0 if sec["kind"] == "industry" else 1
-            scored.append((rank * 10 + sec.get("priority", 1) + kind_tie, {
+            scored.append((rank * 10 + 1 + sec.get("priority", 1) + kind_tie, 0.0, {
                 "code": sec["code"], "name": sec["name"], "industry": sec["industry"],
                 "kind": sec["kind"], "close": None, "pct_chg": sec["pct_chg"],
                 "badges": sec["badges"],
             }))
 
-    # 2. Match A-share stocks & ETFs
+    # 2. Match broad indices, A-share stocks, full ETFs, and convertible bonds
     for s in stocks:
         code_l = s["code"].casefold()
         short_l = s["short"].casefold()
@@ -484,23 +668,33 @@ def search_universe(query: str, limit: int = 20) -> list[dict]:
         init_l = s["initials"]
         spell_l = s["spelling"]
         ind_l = s["industry"].casefold()
+        aliases = s.get("aliases") or ()
 
         rank = 99
-        if short_l == q or code_l == q or name_l == q or init_l == q:
+        if short_l == q or code_l == q or name_l == q or init_l == q or any(a == q for a in aliases):
             rank = 0
-        elif short_l.startswith(q) or name_l.startswith(q) or init_l.startswith(q):
+        elif short_l.startswith(q) or name_l.startswith(q) or init_l.startswith(q) or any(a.startswith(q) for a in aliases):
             rank = 1
-        elif q in name_l or q in code_l or q in init_l:
+        elif q in name_l or q in code_l or q in init_l or any(q in a for a in aliases):
             rank = 2
         elif q in spell_l or q in ind_l:
             rank = 3
         if rank < 99:
             has_hit = 0 if s["code"] in hits else 1
-            scored.append((rank * 10 + 2 + has_hit, {
+            if s["kind"] == "index":
+                kind_bonus = 0
+            elif s["kind"] == "etf":
+                kind_bonus = 2 + has_hit
+            elif s["kind"] == "bond":
+                kind_bonus = 2 + has_hit
+            else:
+                kind_bonus = 2 + has_hit
+            amt = float(s.get("amount") or 0.0)
+            scored.append((rank * 10 + kind_bonus, -amt, {
                 "code": s["code"], "name": s["name"], "industry": s["industry"],
                 "kind": s["kind"], "close": s["close"], "pct_chg": s["pct_chg"],
                 "badges": hits.get(s["code"], {}).get("badges", [])[:3],
             }))
 
-    scored.sort(key=lambda pair: (pair[0], pair[1]["code"]))
-    return [item for _, item in scored[:limit]]
+    scored.sort(key=lambda trio: (trio[0], trio[1], trio[2]["code"]))
+    return [item for _, _, item in scored[:limit]]

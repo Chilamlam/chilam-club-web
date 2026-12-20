@@ -89,6 +89,29 @@ class TestApiV2(unittest.TestCase):
         codes = [it["code"] for it in data["items"]]
         self.assertIn("600519.SH", codes)
 
+    def test_search_broad_index_etf_and_convertible_bond(self):
+        # 1. zz1000 -> CSI 1000 index first, followed by liquid CSI 1000 ETFs
+        st, data = call_json("GET", "/api/v2/search?q=zz1000&limit=12&news_limit=0")
+        self.assertEqual(st, 200)
+        items = data["items"]
+        self.assertGreaterEqual(len(items), 2)
+        self.assertEqual(items[0]["code"], "000852.SH")
+        self.assertEqual(items[0]["kind"], "index")
+        etf_codes = [it["code"] for it in items if it["kind"] == "etf"]
+        self.assertIn("512100.SH", etf_codes)
+
+        # 2. sdzz -> Shengde Convertible Bond (盛德转债 123270.SZ)
+        st2, data2 = call_json("GET", "/api/v2/search?q=sdzz&limit=12&news_limit=0")
+        self.assertEqual(st2, 200)
+        bond_codes = [it["code"] for it in data2["items"] if it["kind"] == "bond"]
+        self.assertIn("123270.SZ", bond_codes)
+
+        # 3. hs300 -> CSI 300 index & ETF
+        st3, data3 = call_json("GET", "/api/v2/search?q=hs300&limit=12&news_limit=0")
+        self.assertEqual(st3, 200)
+        self.assertEqual(data3["items"][0]["code"], "000300.SH")
+        self.assertTrue(any(it["kind"] == "etf" for it in data3["items"]))
+
     def test_market_themes_stocks_review_endpoints(self):
         for url in ("/api/v2/market", "/api/v2/themes", "/api/v2/stocks", "/api/v2/review"):
             st, data = call_json("GET", url)

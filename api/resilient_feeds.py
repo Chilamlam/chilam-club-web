@@ -829,7 +829,13 @@ def to_tx_symbol(raw: str) -> tuple[str, str]:
         mk = "BJ_SHARE" if ex == "BJ" else "A_SHARE"
         return f"{ex.lower()}{num}", mk
     if re.fullmatch(r"\d{6}", s):
-        ex = "bj" if s.startswith(("43", "83", "87", "88", "92")) else "sh" if s.startswith(("5", "6", "9")) else "sz"
+        ex = (
+            "bj"
+            if s.startswith(("43", "83", "87", "88", "899", "92"))
+            else "sh"
+            if s.startswith(("11", "5", "6", "9"))
+            else "sz"
+        )
         return f"{ex}{s}", ("BJ_SHARE" if ex == "bj" else "A_SHARE")
     m_hk = re.fullmatch(r"(?:HK)?(\d{5})(?:\.HK)?", s)
     if m_hk:
@@ -954,16 +960,34 @@ def fetch_kline_and_tech(raw_symbol: str, period: str = "day", count: int = 240,
         else:
             p_api = period if period in ("day", "week", "month") else "day"
             if market == "BJ_SHARE":
-                url = f"https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq"
+                urls = [
+                    f"https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq",
+                ]
             elif market == "HK_SHARE":
-                url = f"https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq"
+                urls = [
+                    f"https://web.ifzq.gtimg.cn/appstock/app/hkfqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq",
+                ]
             elif market == "US_SHARE":
-                url = f"https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq"
+                urls = [
+                    f"https://web.ifzq.gtimg.cn/appstock/app/usfqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq",
+                ]
             else:
-                url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq"
-            d = json.loads(_http_get(url, _UA, timeout=6.0))
-            node = (d.get("data") or {}).get(tx) or {}
-            raw_bars = node.get(f"qfq{p_api}") or node.get(p_api) or []
+                # fqkline covers A-shares & SH indices/ETFs; SZ ETFs & convertible bonds need newfqkline / kline fallback
+                urls = [
+                    f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq",
+                    f"https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param={tx},{p_api},,,{min(count, 400)},qfq",
+                    f"https://web.ifzq.gtimg.cn/appstock/app/kline/kline?param={tx},{p_api},,,{min(count, 400)}",
+                ]
+            raw_bars = []
+            for url in urls:
+                try:
+                    d = json.loads(_http_get(url, _UA, timeout=6.0))
+                    node = (d.get("data") or {}).get(tx) or {}
+                    raw_bars = node.get(f"qfq{p_api}") or node.get(p_api) or []
+                    if raw_bars:
+                        break
+                except Exception:
+                    continue
             for row in raw_bars:
                 if len(row) >= 6:
                     bars.append({

@@ -16,6 +16,7 @@ RPS_N = [50, 120, 250]
 THRESHOLD = 87
 # 结果保存路径
 ETF_PATH = "data/strong_etfs.csv"
+ETF_UNIVERSE_PATH = "data/etf_universe.csv"
 
 # 锚定「行情已发布的最新交易日」时最多往前回退几个交易日。
 # 与 daily_rps_pro.py 保持同一口径：超过就报错，不靠回退掩盖 token 失效。
@@ -216,7 +217,16 @@ def main_job():
         
         # 合并名称
         df_merged = pd.merge(final_df, basic, on='ts_code', how='inner')
-        
+
+        # 4.5 保存全市场场内基金快照供全局搜索使用（不剔除宽基/跨境/债券/黄金 ETF）
+        try:
+            uni_df = df_merged[['ts_code', 'name', 'price_now']].rename(columns={'price_now': 'close'}).copy()
+            uni_df['update_date'] = today_fmt
+            uni_df.drop_duplicates(subset=['ts_code']).round(3).to_csv(ETF_UNIVERSE_PATH, index=False)
+            print(f"✅ 全市场 ETF 索引已保存至 {ETF_UNIVERSE_PATH} ({len(uni_df)} 只)")
+        except Exception as ue:
+            print(f"⚠️ 保存全市场 ETF 索引失败（不影响强势榜单）: {ue}")
+
         # ★ 过滤逻辑：排除不需要的类型
         mask_name = df_merged['name'].apply(lambda x: not any(w in x for w in EXCLUDE_WORDS))
         df_stock_etf = df_merged[mask_name].copy()

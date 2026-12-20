@@ -1387,7 +1387,7 @@ def get_stock_detail(symbol: str, period: str = "day", with_tech: bool = True) -
     def _resolve_via_search(q: str):
         from api import store as _store
         for cand in _store.search_universe(q, limit=8):
-            if cand.get("kind") in ("stock", "etf") and cand.get("code"):
+            if cand.get("kind") in ("stock", "etf", "index", "bond") and cand.get("code"):
                 c = cand["code"]
                 info = next((s for s in stocks if s["code"] == c), None)
                 return c, info

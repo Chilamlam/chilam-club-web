@@ -175,7 +175,7 @@ export function SearchModal() {
                 pickRow(unifiedRows[activeIdx])
               }
             }}
-            placeholder="智能搜索：股票 / ETF / 申万行业 / 概念 / 7×24 快讯（如 gzmt / 600519 / 固态电池 / 央行）"
+            placeholder="智能搜索：A股 / 宽基指数 / ETF / 可转债 / 行业概念 / 快讯（如 zz1000 / sdzz / gzmt / 600519）"
             className="w-full bg-transparent outline-none text-sm text-[var(--text-primary)] placeholder:text-[var(--text-faint)]"
           />
           {q && (
@@ -297,6 +297,18 @@ export function SearchModal() {
                             <span className="text-[11px] px-1.5 py-0.5 rounded badge-accent font-semibold">
                               {item.industry || '概念板块'}
                             </span>
+                          ) : item.kind === 'index' ? (
+                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 font-semibold">
+                              {item.industry || '宽基指数'}
+                            </span>
+                          ) : item.kind === 'bond' ? (
+                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold">
+                              {item.industry || '可转债'}
+                            </span>
+                          ) : item.kind === 'etf' ? (
+                            <span className="text-[11px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold">
+                              {item.industry || 'ETF'}
+                            </span>
                           ) : item.industry ? (
                             <span className="text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-secondary)]">
                               {item.industry}
@@ -348,8 +360,12 @@ export function SearchModal() {
                         ) : (
                           <>
                             <div className="text-right tabular-nums">
-                              <div className="text-sm font-semibold">{fmtNum(item.close)}</div>
-                              {item.pct_chg !== null && (
+                              <div className="text-sm font-semibold">
+                                {item.close !== null && item.close !== undefined
+                                  ? fmtNum(item.close, item.kind === 'etf' ? 3 : 2)
+                                  : '—'}
+                              </div>
+                              {item.pct_chg !== null && item.pct_chg !== undefined && (
                                 <div className={`text-xs font-medium ${pctColorClass(item.pct_chg)}`}>{fmtPct(item.pct_chg)}</div>
                               )}
                             </div>
@@ -446,7 +462,7 @@ export function SearchModal() {
         </div>
 
         <div className="px-4 py-2 bg-[var(--bg-subtle)] border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
-          <span>支持 A 股、ETF、申万行业、东财概念与近 7 日 7×24 快讯联动秒搜</span>
+          <span>支持 A 股、宽基指数、全市场 ETF、可转债、申万行业、东财概念与近 7 日 7×24 快讯联动秒搜</span>
           <span className="shrink-0">↑↓ 选择 · Enter 直达 · Esc 关闭</span>
         </div>
       </div>
