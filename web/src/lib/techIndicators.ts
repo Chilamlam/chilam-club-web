@@ -5,7 +5,7 @@
  */
 
 export type MainIndicator = 'ma' | 'bbiboll' | 'boll' | 'none'
-export type SubIndicator = 'none' | 'macd' | 'kdj'
+export type SubIndicator = 'none' | 'macd' | 'kdj' | 'rsi'
 
 export interface ChartPrefs {
   main: MainIndicator
@@ -56,7 +56,7 @@ export function loadChartPrefs(): ChartPrefs {
     if (!raw) return { ...DEFAULT_CHART_PREFS }
     const p = JSON.parse(raw)
     const main: MainIndicator = ['ma', 'bbiboll', 'boll', 'none'].includes(p?.main) ? p.main : DEFAULT_CHART_PREFS.main
-    const sub: SubIndicator = ['none', 'macd', 'kdj'].includes(p?.sub) ? p.sub : DEFAULT_CHART_PREFS.sub
+    const sub: SubIndicator = ['none', 'macd', 'kdj', 'rsi'].includes(p?.sub) ? p.sub : DEFAULT_CHART_PREFS.sub
     return {
       main,
       maPeriods: sanitizeMaPeriods(Array.isArray(p?.maPeriods) ? p.maPeriods : DEFAULT_CHART_PREFS.maPeriods),
@@ -226,6 +226,39 @@ export function calcKDJ(bars: Array<{ high: number; low: number; close: number }
     jArr[i] = Number(jv.toFixed(2))
   }
   return { k: kArr, d: dArr, j: jArr }
+}
+
+/**
+ * RSI (Relative Strength Index, standard SMA/Wilder smoothing used in A-share terminals):
+ * Returns RSI6 / RSI12 / RSI24 series.
+ */
+export function calcRSI(closes: number[], n = 6): Array<number | null> {
+  const len = closes.length
+  const out: Array<number | null> = new Array(len).fill(null)
+  if (len < 2 || n <= 0) return out
+  let avgGain = 0
+  let avgLoss = 0
+  for (let i = 1; i < len; i++) {
+    const diff = (closes[i] ?? 0) - (closes[i - 1] ?? 0)
+    const gain = diff > 0 ? diff : 0
+    const loss = diff < 0 ? -diff : 0
+    if (i <= n) {
+      avgGain += gain
+      avgLoss += loss
+      if (i === n) {
+        avgGain /= n
+        avgLoss /= n
+        const rs = avgLoss === 0 ? 100 : avgGain / avgLoss
+        out[i] = Number((avgLoss === 0 ? 100 : 100 - 100 / (1 + rs)).toFixed(2))
+      }
+    } else {
+      avgGain = (avgGain * (n - 1) + gain) / n
+      avgLoss = (avgLoss * (n - 1) + loss) / n
+      const rs = avgLoss === 0 ? 100 : avgGain / avgLoss
+      out[i] = Number((avgLoss === 0 ? 100 : 100 - 100 / (1 + rs)).toFixed(2))
+    }
+  }
+  return out
 }
 
 // ==================== ECharts Option Builder ====================

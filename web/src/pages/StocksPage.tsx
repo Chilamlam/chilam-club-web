@@ -4,14 +4,13 @@ import { Flame, TrendingUp, Layers, AlertTriangle, Activity, Star, Search, Zap, 
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
-import { EChart } from '../components/EChart'
+import { TradingViewChart } from '../components/TradingViewChart'
 import { StockAiPanel } from '../components/StockAiPanel'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { StockScreener } from '../components/StockScreener'
 import { StockSymbolInput } from '../components/StockSymbolInput'
 import { matchesQuery } from '../lib/pinyinMatch'
 import {
-  buildKlineChartOption,
   loadChartPrefs,
   MA_PRESETS,
   sanitizeMaPeriods,
@@ -159,17 +158,7 @@ export function StocksPage() {
     return Array.from(new Set(raw.map((r) => r.industry).filter(Boolean))).sort()
   }, [data, screenKind])
 
-  const techChartOption = useMemo(() => {
-    const bars: any[] = techData?.kline?.bars || []
-    return buildKlineChartOption({
-      bars,
-      tech: techData?.kline?.tech,
-      prefs: chartPrefs,
-      showChan,
-      showDinapoli,
-      compact: false,
-    })
-  }, [techData, chartPrefs, showChan, showDinapoli])
+  const techBars: any[] = useMemo(() => techData?.kline?.bars || [], [techData])
 
   const selectedPoolObj = (data?.strategy_pools || []).find((p: any) => p.key === activePool)
 
@@ -1342,6 +1331,7 @@ export function StocksPage() {
                   {([
                     ['macd', 'VOL + MACD'],
                     ['kdj', 'VOL + KDJ'],
+                    ['rsi', 'VOL + RSI'],
                     ['none', '仅成交量'],
                   ] as Array<[SubIndicator, string]>).map(([s, lbl]) => (
                     <button
@@ -1406,8 +1396,16 @@ export function StocksPage() {
 
             {techLoading ? (
               <div className="h-[440px] flex items-center justify-center text-xs text-[var(--text-muted)]">正在拉取前复权 K 线并计算缠论/帝纳波利结构…</div>
-            ) : techChartOption ? (
-              <EChart option={techChartOption} height={chartPrefs.sub === 'none' ? 460 : 580} />
+            ) : techBars.length > 0 ? (
+              <TradingViewChart
+                symbol={techData?.code || techSymbol}
+                symbolName={techData?.name || techSymbol}
+                bars={techBars}
+                tech={techData?.kline?.tech}
+                prefs={chartPrefs}
+                showChan={showChan}
+                showDinapoli={showDinapoli}
+              />
             ) : (
               <div className="h-[320px] flex items-center justify-center text-xs text-[var(--text-muted)] bg-[var(--bg-subtle)] rounded-xl">
                 暂未获取到该标的实时 K 线（请检查代码或网络连通性）

@@ -5,11 +5,10 @@ import { useApp } from '../context/AppContext'
 import { apiGet, apiSend } from '../lib/api'
 import { fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
-import { EChart } from './EChart'
+import { TradingViewChart } from './TradingViewChart'
 import { StockNewsModal } from './StockNewsModal'
 import { StockAiPanel } from './StockAiPanel'
 import {
-  buildKlineChartOption,
   loadChartPrefs,
   saveChartPrefs,
   subscribeChartPrefs,
@@ -94,17 +93,7 @@ export function StockDrawer() {
     Boolean(drawerSymbol && user?.is_vip)
   )
 
-  const klineOption = useMemo(() => {
-    const bars: any[] = data?.kline?.bars || []
-    return buildKlineChartOption({
-      bars,
-      tech: data?.kline?.tech,
-      prefs: chartPrefs,
-      showChan,
-      showDinapoli: false,
-      compact: true,
-    })
-  }, [data, chartPrefs, showChan])
+  const klineBars: any[] = useMemo(() => data?.kline?.bars || [], [data])
 
   if (!drawerSymbol) return null
 
@@ -370,7 +359,7 @@ export function StockDrawer() {
                 ))}
               </div>
               <div className="flex gap-0.5 p-0.5 rounded-lg bg-[var(--bg-muted)]">
-                {([['macd', 'MACD'], ['kdj', 'KDJ'], ['none', '无副图']] as Array<[SubIndicator, string]>).map(([s, lbl]) => (
+                {([['macd', 'MACD'], ['kdj', 'KDJ'], ['rsi', 'RSI'], ['none', '无副图']] as Array<[SubIndicator, string]>).map(([s, lbl]) => (
                   <button
                     key={s}
                     type="button"
@@ -387,8 +376,16 @@ export function StockDrawer() {
               <div className="h-[240px] flex items-center justify-center text-xs text-[var(--text-muted)]">
                 正在加载前复权 K 线与结构识别…
               </div>
-            ) : klineOption ? (
-              <EChart option={klineOption} height={chartPrefs.sub === 'none' ? 240 : 320} />
+            ) : klineBars.length > 0 ? (
+              <TradingViewChart
+                symbol={code}
+                symbolName={name}
+                bars={klineBars}
+                tech={data?.kline?.tech}
+                prefs={chartPrefs}
+                showChan={showChan}
+                compact
+              />
             ) : (
               <div className="h-[180px] flex items-center justify-center text-xs text-[var(--text-muted)] bg-[var(--bg-subtle)] rounded-lg">
                 暂未获取到该标的外部实时 K 线（本地离线或接口限流）
