@@ -162,6 +162,7 @@ export function TradingViewChart({
   const [drawings, setDrawings] = useState<DrawingItem[]>(() => (compact ? [] : loadDrawings(symbol)))
   const [draft, setDraft] = useState<DrawingItem | null>(null)
   const [hoverIdx, setHoverIdx] = useState<number | null>(null)
+  const [paneTops, setPaneTops] = useState<number[]>([0])
 
   // Keep refs synced for 60fps overlay redraws without re-creating chart
   const drawingsRef = useRef<DrawingItem[]>(drawings)
@@ -467,6 +468,7 @@ export function TradingViewChart({
       width: container.clientWidth || 720,
       height: chartHeight,
       layout: {
+        attributionLogo: false,
         background: { type: ColorType.Solid, color: isDark ? '#0f172a' : '#ffffff' },
         textColor: isDark ? '#94a3b8' : '#475569',
         fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
@@ -499,7 +501,7 @@ export function TradingViewChart({
       rightPriceScale: {
         borderColor: isDark ? 'rgba(148,163,184,0.18)' : 'rgba(15,23,42,0.1)',
         scaleMargins: compact ? { top: 0.08, bottom: 0.22 } : { top: 0.08, bottom: 0.06 },
-        mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+        mode: PriceScaleMode.Normal,
       },
       timeScale: {
         borderColor: isDark ? 'rgba(148,163,184,0.18)' : 'rgba(15,23,42,0.1)',
@@ -766,20 +768,44 @@ export function TradingViewChart({
       })
     }
 
-    // Balance pane heights nicely
+    // Apply LOG scale ONLY to main price pane (pane 0) so Volume & MACD/KDJ/RSI stay linear!
+    chart.priceScale('right', 0).applyOptions({
+      mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+    })
+
+    // Balance pane heights nicely & ensure sub-panes stay linear with crisp top padding for labels
     const panes = chart.panes()
+    for (let pi = 1; pi < panes.length; pi++) {
+      chart.priceScale('right', pi).applyOptions({
+        mode: PriceScaleMode.Normal,
+        scaleMargins: { top: 0.22, bottom: 0.06 },
+      })
+    }
     if (!compact) {
       if (panes.length === 3) {
-        panes[0].setStretchFactor(0.62)
-        panes[1].setStretchFactor(0.16)
-        panes[2].setStretchFactor(0.22)
+        panes[0].setStretchFactor(0.60)
+        panes[1].setStretchFactor(0.17)
+        panes[2].setStretchFactor(0.23)
       } else if (panes.length === 2) {
-        panes[0].setStretchFactor(0.78)
-        panes[1].setStretchFactor(0.22)
+        panes[0].setStretchFactor(0.77)
+        panes[1].setStretchFactor(0.23)
       }
     } else if (panes.length === 2) {
-      panes[0].setStretchFactor(0.7)
-      panes[1].setStretchFactor(0.3)
+      panes[0].setStretchFactor(0.68)
+      panes[1].setStretchFactor(0.32)
+    }
+
+    const syncPaneTops = () => {
+      const ps = chart.panes()
+      const tops: number[] = []
+      let acc = 0
+      for (let i = 0; i < ps.length; i++) {
+        tops.push(acc)
+        acc += ps[i].getHeight()
+      }
+      setPaneTops((prev) =>
+        prev.length === tops.length && prev.every((v, idx) => Math.abs(v - tops[idx]) < 1) ? prev : tops
+      )
     }
 
     // Default visible range: show last ~110 bars (or 75 in compact) for crisp readability
@@ -797,7 +823,10 @@ export function TradingViewChart({
     let rafId = 0
     const scheduleRedraw = () => {
       if (rafId) cancelAnimationFrame(rafId)
-      rafId = requestAnimationFrame(() => redrawOverlay())
+      rafId = requestAnimationFrame(() => {
+        syncPaneTops()
+        redrawOverlay()
+      })
     }
 
     chart.timeScale().subscribeVisibleLogicalRangeChange(scheduleRedraw)
@@ -1203,31 +1232,61 @@ export function TradingViewChart({
                   <span className="font-mono font-semibold text-sky-500">DWN: {fmtPrice(indicators.boll.dwn[displayIdx], priceDigits)}</span>
                 </>
               )}
-              {prefs.sub === 'macd' && indicators.macd && (
-                <span className="font-mono text-[var(--text-muted)]">
-                  MACD(12,26,9) <span className="text-amber-500">DIF:{fmtPrice(indicators.macd.dif[displayIdx], 2)}</span>{' '}
-                  <span className="text-indigo-500">DEA:{fmtPrice(indicators.macd.dea[displayIdx], 2)}</span>{' '}
-                  <span className={(indicators.macd.hist[displayIdx] ?? 0) >= 0 ? 'text-rose-500' : 'text-emerald-500'}>
-                    柱:{fmtPrice(indicators.macd.hist[displayIdx], 2)}
-                  </span>
-                </span>
-              )}
-              {prefs.sub === 'kdj' && indicators.kdj && (
-                <span className="font-mono text-[var(--text-muted)]">
-                  KDJ(9,3,3) <span className="text-amber-500">K:{fmtPrice(indicators.kdj.k[displayIdx], 1)}</span>{' '}
-                  <span className="text-blue-500">D:{fmtPrice(indicators.kdj.d[displayIdx], 1)}</span>{' '}
-                  <span className="text-pink-500">J:{fmtPrice(indicators.kdj.j[displayIdx], 1)}</span>
-                </span>
-              )}
-              {prefs.sub === 'rsi' && indicators.rsi && (
-                <span className="font-mono text-[var(--text-muted)]">
-                  RSI <span className="text-amber-500">6:{fmtPrice(indicators.rsi.r6[displayIdx], 1)}</span>{' '}
-                  <span className="text-blue-500">12:{fmtPrice(indicators.rsi.r12[displayIdx], 1)}</span>{' '}
-                  <span className="text-purple-500">24:{fmtPrice(indicators.rsi.r24[displayIdx], 1)}</span>
-                </span>
-              )}
             </div>
           </div>
+
+          {/* Pane 1 Label: Volume (full mode) */}
+          {!compact && paneTops.length >= 2 && paneTops[1] > 0 && (
+            <div
+              style={{ top: paneTops[1] + 5 }}
+              className="pointer-events-none absolute left-2 z-20 flex items-center gap-2 text-[10px] font-mono tabular-nums select-none bg-[var(--bg-surface)]/80 backdrop-blur-[2px] px-1.5 py-0.5 rounded"
+            >
+              <span className="font-semibold text-[var(--text-secondary)]">VOL 成交量</span>
+              <span className={barUp ? 'text-rose-500 font-semibold' : 'text-emerald-500 font-semibold'}>
+                {fmtVol(bar.vol)}
+              </span>
+            </div>
+          )}
+
+          {/* Sub-Indicator Pane Label: MACD / KDJ / RSI */}
+          {prefs.sub !== 'none' && (() => {
+            const subIdx = compact ? 1 : 2
+            const topPx = paneTops[subIdx]
+            if (!topPx || topPx <= 0) return null
+            return (
+              <div
+                style={{ top: topPx + 5 }}
+                className="pointer-events-none absolute left-2 z-20 flex flex-wrap items-center gap-2 text-[10px] font-mono tabular-nums select-none bg-[var(--bg-surface)]/80 backdrop-blur-[2px] px-1.5 py-0.5 rounded"
+              >
+                {prefs.sub === 'macd' && indicators.macd && (
+                  <>
+                    <span className="font-semibold text-[var(--text-secondary)]">MACD(12,26,9)</span>
+                    <span className="text-amber-500 font-semibold">DIF: {fmtPrice(indicators.macd.dif[displayIdx], 2)}</span>
+                    <span className="text-indigo-500 font-semibold">DEA: {fmtPrice(indicators.macd.dea[displayIdx], 2)}</span>
+                    <span className={(indicators.macd.hist[displayIdx] ?? 0) >= 0 ? 'text-rose-500 font-semibold' : 'text-emerald-500 font-semibold'}>
+                      MACD柱: {fmtPrice(indicators.macd.hist[displayIdx], 2)}
+                    </span>
+                  </>
+                )}
+                {prefs.sub === 'kdj' && indicators.kdj && (
+                  <>
+                    <span className="font-semibold text-[var(--text-secondary)]">KDJ(9,3,3)</span>
+                    <span className="text-amber-500 font-semibold">K: {fmtPrice(indicators.kdj.k[displayIdx], 1)}</span>
+                    <span className="text-blue-500 font-semibold">D: {fmtPrice(indicators.kdj.d[displayIdx], 1)}</span>
+                    <span className="text-pink-500 font-semibold">J: {fmtPrice(indicators.kdj.j[displayIdx], 1)}</span>
+                  </>
+                )}
+                {prefs.sub === 'rsi' && indicators.rsi && (
+                  <>
+                    <span className="font-semibold text-[var(--text-secondary)]">RSI(6,12,24)</span>
+                    <span className="text-amber-500 font-semibold">RSI6: {fmtPrice(indicators.rsi.r6[displayIdx], 1)}</span>
+                    <span className="text-blue-500 font-semibold">RSI12: {fmtPrice(indicators.rsi.r12[displayIdx], 1)}</span>
+                    <span className="text-purple-500 font-semibold">RSI24: {fmtPrice(indicators.rsi.r24[displayIdx], 1)}</span>
+                  </>
+                )}
+              </div>
+            )
+          })()}
 
           {/* TradingView Lightweight Charts Canvas Container */}
           <div ref={chartContainerRef} className="w-full" />
