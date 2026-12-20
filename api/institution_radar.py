@@ -431,6 +431,7 @@ def compute_liquidity_stress_radar() -> dict[str, Any]:
     sent_date = _fmt_date(derived.get("date") or "")
 
     total_amount_yi: float | None = None
+    sent_limit_down: int | None = None
     if df_sent is not None and not df_sent.empty:
         s_sorted = df_sent.sort_values("date")
         last_s = s_sorted.iloc[-1]
@@ -440,11 +441,15 @@ def compute_liquidity_stress_radar() -> dict[str, Any]:
             up_count = int(last_s["up_count"] or 0)
         if "total_amount_yi" in s_sorted.columns:
             total_amount_yi = round(float(last_s["total_amount_yi"]), 1)
+        if "limit_down" in s_sorted.columns and pd.notna(last_s["limit_down"]):
+            sent_limit_down = int(last_s["limit_down"])
         if not sent_date:
             sent_date = _fmt_date(last_s["date"])
 
     sc_stats = _count_limit_down_from_screener()
-    limit_down_count = sc_stats["limit_down_count"]
+    screener_limit_down = sc_stats["limit_down_count"]
+    # Align with full-market sentiment_history limit_down (same口径 as get_market_regime) when available
+    limit_down_count = sent_limit_down if sent_limit_down is not None else screener_limit_down
     drop_over_5_count = sc_stats["drop_over_5_count"]
     small_cap_median = sc_stats["small_cap_median_pct"]
 

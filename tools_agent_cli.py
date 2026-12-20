@@ -54,9 +54,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base-url", default=os.environ.get("CHILAM_BASE_URL", ""), help="Optional HTTP base URL (e.g. http://127.0.0.1:8000). Default: local in-process.")
     parser.add_argument("--api-key", default=os.environ.get("CHILAM_AGENT_API_KEY", ""), help="Optional Bearer API key for remote HTTP mode.")
 
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--base-url", default=argparse.SUPPRESS)
+    common.add_argument("--api-key", default=argparse.SUPPRESS)
+
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_reg = sub.add_parser("regime", help="Get market regime & relay temperature fingerprint")
+    p_reg = sub.add_parser("regime", parents=[common], help="Get market regime & relay temperature fingerprint")
     p_reg.add_argument("--date", default=None)
     p_reg.add_argument("--no-capital", action="store_true")
 
@@ -117,11 +121,30 @@ def main(argv: list[str] | None = None) -> int:
     p_news.add_argument("--no-ground", action="store_true")
     p_news.add_argument("--limit", type=int, default=15)
 
-    p_fund = sub.add_parser("fundamental", help="Tushare quarterly financials, PE band, notices & macro ERP")
+    p_fund = sub.add_parser("fundamental", parents=[common], help="Tushare quarterly financials, PE band, notices & macro ERP")
     p_fund.add_argument("--symbol", default=None)
     p_fund.add_argument("--pe-years", type=int, default=3)
     p_fund.add_argument("--no-macro", action="store_true")
     p_fund.add_argument("--gurus", action="store_true")
+
+    p_wf = sub.add_parser("workflow", parents=[common], help="One-shot parallel research workflow")
+    p_wf.add_argument("--type", dest="wf_type", choices=("daily_review", "stock_deep_dive", "pool_audit"), default="daily_review")
+    p_wf.add_argument("--symbol", default=None)
+    p_wf.add_argument("--pool", default="rps")
+    p_wf.add_argument("--watchlist", default="")
+
+    p_rad = sub.add_parser("radar", parents=[common], help="Institution radar: futures basis, broad ETF flows & liquidity stress")
+    p_rad.add_argument("--rebalance", action="store_true")
+    p_rad.add_argument("--index", default="000300.SH")
+
+    p_cb = sub.add_parser("convertible", parents=[common], help="Convertible bond hub: active ranking, double-low, dip & 10-day top2 stats")
+    p_cb.add_argument("--sort", dest="sort_by", choices=("amount", "pct_chg", "double_low", "amount_ratio", "dip"), default="amount")
+    p_cb.add_argument("--class", dest="bond_class", choices=("A", "B", "C", "N"), default=None)
+    p_cb.add_argument("--min-amount", type=float, default=0.0)
+    p_cb.add_argument("--max-dl", type=float, default=None)
+    p_cb.add_argument("--symbol", default=None)
+    p_cb.add_argument("--no-patterns", action="store_true")
+    p_cb.add_argument("--limit", type=int, default=15)
 
     ns = parser.parse_args(argv)
     base_url = ns.base_url.strip() or None
@@ -193,6 +216,21 @@ def main(argv: list[str] | None = None) -> int:
         out = _dispatch("get_news_and_catalysts", {"query": ns.query, "symbol": ns.symbol, "auto_ground": not ns.no_ground, "limit": ns.limit}, base_url, api_key)
     elif ns.cmd == "fundamental":
         out = _dispatch("get_fundamental_valuation", {"symbol": ns.symbol, "pe_years": ns.pe_years, "include_macro": not ns.no_macro, "include_gurus": ns.gurus}, base_url, api_key)
+    elif ns.cmd == "workflow":
+        wl = [x.strip() for x in ns.watchlist.split(",") if x.strip()]
+        out = _dispatch("run_research_workflow", {"workflow": ns.wf_type, "symbol": ns.symbol, "pool": ns.pool, "watchlist": wl}, base_url, api_key)
+    elif ns.cmd == "radar":
+        out = _dispatch("get_institution_radar", {"include_rebalance": ns.rebalance, "rebalance_index": ns.index}, base_url, api_key)
+    elif ns.cmd == "convertible":
+        out = _dispatch("get_convertible_bonds", {
+            "sort_by": ns.sort_by,
+            "bond_class": ns.bond_class,
+            "min_amount_yi": ns.min_amount,
+            "max_double_low": ns.max_dl,
+            "symbol": ns.symbol,
+            "include_patterns": not ns.no_patterns,
+            "limit": ns.limit,
+        }, base_url, api_key)
     else:
         raise SystemExit(2)
 

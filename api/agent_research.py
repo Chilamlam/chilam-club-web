@@ -266,6 +266,7 @@ def get_news_and_catalysts(
             grounding_block = {"error": str(exc)}
 
     asof_str = str((fast_news_block or {}).get("updated_at") or now_bj.strftime("%Y-%m-%d %H:%M:%S"))
+    exp_trade_date, _ = agent_core._expected_trade_date(now_bj)
     return agent_core._envelope(
         {
             "fast_news": fast_news_block,
@@ -276,7 +277,7 @@ def get_news_and_catalysts(
             "market_grounding": grounding_block,
         },
         asof=asof_str,
-        trade_date=today_raw,
+        trade_date=exp_trade_date or today_raw,
         provenance="fast_news_notices_and_market_grounding",
         is_live_data=True,
         caveats=[

@@ -1203,6 +1203,21 @@ async def spa_fallback(request: Request) -> Response:
                 return FileResponse(candidate, headers=headers)
         except ValueError:
             pass
+        # Never return SPA index.html (HTTP 200) for missing API / machine-readable endpoints
+        norm_p = req_path.lstrip("/").lower()
+        if (
+            norm_p.startswith(("api/", "mcp", ".well-known/", "agent/"))
+            or norm_p.endswith((".json", ".md", ".xml", ".txt", ".py"))
+        ):
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "error": f"Not Found: /{req_path}",
+                    "hint": "Check /llms.txt, /.well-known/mcp.json, or /api/agent/v1/tools.json for available endpoints.",
+                },
+                status_code=404,
+                headers={"Cache-Control": "no-store"},
+            )
     index = WEB_DIST / "index.html"
     if index.is_file():
         return FileResponse(index, headers={"Cache-Control": "no-cache"})

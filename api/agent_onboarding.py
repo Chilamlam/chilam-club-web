@@ -52,11 +52,16 @@ curl -sSL {base}/agent/client.py -o chilam_agent.py
 curl -sSL {base}/agent/SKILL.md -o CHILAM_SKILL.md
 python chilam_agent.py ping
 ```
-（Windows PowerShell 若无 `curl.exe` 可用 `Invoke-WebRequest {base}/agent/client.py -OutFile chilam_agent.py`）
+（Windows PowerShell 如遇 `curl.exe` / `Invoke-WebRequest` TLS 握手失败，**直接用 Python 标准库下载最稳**，且不会带 UTF-8 BOM：
+```powershell
+python -c "import urllib.request; [open(f,'wb').write(urllib.request.urlopen(u,timeout=30).read()) for f,u in [('chilam_agent.py','{base}/agent/client.py'),('CHILAM_SKILL.md','{base}/agent/SKILL.md')]]"
+python chilam_agent.py ping
+```
+）
 
 如果用户提供了 API Key，设置环境变量 `CHILAM_AGENT_API_KEY=<KEY>` 或命令追加 `--api-key <KEY>`。
-**强烈建议追加 `--format md`**（直接输出精简 Markdown 摘要，省去自己写 Python 脚本解析大 JSON，避免语法报错并节省 Token）：
-- `python chilam_agent.py workflow --type daily_review --format md`（**一键并发盘后/盘中复盘**：同时拉齐体制+主线池+哨兵）
+**强烈建议追加 `--format md`**（放在子命令前或后均可，直接输出完整可读 Markdown 摘要，省去自己写 Python 脚本解析大 JSON，避免语法报错并节省 Token）：
+- `python chilam_agent.py workflow --type daily_review --format md`（**一键并发盘后/盘中复盘**：同时拉齐体制+主线池+异动+哨兵）
 - `python chilam_agent.py workflow --type stock_deep_dive --symbol 002242 --format md`（**一键并发个股深研**：档案+异动+新闻公告+基本面估值）
 - `python chilam_agent.py workflow --type pool_audit --pool rps --format md`（**一键策略池反幸存者偏差审计**）
 - `python chilam_agent.py regime --format md`（今日市场体制与四维接力温度）
@@ -64,6 +69,8 @@ python chilam_agent.py ping
 - `python chilam_agent.py abnormal --symbol 300703 --format md`（异动红线精确推演）
 - `python chilam_agent.py dossier --symbol 002242 --format md`（个股全息研报包）
 - `python chilam_agent.py backtest --pool rps --up-min 45 --horizons 1,3,5 --format md`（分体制事件研究回测）
+- `python chilam_agent.py radar --format md`（**机构雷达**：四大股指期货主力贴水/年化贴水、宽基 ETF 量比申赎、极端流动性压力与指数调仓窗口）
+- `python chilam_agent.py convertible --sort amount --limit 15 --format md`（**可转债投机台**：成交额/涨幅/双低/量比/深水排序 + ST风险标记 + 10 日涨幅榜前二隔夜/日内/触价统计）
 - `python chilam_agent.py watch --watchlist 300703,002242 --rule "300703:above=19.5,below=17.2"`（半实时盘中看盘哨兵；加 `--loop 300 --exit-on-alert` 可后台零 Token 盯盘，仅触警时退出唤醒你！）
 - `python chilam_agent.py news --mode digest --hours 24 --format md`（**24小时重要宏观与盘后催化摘要**；也支持 `--query "半导体"` 或 `--symbol 002242`）
 - `python chilam_agent.py fundamental --symbol 002242 --format md`（近8季财报三表/现金流 + 业绩预告 + 3年PE分位带 + 宏观ERP与行业拥挤度）
@@ -75,6 +82,8 @@ python chilam_agent.py ping
 **无需任何配置**，你已经“接入”成功！直接读取以下为 Agent 定制的**纯 Markdown 结构化端点**即可（如有 API Key 可拼 `?api_key=<KEY>`）：
 - 今日市场体制、四维接力温度、主线与异动总览：`{base}/api/agent/v1/brief.md`
 - 历史某日防未来函数简报：`{base}/api/agent/v1/brief.md?date=20261125`
+- 股指期货贴水、宽基ETF与机构流动性雷达：`{base}/api/agent/v1/radar.md`
+- 可转债投机台、活跃榜与 10 日前二统计：`{base}/api/agent/v1/convertible.md`（支持 `?sort=amount|pct_chg|double_low|dip&min_amount=0.3&limit=15`）
 - 单股全息研报包：`{base}/api/agent/v1/stock/{{代码或名称}}.md`（例：`{base}/api/agent/v1/stock/300703.md`）
 - 个股异动红线与 5 日滚动表：`{base}/api/agent/v1/abnormal/{{代码或名称}}.md`（可选 `?index_chg=0&daily_chg=10`）
 - 战法池分体制回测：`{base}/api/agent/v1/backtest.md?pool=rps&up_min=45&horizons=1,3,5`
@@ -154,34 +163,40 @@ def main(argv=None) -> int:
     p.add_argument("--base-url", default=os.environ.get("CHILAM_BASE_URL", DEFAULT_BASE_URL))
     p.add_argument("--api-key", default=os.environ.get("CHILAM_AGENT_API_KEY", ""))
     p.add_argument("--format", choices=("json", "md"), default="json", help="Output format: json (default) or compact md")
+
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--base-url", default=argparse.SUPPRESS)
+    common.add_argument("--api-key", default=argparse.SUPPRESS)
+    common.add_argument("--format", choices=("json", "md"), default=argparse.SUPPRESS)
+
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("ping", help="Verify connection and list available tools")
+    sub.add_parser("ping", parents=[common], help="Verify connection and list available tools")
 
-    p_reg = sub.add_parser("regime", help="Market regime & 4-dim relay temperature")
+    p_reg = sub.add_parser("regime", parents=[common], help="Market regime & 4-dim relay temperature")
     p_reg.add_argument("--date", default=None)
     p_reg.add_argument("--no-capital", action="store_true")
 
-    p_pool = sub.add_parser("pools", help="THS theme attribution, ladder & strategy pools")
+    p_pool = sub.add_parser("pools", parents=[common], help="THS theme attribution, ladder & strategy pools")
     p_pool.add_argument("--date", default=None)
     p_pool.add_argument("--pool", default=None)
     p_pool.add_argument("--theme", default=None)
     p_pool.add_argument("--limit", type=int, default=15)
 
-    p_abn = sub.add_parser("abnormal", help="Exact A-share abnormal fluctuation boundary")
+    p_abn = sub.add_parser("abnormal", parents=[common], help="Exact A-share abnormal fluctuation boundary")
     p_abn.add_argument("--symbol", default=None)
     p_abn.add_argument("--asof", default=None)
     p_abn.add_argument("--index-chg", type=float, default=0.0)
     p_abn.add_argument("--daily-chg", type=float, default=None)
     p_abn.add_argument("--no-candidates", action="store_true")
 
-    p_dos = sub.add_parser("dossier", help="Compact holographic stock dossier")
+    p_dos = sub.add_parser("dossier", parents=[common], help="Compact holographic stock dossier")
     p_dos.add_argument("--symbol", required=True)
     p_dos.add_argument("--live", action="store_true")
     p_dos.add_argument("--news", action="store_true")
     p_dos.add_argument("--lhb", action="store_true")
 
-    p_bt = sub.add_parser("backtest", help="Point-in-Time regime-conditioned event study")
+    p_bt = sub.add_parser("backtest", parents=[common], help="Point-in-Time regime-conditioned event study")
     p_bt.add_argument("--pool", default="rps")
     p_bt.add_argument("--horizons", default="1,3,5")
     p_bt.add_argument("--start", default=None)
@@ -193,15 +208,15 @@ def main(argv=None) -> int:
     p_bt.add_argument("--max-rank", type=int, default=None)
     p_bt.add_argument("--cost-bps", type=float, default=25.0)
 
-    p_meth = sub.add_parser("methodology", help="Search 181 methodology & playbooks")
+    p_meth = sub.add_parser("methodology", parents=[common], help="Search 181 methodology, playbooks & site metrics glossary")
     p_meth.add_argument("--query", default=None)
     p_meth.add_argument("--style", default=None)
     p_meth.add_argument("--limit", type=int, default=5)
 
-    p_lint = sub.add_parser("lint", help="Anti-hallucination discipline check on a draft")
+    p_lint = sub.add_parser("lint", parents=[common], help="Anti-hallucination discipline check on a draft")
     p_lint.add_argument("--text", required=True)
 
-    p_watch = sub.add_parser("watch", help="Semi-realtime intraday sentinel (supports zero-token --loop)")
+    p_watch = sub.add_parser("watch", parents=[common], help="Semi-realtime intraday sentinel (supports zero-token --loop)")
     p_watch.add_argument("--watchlist", default="", help="Comma-separated codes/names, e.g. 300703,002242")
     p_watch.add_argument("--rule", action="append", default=[], help="Repeatable rule: '300703:above=19.5,below=17.2'")
     p_watch.add_argument("--session-id", default="cli-watch")
@@ -213,7 +228,7 @@ def main(argv=None) -> int:
     p_watch.add_argument("--loop", type=int, default=0, help="Poll interval in seconds (e.g. 300 for 5-min watch)")
     p_watch.add_argument("--exit-on-alert", action="store_true", help="Exit immediately when should_wake_agent is true")
 
-    p_news = sub.add_parser("news", help="Live fast news, 24h digest, 7d archive, official notices & catalyst grounding")
+    p_news = sub.add_parser("news", parents=[common], help="Live fast news, 24h digest, 7d archive, official notices & catalyst grounding")
     p_news.add_argument("--query", default=None)
     p_news.add_argument("--symbol", default=None)
     p_news.add_argument("--mode", choices=("auto", "digest"), default="auto", help="'digest' returns top 24h macro/postmarket catalysts")
@@ -221,17 +236,30 @@ def main(argv=None) -> int:
     p_news.add_argument("--no-ground", action="store_true")
     p_news.add_argument("--limit", type=int, default=15)
 
-    p_fund = sub.add_parser("fundamental", help="Tushare quarterly financials, PE band, notices & macro ERP")
+    p_fund = sub.add_parser("fundamental", parents=[common], help="Tushare quarterly financials, PE band, notices & macro ERP")
     p_fund.add_argument("--symbol", default=None)
     p_fund.add_argument("--pe-years", type=int, default=3)
     p_fund.add_argument("--no-macro", action="store_true")
     p_fund.add_argument("--gurus", action="store_true")
 
-    p_wf = sub.add_parser("workflow", help="One-shot parallel research workflow (daily_review / stock_deep_dive / pool_audit)")
+    p_wf = sub.add_parser("workflow", parents=[common], help="One-shot parallel research workflow (daily_review / stock_deep_dive / pool_audit)")
     p_wf.add_argument("--type", dest="wf_type", choices=("daily_review", "stock_deep_dive", "pool_audit"), default="daily_review")
     p_wf.add_argument("--symbol", default=None)
     p_wf.add_argument("--pool", default="rps")
     p_wf.add_argument("--watchlist", default="")
+
+    p_rad = sub.add_parser("radar", parents=[common], help="Institution radar: index futures basis, broad ETF flows & liquidity stress")
+    p_rad.add_argument("--rebalance", action="store_true")
+    p_rad.add_argument("--index", default="000300.SH")
+
+    p_cb = sub.add_parser("convertible", parents=[common], help="Convertible bond hub: active ranking, double-low, dip & 10-day top2 stats")
+    p_cb.add_argument("--sort", dest="sort_by", choices=("amount", "pct_chg", "double_low", "amount_ratio", "dip"), default="amount")
+    p_cb.add_argument("--class", dest="bond_class", choices=("A", "B", "C", "N"), default=None)
+    p_cb.add_argument("--min-amount", type=float, default=0.0)
+    p_cb.add_argument("--max-dl", type=float, default=None)
+    p_cb.add_argument("--symbol", default=None)
+    p_cb.add_argument("--no-patterns", action="store_true")
+    p_cb.add_argument("--limit", type=int, default=15)
 
     ns = p.parse_args(argv)
     base, key = ns.base_url.strip(), ns.api_key.strip()
@@ -305,6 +333,16 @@ def main(argv=None) -> int:
         out = _http_json("POST", "/api/agent/v1/call/run_research_workflow",
                          {{"workflow": ns.wf_type, "symbol": ns.symbol, "pool": ns.pool, "watchlist": wl}},
                          base_url=base, api_key=key)
+    elif ns.cmd == "radar":
+        out = _http_json("POST", "/api/agent/v1/call/get_institution_radar",
+                         {{"include_rebalance": ns.rebalance, "rebalance_index": ns.index}},
+                         base_url=base, api_key=key)
+    elif ns.cmd == "convertible":
+        out = _http_json("POST", "/api/agent/v1/call/get_convertible_bonds",
+                         {{"sort_by": ns.sort_by, "bond_class": ns.bond_class, "min_amount_yi": ns.min_amount,
+                           "max_double_low": ns.max_dl, "symbol": ns.symbol,
+                           "include_patterns": not ns.no_patterns, "limit": ns.limit}},
+                         base_url=base, api_key=key)
     else:
         return 2
 
@@ -327,6 +365,7 @@ def _render_md(cmd: str, payload: dict) -> str:
         )
         if meta.get("agent_warning"):
             lines.append(f"> {{meta['agent_warning']}}")
+
     def _emit(obj, depth=0):
         indent = "  " * depth
         if isinstance(obj, dict):
@@ -337,25 +376,31 @@ def _render_md(cmd: str, payload: dict) -> str:
                     lines.append(f"{{indent}}- **{{k}}**: {{v}}")
                 elif isinstance(v, list):
                     if all(isinstance(x, (str, int, float, bool)) for x in v):
-                        lines.append(f"{{indent}}- **{{k}}**: {{', '.join(str(x) for x in v[:12])}}")
+                        lines.append(f"{{indent}}- **{{k}}**: {{', '.join(str(x) for x in v[:20])}}")
                     else:
-                        lines.append(f"{{indent}}- **{{k}}** ({{len(v)}}项):")
-                        for item in v[:8]:
+                        cap = 25 if k in ("items", "bonds", "hot_deviations", "tomorrow_watch", "today_watch", "limit_themes", "futures") else 12
+                        lines.append(f"{{indent}}- **{{k}}** ({{len(v)}}项，展示前{{min(len(v), cap)}}项):")
+                        for item in v[:cap]:
                             if isinstance(item, dict):
-                                flat = " | ".join(f"{{ik}}={{iv}}" for ik, iv in list(item.items())[:7] if iv not in (None, "", [], {{}}))
+                                flat = " | ".join(
+                                    f"{{ik}}={{iv}}"
+                                    for ik, iv in list(item.items())[:10]
+                                    if iv not in (None, "", [], {{}})
+                                )
                                 lines.append(f"{{indent}}  - {{flat}}")
                             else:
                                 lines.append(f"{{indent}}  - {{item}}")
-                elif isinstance(v, dict) and depth < 2:
+                elif isinstance(v, dict) and depth < 4:
                     lines.append(f"{{indent}}- **{{k}}**:")
                     _emit(v, depth + 1)
                 else:
-                    lines.append(f"{{indent}}- **{{k}}**: {{json.dumps(v, ensure_ascii=False)[:220]}}")
+                    lines.append(f"{{indent}}- **{{k}}**: {{json.dumps(v, ensure_ascii=False)[:400]}}")
         elif isinstance(obj, list):
-            for item in obj[:10]:
-                lines.append(f"{{indent}}- {{json.dumps(item, ensure_ascii=False)[:220]}}")
+            for item in obj[:20]:
+                lines.append(f"{{indent}}- {{json.dumps(item, ensure_ascii=False)[:400]}}")
         else:
             lines.append(f"{{indent}}{{obj}}")
+
     _emit(data)
     return "\\n".join(lines)
 
@@ -968,6 +1013,113 @@ async def endpoint_fundamental_md(request: Request) -> PlainTextResponse | JSONR
     return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
 
 
+def render_radar_md(include_rebalance: bool = False, rebalance_index: str = "000300.SH") -> str:
+    res = agent_core.get_institution_radar_tool(include_rebalance=include_rebalance, rebalance_index=rebalance_index)
+    m = res.get("meta") or {}
+    d = res.get("data") or {}
+    ls = d.get("liquidity_stress") or {}
+    eg = d.get("etf_guard") or {}
+    lines = [
+        f"# Chilam Club 机构行为与流动性雷达（数据日：{m.get('trade_date') or '最新'}）",
+        f"- 当前时钟：`{m.get('clock_time')}` | 数据截止：`{m.get('asof')}` | 新鲜度：`{m.get('freshness_verdict')}`",
+        "",
+        f"## 1. 极端流动性压力与股指期货贴水（{ls.get('label') or ''}）",
+        f"- 结论：{ls.get('hint') or ''}",
+    ]
+    futs = ls.get("futures") or []
+    if futs:
+        lines.extend([
+            "",
+            "| 合约 | 对应指数 | 现货 | 期货 | 贴水率 | 年化贴水 | 持仓量 |",
+            "| :--- | :--- | ---: | ---: | ---: | ---: | ---: |",
+        ])
+        for f in futs:
+            lines.append(
+                f"| {f.get('contract') or f.get('ts_code') or ''} | {f.get('index_name') or f.get('name') or ''} | "
+                f"{_fmt_val(f.get('spot'))} | {_fmt_val(f.get('futures') or f.get('close'))} | "
+                f"{_fmt_val(f.get('discount_pct'), '%')} | {_fmt_val(f.get('annual_discount_pct'), '%')} | {_fmt_val(f.get('oi'))} |"
+            )
+    if ls.get("checks"):
+        lines.extend(["", "### 压力检查项"])
+        for ck in ls["checks"]:
+            lines.append(f"- {ck.get('label')}：当前 **{ck.get('current')}**（hit={ck.get('hit')}, warn={ck.get('warn')}）")
+    lines.extend([
+        "",
+        f"## 2. 宽基 ETF 护盘与申赎（{eg.get('label') or ''}）",
+        f"- 结论：{eg.get('hint') or ''}",
+        "",
+        f"> {agent_core.DISCLAIMER}",
+    ])
+    return "\n".join(lines) + "\n"
+
+
+def render_convertible_md(args: dict[str, Any]) -> str:
+    res = agent_core.dispatch_tool("get_convertible_bonds", args)
+    m = res.get("meta") or {}
+    d = res.get("data") or {}
+    ms = d.get("market_summary") or {}
+    lines = [
+        f"# Chilam Club 可转债投机台（数据日：{m.get('trade_date') or d.get('trade_date') or '最新'}）",
+        f"- 当前时钟：`{m.get('clock_time')}` | 数据截止：`{m.get('asof')}` | 新鲜度：`{m.get('freshness_verdict')}`",
+        f"- 全市场：共 {ms.get('total')} 只，涨 {ms.get('up')} / 跌 {ms.get('down')}，中位涨跌 {_fmt_val(ms.get('median_pct'), '%')}，"
+        f"总成交 {_fmt_val(ms.get('amount_yi'), '亿')}，活跃债(≥{ms.get('liquid_threshold_yi')}亿) {ms.get('liquid_count')} 只",
+        "",
+        f"## 1. 筛选结果（sort_by={d.get('query_applied', {}).get('sort_by')}）",
+        "| 代码 | 名称 | 价格 | 涨跌% | 成交(亿) | 溢价率% | 双低 | 正股(涨跌%) | 分类 | 风险提示 |",
+        "| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- | :---: | :--- |",
+    ]
+    for b in (d.get("bonds") or []):
+        flags = ", ".join(b.get("risk_flags") or []) or "—"
+        lines.append(
+            f"| {b.get('code')} | {b.get('name')} | {_fmt_val(b.get('price'))} | {_fmt_val(b.get('pct_chg'), '%')} | "
+            f"{_fmt_val(b.get('amount_yi'))} | {_fmt_val(b.get('premium_pct'), '%')} | {_fmt_val(b.get('double_low'))} | "
+            f"{b.get('stock_name')}({_fmt_val(b.get('stock_pct'), '%')}) | {b.get('class')} | {flags} |"
+        )
+    pat = d.get("patterns_10d") or {}
+    agg = pat.get("aggregate") or {}
+    if agg:
+        lines.extend(["", "## 2. 近 10 日涨幅榜前二统计"])
+        for rk in ("rank1", "rank2"):
+            blk = agg.get(rk)
+            if isinstance(blk, dict):
+                lines.append(f"- **{rk}**: {blk}")
+    lines.extend(["", f"> {agent_core.DISCLAIMER}"])
+    return "\n".join(lines) + "\n"
+
+
+async def endpoint_radar_md(request: Request) -> PlainTextResponse | JSONResponse:
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    if auth_err:
+        return auth_err
+    qp = request.query_params
+    inc_reb = qp.get("rebalance", "0") in ("1", "true", "yes")
+    idx = (qp.get("index") or "000300.SH").strip().upper()
+    t0 = time.monotonic()
+    md = await asyncio.to_thread(render_radar_md, inc_reb, idx)
+    agent_auth.record_agent_call(channel="md", tool="radar.md", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, args={"rebalance": inc_reb})
+    return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
+
+
+async def endpoint_convertible_md(request: Request) -> PlainTextResponse | JSONResponse:
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    if auth_err:
+        return auth_err
+    qp = request.query_params
+    args = {
+        "sort_by": qp.get("sort_by") or qp.get("sort") or "amount",
+        "bond_class": qp.get("bond_class") or qp.get("class"),
+        "min_amount_yi": float(qp.get("min_amount_yi") or qp.get("min_amount") or 0),
+        "max_double_low": float(qp["max_double_low"]) if qp.get("max_double_low") not in (None, "") else None,
+        "symbol": qp.get("symbol") or qp.get("q"),
+        "include_patterns": qp.get("patterns", "1") != "0",
+        "limit": int(qp.get("limit", "15") or 15),
+    }
+    t0 = time.monotonic()
+    md = await asyncio.to_thread(render_convertible_md, args)
+    agent_auth.record_agent_call(channel="md", tool="convertible.md", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, args=args)
+    return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
+
+
 def get_onboarding_routes() -> list[Route]:
     return [
         Route("/agent-setup.md", endpoint_agent_setup_md, methods=["GET"]),
@@ -975,6 +1127,8 @@ def get_onboarding_routes() -> list[Route]:
         Route("/agent/SKILL.md", endpoint_agent_skill_md, methods=["GET"]),
         Route("/api/agent/v1/onboarding-prompt", endpoint_onboarding_prompt, methods=["GET"]),
         Route("/api/agent/v1/brief.md", endpoint_brief_md, methods=["GET"]),
+        Route("/api/agent/v1/radar.md", endpoint_radar_md, methods=["GET"]),
+        Route("/api/agent/v1/convertible.md", endpoint_convertible_md, methods=["GET"]),
         Route("/api/agent/v1/stock/{symbol:str}.md", endpoint_stock_md, methods=["GET"]),
         Route("/api/agent/v1/abnormal/{symbol:str}.md", endpoint_abnormal_md, methods=["GET"]),
         Route("/api/agent/v1/backtest.md", endpoint_backtest_md, methods=["GET"]),

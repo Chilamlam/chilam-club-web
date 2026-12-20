@@ -67,6 +67,12 @@ MCP_RESOURCES: list[dict[str, Any]] = [
         "description": "工具能力清单、防未来函数口径说明与缺失值语义约定。",
         "mimeType": "text/markdown",
     },
+    {
+        "uri": "chilam://convertible/latest",
+        "name": "最新可转债投机台与 10 日涨幅前二统计",
+        "description": "全市场可转债 A/B/C/N 分类、成交额活跃榜、双低与 10 日前二隔夜/日内统计。",
+        "mimeType": "application/json",
+    },
 ]
 
 MCP_PROMPTS: list[dict[str, Any]] = [
@@ -165,6 +171,9 @@ def _read_mcp_resource(uri: str, base_url: str) -> dict[str, Any]:
         return {"uri": uri, "mimeType": "application/json", "text": json.dumps(payload, ensure_ascii=False)}
     if uri == "chilam://guide/llms":
         return {"uri": uri, "mimeType": "text/markdown", "text": _render_llms_txt(base_url)}
+    if uri == "chilam://convertible/latest":
+        payload = agent_core.get_convertible_bonds(limit=15, include_patterns=True)
+        return {"uri": uri, "mimeType": "application/json", "text": json.dumps(payload, ensure_ascii=False)}
     raise KeyError(f"Unknown resource URI: {uri}")
 
 
@@ -276,6 +285,7 @@ async def _handle_single_rpc(msg: dict[str, Any], base_url: str, ctx: dict[str, 
             "instructions": (
                 "Chilam Club A股复盘与量化投研工具站。先调用 get_market_regime 获取市场体制与接力温度；"
                 "异动边界必须调 calc_abnormal_boundary 禁止心算；策略检验调 run_pool_event_study 并汇报最差案例；"
+                "股指期货贴水/宽基ETF调 get_institution_radar；可转债活跃榜与10日统计调 get_convertible_bonds；"
                 "正式输出前建议用 get_methodology_and_lint(action='lint') 自检纪律。"
             ),
         })
@@ -791,6 +801,26 @@ async def endpoint_rest_institution_radar(request: Request) -> JSONResponse:
     return _json_resp(res)
 
 
+async def endpoint_rest_convertible(request: Request) -> JSONResponse:
+    ctx, err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    if err:
+        return err
+    qp = request.query_params
+    args: dict[str, Any] = {
+        "sort_by": qp.get("sort_by") or qp.get("sort") or "amount",
+        "bond_class": qp.get("bond_class") or qp.get("class"),
+        "min_amount_yi": float(qp.get("min_amount_yi") or qp.get("min_amount") or 0),
+        "max_double_low": float(qp["max_double_low"]) if qp.get("max_double_low") not in (None, "") else None,
+        "symbol": qp.get("symbol") or qp.get("q"),
+        "include_patterns": qp.get("patterns", "1") != "0",
+        "limit": int(qp.get("limit", "15") or 15),
+    }
+    t0 = time.monotonic()
+    res = await asyncio.to_thread(agent_core.dispatch_tool, "get_convertible_bonds", args)
+    agent_auth.record_agent_call(channel="rest", tool="get_convertible_bonds", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, result=res, args=args)
+    return _json_resp(res)
+
+
 async def endpoint_admin_agent_telemetry(request: Request) -> JSONResponse:
     user = auth_web.current_user(request)
     if not user or not user.get("is_admin"):
@@ -819,6 +849,7 @@ def get_agent_routes() -> list[Route]:
         Route("/api/agent/v1/fundamental", endpoint_rest_fundamental, methods=["GET"]),
         Route("/api/agent/v1/workflow", endpoint_rest_workflow, methods=["POST"]),
         Route("/api/agent/v1/institution-radar", endpoint_rest_institution_radar, methods=["GET"]),
+        Route("/api/agent/v1/convertible", endpoint_rest_convertible, methods=["GET"]),
         Route("/api/v2/agent/status", endpoint_web_agent_status, methods=["GET"]),
         Route("/api/v2/agent/keys", endpoint_web_agent_create_key, methods=["POST"]),
         Route("/api/v2/agent/keys/{key_id:str}", endpoint_web_agent_revoke_key, methods=["DELETE"]),

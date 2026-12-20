@@ -2127,6 +2127,55 @@ def run_pool_event_study(
 
 # ==================== TOOL 6: get_methodology_and_lint ====================
 
+_SITE_METRICS_GLOSSARY: list[dict[str, Any]] = [
+    {
+        "id": "metric:relay_temperature",
+        "title": "四维接力温度（relay_temperature）维度与权重释义",
+        "category": "站内核心指标",
+        "keywords": ["四维接力温度", "接力温度", "维度", "释义", "高标接力", "亏钱承接", "分歧", "炸板高标", "high_relay", "loss_control", "divergence", "broken_high"],
+        "definition": (
+            "满分 100℃，由四个短线生态维度动态加权合成："
+            "1) 高标接力（high_relay）：高连板换手晋级率与空间高度；"
+            "2) 亏钱承接（loss_control）：昨连板/昨涨停次日日内承接中位与大面率（大跌核按钮比例）；"
+            "3) 分歧度（divergence）：昨涨停次日收益四分位差（P75-P25）与红盘率；"
+            "4) 炸板高标（broken_high）：高位炸板次日修复情况（无样本时为 null，权重动态归 0 并重分配给其余三项）。"
+            "区间体感参考：<30℃冰点核按钮 / 30~45℃退潮分歧核人 / 45~65℃震荡分化 / ≥65℃活跃主升。"
+        ),
+    },
+    {
+        "id": "metric:abnormal_boundary",
+        "title": "A股异动与严重异动红线（calc_abnormal_boundary）口径",
+        "category": "站内核心指标",
+        "keywords": ["异动", "严重异动", "红线", "偏离", "10日100%", "30日200%", "3日20%", "abnormal"],
+        "definition": (
+            "基于交易所规则硬计算：普通异动为 3 个交易日收盘价涨幅偏离对应基准指数 ≥20%（主板）或 ≥30%（创业板/科创板）；"
+            "严重异动为 10 个交易日偏离 ≥100% 或 30 个交易日偏离 ≥200%。严禁模型心算，必须调用 calc_abnormal_boundary。"
+        ),
+    },
+    {
+        "id": "metric:institution_radar",
+        "title": "机构雷达与股指期货年化贴水（get_institution_radar）",
+        "category": "站内核心指标",
+        "keywords": ["贴水", "基差", "期货", "IM", "IC", "IF", "IH", "流动性压力", "ETF", "调仓", "radar"],
+        "definition": (
+            "监测四大股指期货主力合约贴水率与按剩余到期天数折算的年化贴水率（IM 年化贴水 ≥10% 预警、≥15% 极端），"
+            "结合全市场跌停家数、下跌家数、小盘股(≤50亿)中位涨跌及核心宽基 ETF 相对 20 日量比与份额申赎判定流动性压力。"
+        ),
+    },
+    {
+        "id": "metric:convertible_bonds",
+        "title": "可转债投机台分类与 10 日前二统计（get_convertible_bonds）",
+        "category": "站内核心指标",
+        "keywords": ["可转债", "转债", "双低", "溢价率", "日结", "rank1", "rank2", "深水", "convertible"],
+        "definition": (
+            "A股可转债上市次日起统一实行 T+0 与 ±20% 涨跌幅（不区分主板/双创正股）。"
+            "站内按当日涨跌幅与弹性分为 A/B/C/N 四类，并统计近 10 个交易日「昨日涨幅榜第1/第2名」次日的昨收→今开（隔夜）、"
+            "今开→今收（日内）与开盘下3%触价→今收表现；low→close 为事后上限不作胜率统计。"
+        ),
+    },
+]
+
+
 def get_methodology_and_lint(
     action: str = "search",
     query: str | None = None,
@@ -2135,19 +2184,21 @@ def get_methodology_and_lint(
     limit: int = 5,
     _caller_tier: str = "admin",
 ) -> dict[str, Any]:
-    """Search 181 methodology / strategy playbooks, or lint an Agent research draft for discipline."""
+    """Search 181 methodology / strategy playbooks / site metrics glossary, or lint an Agent research draft."""
     act = str(action or "search").strip().lower()
     is_guest = str(_caller_tier or "guest").strip().lower() == "guest"
     limit = min(max(int(limit or 5), 1), 3 if is_guest else 15)
+    now_iso = services.beijing_now().strftime("%Y-%m-%d")
+    exp_td, _ = _expected_trade_date()
 
     # Lint mode: check draft against anti-hallucination & discipline guardrails
     if act == "lint" or (draft_text and act != "search"):
         text = str(draft_text or "").strip()
         if not text:
             return _envelope(
-                {"passed": False, "error": "draft_text 不能为空"},
-                asof=playbooks.VERSION,
-                trade_date="",
+                {"passed": False, "linter_version": playbooks.VERSION, "error": "draft_text 不能为空"},
+                asof=now_iso,
+                trade_date=exp_td,
                 provenance="review_language_linter",
                 data_quality="invalid_request",
             )
@@ -2173,6 +2224,7 @@ def get_methodology_and_lint(
         return _envelope(
             {
                 "passed": passed,
+                "linter_version": playbooks.VERSION,
                 "discipline_score": score,
                 "banned_hits": banned_hits,
                 "present_sections": present_sections,
@@ -2181,13 +2233,13 @@ def get_methodology_and_lint(
                 "neutralized_preview": neutralized if neutralized != text else None,
                 "checklist_hint": "合格的个股/策略研报必须写清：数据截止口径、触发确认条件、明确失效/反证条件、流动性或异动风险边界，且不含主观资金臆测与收益承诺。",
             },
-            asof=playbooks.VERSION,
-            trade_date="",
+            asof=now_iso,
+            trade_date=exp_td,
             provenance="review_language_linter",
             caveats=["纪律质检仅检验表达客观性与反证结构完整性，不对研报观点对错背书。"],
         )
 
-    # Playbook / methodology search mode
+    # Playbook / methodology / glossary search mode
     m_doc = load_json("data/methodology_181.json", {})
     articles = m_doc.get("articles") or []
 
@@ -2200,29 +2252,53 @@ def get_methodology_and_lint(
     else:
         matched_playbooks = playbooks.PLAYBOOKS
 
-    matched_articles = []
     raw_q = str(query or "").strip()
     if is_guest and raw_q and re.fullmatch(r"#?\d{1,3}", raw_q):
         return _envelope(
             {
                 "playbook_version": playbooks.VERSION,
+                "methodology_version": str(m_doc.get("version") or "1.0"),
                 "playbooks": matched_playbooks,
                 "sources": playbooks.SOURCES,
                 "methodology_total": len(articles),
+                "matched_glossary": [],
                 "matched_articles": [],
                 "access_tier": "guest",
-                "error": "访客模式不支持按编号逐篇枚举 181 篇方法论，请按主题关键词（如「低吸」「二板」「趋势」）检索，或登录账号生成个人 API Key 后使用完整检索。",
+                "error": "访客模式不支持按编号逐篇枚举 181 篇方法论，请按主题关键词（如「低吸」「二板」「趋势」「四维接力温度」）检索，或登录账号生成个人 API Key 后使用完整检索。",
             },
-            asof=str(m_doc.get("version") or playbooks.VERSION),
-            trade_date="",
+            asof=now_iso,
+            trade_date=exp_td,
             provenance="methodology_181_and_playbooks",
             data_quality="invalid_request",
             caveats=["访客模式仅开放主题关键词摘要检索，防止批量枚举知识库。"],
         )
 
     q = raw_q.lower().lstrip("#")
+    tokens = [tok for tok in re.split(r"[\s,，、/|]+", q) if tok]
+
+    # Match built-in site metrics glossary first (always accessible to explain site metrics)
+    matched_glossary: list[dict[str, Any]] = []
+    if tokens:
+        scored_g: list[tuple[int, dict[str, Any]]] = []
+        for g in _SITE_METRICS_GLOSSARY:
+            hay_g = " ".join([g["title"], g["definition"], *g["keywords"]]).lower()
+            hit_cnt = sum(1 for tok in tokens if tok in hay_g)
+            if q in hay_g:
+                hit_cnt += 2
+            if hit_cnt > 0:
+                scored_g.append((hit_cnt, {
+                    "id": g["id"],
+                    "title": g["title"],
+                    "category": g["category"],
+                    "definition": g["definition"],
+                }))
+        scored_g.sort(key=lambda x: -x[0])
+        matched_glossary = [item for _, item in scored_g[:limit]]
+
+    # Match 181 methodology articles with tokenized scoring (instead of strict full-phrase substring)
+    scored_articles: list[tuple[int, dict[str, Any]]] = []
     for art in articles:
-        if q:
+        if tokens:
             hay = " ".join([
                 str(art.get("id") or ""),
                 str(art.get("title") or ""),
@@ -2230,8 +2306,13 @@ def get_methodology_and_lint(
                 str(art.get("pool_key") or ""),
                 str(art.get("core_rule") or ""),
             ]).lower()
-            if q not in hay:
+            hit_cnt = sum(1 for tok in tokens if tok in hay)
+            if q in hay:
+                hit_cnt += 2
+            if hit_cnt == 0:
                 continue
+        else:
+            hit_cnt = 1
         item_out: dict[str, Any] = {
             "id": f"#{art.get('id')}",
             "title": art.get("title"),
@@ -2241,15 +2322,19 @@ def get_methodology_and_lint(
         }
         if not is_guest:
             item_out["excerpt"] = str(art.get("content") or "")[:360]
-        matched_articles.append(item_out)
-        if len(matched_articles) >= limit:
-            break
+        scored_articles.append((hit_cnt, item_out))
+
+    if tokens:
+        scored_articles.sort(key=lambda x: -x[0])
+    matched_articles = [item for _, item in scored_articles[:limit]]
 
     payload_out: dict[str, Any] = {
         "playbook_version": playbooks.VERSION,
+        "methodology_version": str(m_doc.get("version") or "1.0"),
         "playbooks": matched_playbooks,
         "sources": playbooks.SOURCES,
         "methodology_total": len(articles),
+        "matched_glossary": matched_glossary,
         "matched_articles": matched_articles,
         "access_tier": "guest" if is_guest else str(_caller_tier),
     }
@@ -2258,8 +2343,8 @@ def get_methodology_and_lint(
 
     return _envelope(
         payload_out,
-        asof=str(m_doc.get("version") or playbooks.VERSION),
-        trade_date="",
+        asof=now_iso,
+        trade_date=exp_td,
         provenance="methodology_181_and_playbooks",
         caveats=["方法论与战法模板属于研究假设与观察流程，不能直接等同于已验证胜率的自动交易信号。"],
     )
@@ -3134,6 +3219,62 @@ TOOL_SPECS: list[dict[str, Any]] = [
             rebalance_items=args.get("rebalance_items") if isinstance(args.get("rebalance_items"), list) else None,
         ),
     },
+    {
+        "name": "get_convertible_bonds",
+        "description": (
+            "获取 A 股可转债投机台与活跃榜结构化数据（覆盖全市场转债 A/B/C/N 四类分类、成交额/涨幅/双低/量比/深水跌幅排序、"
+            "ST正股风险标记与剩余规模），以及近 10 个交易日涨幅榜前两名次日隔夜/日内/开盘下3%触价统计与阶段分布。"
+            "所有转债均实行 T+0 与 ±20% 涨跌幅（不区分正股板块）。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "sort_by": {
+                    "type": "string",
+                    "enum": ["amount", "pct_chg", "double_low", "amount_ratio", "dip"],
+                    "description": "排序维度：amount(成交额降序，默认) / pct_chg(涨幅降序) / double_low(双低升序) / amount_ratio(量比降序) / dip(跌幅最深升序)。",
+                    "default": "amount",
+                },
+                "bond_class": {
+                    "type": "string",
+                    "enum": ["A", "B", "C", "N"],
+                    "description": "可选，仅筛选指定风险/弹性分类（A/B/C/N），留空返回全市场合并筛选。",
+                },
+                "min_amount_yi": {
+                    "type": "number",
+                    "description": "最小日成交额过滤（亿元），例如 0.3 或 1.0，默认 0。",
+                    "default": 0.0,
+                },
+                "max_double_low": {
+                    "type": "number",
+                    "description": "可选，最大双低值过滤（价格+溢价率*100），如 150。",
+                },
+                "symbol": {
+                    "type": "string",
+                    "description": "可选，按转债代码/名称或正股代码/名称精准筛选（如 '113712' 或 '圣晖转债'）。",
+                },
+                "include_patterns": {
+                    "type": "boolean",
+                    "description": "是否返回近 10 日涨幅榜前二隔夜/日内/触价统计、互换率与高频活跃榜，默认 true。",
+                    "default": True,
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "返回转债条数上限，默认 15，最大 50。",
+                    "default": 15,
+                },
+            },
+        },
+        "handler": lambda args: get_convertible_bonds(
+            sort_by=str(args.get("sort_by") or "amount"),
+            bond_class=args.get("bond_class"),
+            min_amount_yi=float(args.get("min_amount_yi") or 0.0),
+            max_double_low=float(args["max_double_low"]) if args.get("max_double_low") not in (None, "") else None,
+            symbol=args.get("symbol"),
+            include_patterns=bool(args.get("include_patterns", True)),
+            limit=int(args.get("limit") or 15),
+        ),
+    },
 ]
 
 
@@ -3293,6 +3434,215 @@ def get_institution_radar_tool(
         trade_date=td,
         provenance="institution_radar(etf.json+etf_flows.json+futures.json+screener)",
         data_quality="complete",
+    )
+
+
+def get_convertible_bonds(
+    sort_by: str = "amount",
+    bond_class: str | None = None,
+    min_amount_yi: float = 0.0,
+    max_double_low: float | None = None,
+    symbol: str | None = None,
+    include_patterns: bool = True,
+    limit: int = 15,
+) -> dict[str, Any]:
+    """Agent-native structured access to the full convertible bond universe & 10-day pattern stats."""
+    raw = load_json("data/convertible.json", {})
+    if not isinstance(raw, dict) or not raw:
+        return _envelope(
+            {"error": "可转债归档数据 data/convertible.json 暂不可用。"},
+            asof="",
+            trade_date="",
+            provenance="convertible.json",
+            data_quality="missing",
+        )
+
+    raw_date = str(raw.get("date") or "")
+    td = _fmt_date(raw_date)
+    mkt = raw.get("market") or {}
+    cls_filter = str(bond_class or "").strip().upper() or None
+    sym_q = str(symbol or "").strip().lower()
+    lim = min(max(int(limit or 15), 1), 50)
+    min_amt = max(float(min_amount_yi or 0.0), 0.0)
+    sort_key = str(sort_by or "amount").strip().lower()
+    if sort_key not in ("amount", "pct_chg", "double_low", "amount_ratio", "dip"):
+        sort_key = "amount"
+
+    class_labels: dict[str, dict[str, Any]] = {}
+    all_rows: list[dict[str, Any]] = []
+    for k, bucket in (raw.get("classes") or {}).items():
+        if isinstance(bucket, dict):
+            rows = bucket.get("rows") or []
+            class_labels[k] = {
+                "label": bucket.get("label") or k,
+                "count": int(bucket.get("count") or len(rows)),
+            }
+        elif isinstance(bucket, list):
+            rows = bucket
+            class_labels[k] = {"label": k, "count": len(rows)}
+        else:
+            continue
+        for r in rows:
+            if not isinstance(r, dict):
+                continue
+            code = str(r.get("bond_code") or r.get("code") or "")
+            name = str(r.get("bond_name") or r.get("name") or "")
+            stock_code = norm_symbol(r.get("stock_code") or "")
+            stock_name = str(r.get("stock_name") or "")
+            price = round_num(r.get("close") if r.get("close") is not None else r.get("price"), 2)
+            pct_chg = round_num(r.get("pct_chg"), 2)
+            stock_pct = round_num(r.get("stock_pct"), 2)
+            premium = round_num(r.get("premium_pct") if r.get("premium_pct") is not None else r.get("premium"), 2)
+            double_low = round_num(r.get("double_low"), 2)
+            amount_yi = round_num(r.get("amount_yi"), 2)
+            rem_raw = r.get("remain_size")
+            remain_size_yi = round_num(float(rem_raw) / 1e8, 2) if isinstance(rem_raw, (int, float)) and rem_raw > 0 else None
+            amt_ratio = round_num(r.get("amount_ratio"), 2)
+            is_st = "ST" in stock_name.upper()
+            risk_flags: list[str] = []
+            if is_st:
+                risk_flags.append("ST正股信用/退市风险")
+            if isinstance(price, (int, float)) and price >= 200:
+                risk_flags.append("高价债(>200)")
+            if isinstance(premium, (int, float)) and premium >= 100:
+                risk_flags.append("超高溢价(>100%)")
+            if isinstance(amount_yi, (int, float)) and amount_yi < 0.3:
+                risk_flags.append("低流动性(<0.3亿)")
+            all_rows.append({
+                "code": code,
+                "name": name,
+                "stock_code": stock_code,
+                "stock_name": stock_name,
+                "is_st_stock": is_st,
+                "price": price,
+                "pct_chg": pct_chg,
+                "stock_pct": stock_pct,
+                "premium_pct": premium,
+                "double_low": double_low,
+                "amount_yi": amount_yi,
+                "remain_size_yi": remain_size_yi,
+                "amount_ratio": amt_ratio,
+                "class": k,
+                "stage": str(r.get("stage") or ""),
+                "sub_tag": str(r.get("sub_tag") or ""),
+                "risk_flags": risk_flags,
+            })
+
+    filtered = []
+    for row in all_rows:
+        if cls_filter and row["class"] != cls_filter:
+            continue
+        if min_amt > 0 and (row["amount_yi"] is None or row["amount_yi"] < min_amt):
+            continue
+        if max_double_low is not None and (row["double_low"] is None or row["double_low"] > max_double_low):
+            continue
+        if sym_q:
+            hay = f"{row['code']} {row['name']} {row['stock_code']} {row['stock_name']}".lower()
+            if sym_q not in hay:
+                continue
+        filtered.append(row)
+
+    def _sort_val(row: dict[str, Any]) -> float:
+        if sort_key == "amount":
+            return -(row["amount_yi"] if row["amount_yi"] is not None else -1e9)
+        if sort_key == "pct_chg":
+            return -(row["pct_chg"] if row["pct_chg"] is not None else -1e9)
+        if sort_key == "double_low":
+            return row["double_low"] if row["double_low"] is not None else 1e9
+        if sort_key == "amount_ratio":
+            return -(row["amount_ratio"] if row["amount_ratio"] is not None else -1e9)
+        if sort_key == "dip":
+            return row["pct_chg"] if row["pct_chg"] is not None else 1e9
+        return 0.0
+
+    filtered.sort(key=_sort_val)
+
+    # Today's top gainers (tomorrow's rank1/rank2 reference)
+    top_gainers = sorted(
+        [r for r in all_rows if r["pct_chg"] is not None],
+        key=lambda r: -r["pct_chg"],
+    )[:5]
+
+    payload: dict[str, Any] = {
+        "trade_date": td,
+        "source": raw.get("source") or "Tushare cb_daily / daily / cb_basic",
+        "market_summary": {
+            "total": mkt.get("total"),
+            "up": mkt.get("up"),
+            "down": mkt.get("down"),
+            "flat": mkt.get("flat"),
+            "median_pct": round_num(mkt.get("median_pct"), 2),
+            "avg_double_low": round_num(mkt.get("avg_double_low"), 2),
+            "avg_premium": round_num(mkt.get("avg_premium"), 2),
+            "amount_yi": round_num(mkt.get("amount_yi"), 2),
+            "liquid_count": mkt.get("liquid"),
+            "liquid_threshold_yi": mkt.get("liquid_threshold_yi"),
+        },
+        "class_labels": class_labels,
+        "query_applied": {
+            "sort_by": sort_key,
+            "bond_class": cls_filter,
+            "min_amount_yi": min_amt,
+            "max_double_low": max_double_low,
+            "symbol": symbol,
+            "matched_total": len(filtered),
+            "returned": min(len(filtered), lim),
+        },
+        "bonds": filtered[:lim],
+        "today_top_gainers": [
+            {
+                "rank": idx + 1,
+                "code": r["code"],
+                "name": r["name"],
+                "pct_chg": r["pct_chg"],
+                "price": r["price"],
+                "premium_pct": r["premium_pct"],
+                "double_low": r["double_low"],
+                "amount_yi": r["amount_yi"],
+                "stock_name": r["stock_name"],
+                "stock_pct": r["stock_pct"],
+                "is_st_stock": r["is_st_stock"],
+                "risk_flags": r["risk_flags"],
+            }
+            for idx, r in enumerate(top_gainers)
+        ],
+        "notes": raw.get("notes") or [],
+        "web_link": "https://chilam.club/toolbox?tab=convertible",
+    }
+
+    if include_patterns:
+        pat = raw.get("patterns") or {}
+        # Count recurring top-2 active bonds in the 10-day window
+        freq: dict[str, dict[str, Any]] = {}
+        for pr in (pat.get("rows") or []):
+            if not isinstance(pr, dict):
+                continue
+            c = str(pr.get("code") or "")
+            if not c:
+                continue
+            if c not in freq:
+                freq[c] = {"code": c, "name": pr.get("name") or "", "appearances": 0}
+            freq[c]["appearances"] += 1
+        recurring = sorted(freq.values(), key=lambda x: (-x["appearances"], x["code"]))[:8]
+        payload["patterns_10d"] = {
+            "window": pat.get("window"),
+            "definitions": pat.get("definitions"),
+            "aggregate": pat.get("aggregate"),
+            "swap": pat.get("swap"),
+            "stages": pat.get("stages"),
+            "recurring_top2_active": recurring,
+        }
+
+    return _envelope(
+        payload,
+        asof=td,
+        trade_date=raw_date or td,
+        provenance="convertible.json(Tushare cb_daily+daily+cb_basic)",
+        data_quality="complete",
+        caveats=[
+            "A股可转债上市次日起统一实行 T+0 与 ±20% 涨跌幅限制（不区分主板/创业板/科创板正股）。",
+            "高价高溢价债属于情绪博弈，ST正股对应转债存在信用与退市风险；本数据不含实时强赎公告核验，交易前请核对强赎与下修进度。",
+        ],
     )
 
 

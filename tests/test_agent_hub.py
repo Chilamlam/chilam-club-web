@@ -224,12 +224,14 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
 
         r2 = self.client.get("/.well-known/mcp.json")
         self.assertEqual(r2.status_code, 200)
-        self.assertEqual(len(r2.json()["tools"]), 10)
+        self.assertEqual(len(r2.json()["tools"]), 12)
+        self.assertIn("get_institution_radar", r2.json()["tools"])
+        self.assertIn("get_convertible_bonds", r2.json()["tools"])
 
         r3 = self.client.get("/api/agent/v1/tools.json")
         self.assertEqual(r3.status_code, 200)
         body = r3.json()
-        self.assertEqual(len(body["openai_tools"]), 10)
+        self.assertEqual(len(body["openai_tools"]), 12)
         self.assertEqual(body["openai_tools"][0]["type"], "function")
 
     def test_mcp_jsonrpc_lifecycle(self):
@@ -251,7 +253,7 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
         r_list = self.client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(r_list.status_code, 200)
         tools = r_list.json()["result"]["tools"]
-        self.assertEqual(len(tools), 10)
+        self.assertEqual(len(tools), 12)
 
         # 4. tools/call
         r_call = self.client.post("/mcp", json={
@@ -555,6 +557,62 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
         r_bad = self.client.post("/api/agent/v1/call/run_research_workflow", json={"workflow": "stock_deep_dive"})
         self.assertEqual(r_bad.status_code, 200)
         self.assertIn("error", r_bad.json()["data"])
+
+    def test_session_audit_fixes_convertible_spa_cli_and_glossary(self):
+        # 1. Convertible bond tool via REST, unified call, and Markdown endpoint
+        r_cb = self.client.get("/api/agent/v1/convertible?sort=amount&limit=5")
+        self.assertEqual(r_cb.status_code, 200)
+        cb_body = r_cb.json()
+        self.assertIn(cb_body["meta"]["data_quality"], ("complete", "stale"))
+        self.assertGreater(len(cb_body["data"]["bonds"]), 0)
+        self.assertIn("patterns_10d", cb_body["data"])
+        self.assertIn("class_labels", cb_body["data"])
+
+        r_cb_md = self.client.get("/api/agent/v1/convertible.md?sort=double_low&limit=5")
+        self.assertEqual(r_cb_md.status_code, 200)
+        self.assertIn("可转债投机台", r_cb_md.text)
+
+        r_rad_md = self.client.get("/api/agent/v1/radar.md")
+        self.assertEqual(r_rad_md.status_code, 200)
+        self.assertIn("机构行为与流动性雷达", r_rad_md.text)
+
+        # 2. SPA fallback must NOT return 200 HTML for missing API / .md / .xml paths
+        for bad_path in ("/api/agent/v1/nonexistent.md", "/api/v2/does-not-exist", "/sitemap.xml"):
+            r_nf = self.client.get(bad_path)
+            self.assertEqual(r_nf.status_code, 404, msg=f"{bad_path} should return 404")
+            self.assertFalse(r_nf.json().get("ok"))
+
+        # 3. Methodology search hits built-in glossary for multi-word query & uses date in meta.asof
+        r_m = self.client.post("/api/agent/v1/call/get_methodology_and_lint", json={
+            "action": "search",
+            "query": "四维接力温度 维度 释义",
+            "limit": 5,
+        })
+        self.assertEqual(r_m.status_code, 200)
+        m_body = r_m.json()
+        self.assertRegex(m_body["meta"]["asof"], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertGreater(len(m_body["data"]["matched_glossary"]), 0)
+        self.assertEqual(m_body["data"]["matched_glossary"][0]["id"], "metric:relay_temperature")
+
+        # 4. Standalone /agent/client.py supports --format md both before and after subcommand
+        r_cli = self.client.get("/agent/client.py")
+        self.assertEqual(r_cli.status_code, 200)
+        cli_src = r_cli.text
+        ns_exec: dict = {}
+        exec(compile(cli_src, "chilam_agent.py", "exec"), ns_exec)
+        # Verify syntax & subcommand parser accepts trailing --format md
+        self.assertIn("convertible", cli_src)
+        self.assertIn("radar", cli_src)
+        # Dry-run argument parsing via patching _http_json
+        captured = []
+        ns_exec["_http_json"] = lambda method, path, payload=None, **kw: (captured.append((method, path, payload)) or {"meta": {"trade_date": "2026-12-18"}, "data": {"ok": True}})
+        rc1 = ns_exec["main"](["workflow", "--type", "daily_review", "--format", "md"])
+        rc2 = ns_exec["main"](["--format", "md", "convertible", "--sort", "amount", "--limit", "5"])
+        rc3 = ns_exec["main"](["radar", "--format", "md"])
+        self.assertEqual((rc1, rc2, rc3), (0, 0, 0))
+        self.assertEqual(captured[0][1], "/api/agent/v1/call/run_research_workflow")
+        self.assertEqual(captured[1][1], "/api/agent/v1/call/get_convertible_bonds")
+        self.assertEqual(captured[2][1], "/api/agent/v1/call/get_institution_radar")
 
 
 if __name__ == "__main__":
