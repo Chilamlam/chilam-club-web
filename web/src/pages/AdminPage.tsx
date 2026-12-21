@@ -876,7 +876,15 @@ export function AdminPage() {
               {(['batch', 'morning', 'health', 'backup'] as const).map((k) => {
                 const st = opsHealth?.server_states?.[k] || {}
                 const ok = st.available && st.healthy !== false && !['failed', 'error'].includes(String(st.status || '').toLowerCase())
-                const errs: any[] = [...(st.validation_errors || []), ...(st.errors || [])]
+                const toErrList = (v: any): string[] => {
+                  if (!v) return []
+                  if (Array.isArray(v)) return v.map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))
+                  if (typeof v === 'object') {
+                    return Object.entries(v).map(([ek, ev]) => `${ek}: ${typeof ev === 'string' ? ev : JSON.stringify(ev)}`)
+                  }
+                  return [String(v)]
+                }
+                const errs: string[] = [...toErrList(st.validation_errors), ...toErrList(st.errors)]
                 return (
                   <div key={k} className="p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-1 text-xs">
                     <div className="flex items-center justify-between">
@@ -901,41 +909,62 @@ export function AdminPage() {
           </div>
 
           {/* Agent Hub 7d Telemetry */}
-          <div className="card p-4 sm:p-5 space-y-3">
-            <div className="flex items-center gap-2">
-              <Bot className="w-4 h-4 text-[var(--accent)]" />
-              <h2 className="font-bold text-sm">Agent Hub 近 7 日调用遥测</h2>
-              <span className="text-xs text-[var(--text-muted)]">
-                总调用 <strong className="text-[var(--text-primary)]">{opsHealth?.agent_telemetry?.total_calls ?? 0}</strong> 次
-              </span>
-            </div>
-            {opsHealth?.agent_telemetry?.by_tool && Object.keys(opsHealth.agent_telemetry.by_tool).length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-[var(--text-muted)]">工具调用排行</div>
-                  {Object.entries(opsHealth.agent_telemetry.by_tool)
-                    .sort((a: any, b: any) => Number(b[1]) - Number(a[1]))
-                    .map(([tool, cnt]: any) => (
-                      <div key={tool} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)]">
-                        <span className="font-mono">{tool}</span>
-                        <span className="font-bold text-[var(--accent)]">{cnt}</span>
-                      </div>
-                    ))}
+          {(() => {
+            const tel = opsHealth?.agent_telemetry || {}
+            const todayTel = tel.today || {}
+            const trend: any[] = Array.isArray(tel.daily_trend) ? tel.daily_trend : []
+            const byTool: Record<string, number> = tel.by_tool || todayTel.by_tool || {}
+            const total7d =
+              tel.total_calls ??
+              (trend.length ? trend.reduce((acc, r) => acc + Number(r.calls || 0), 0) : Number(todayTel.total_calls || 0))
+            return (
+              <div className="card p-4 sm:p-5 space-y-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Bot className="w-4 h-4 text-[var(--accent)]" />
+                  <h2 className="font-bold text-sm">Agent Hub 近 7 日调用遥测</h2>
+                  <span className="text-xs text-[var(--text-muted)]">
+                    近 7 日总调用 <strong className="text-[var(--text-primary)]">{total7d}</strong> 次 · 今日{' '}
+                    <strong className="text-[var(--text-primary)]">{todayTel.total_calls ?? 0}</strong> 次
+                  </span>
                 </div>
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold text-[var(--text-muted)]">近 7 日每日调用</div>
-                  {Object.entries(opsHealth.agent_telemetry.by_day || {}).map(([day, cnt]: any) => (
-                    <div key={day} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)]">
-                      <span className="font-mono">{day}</span>
-                      <span className="font-semibold">{cnt} 次</span>
+                {Object.keys(byTool).length > 0 || trend.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-semibold text-[var(--text-muted)]">今日工具调用排行</div>
+                      {Object.keys(byTool).length > 0 ? (
+                        Object.entries(byTool)
+                          .sort((a: any, b: any) => Number(b[1]) - Number(a[1]))
+                          .map(([tool, cnt]: any) => (
+                            <div key={tool} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)]">
+                              <span className="font-mono">{tool}</span>
+                              <span className="font-bold text-[var(--accent)]">{cnt}</span>
+                            </div>
+                          ))
+                      ) : (
+                        <div className="text-[11px] text-[var(--text-muted)] px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)]">
+                          今日暂无工具调用记录
+                        </div>
+                      )}
                     </div>
-                  ))}
-                </div>
+                    <div className="space-y-1.5">
+                      <div className="text-[11px] font-semibold text-[var(--text-muted)]">近 7 日每日调用</div>
+                      {trend.map((row: any) => (
+                        <div key={row.date} className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] tabular-nums">
+                          <span className="font-mono">{row.date}</span>
+                          <span className="font-semibold">
+                            {row.calls ?? 0} 次
+                            {row.errors > 0 && <span className="ml-1.5 text-rose-500">({row.errors} 错)</span>}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-[var(--text-muted)]">近 7 日暂无 Agent 调用日志。</div>
+                )}
               </div>
-            ) : (
-              <div className="text-xs text-[var(--text-muted)]">近 7 日暂无 Agent 调用日志。</div>
-            )}
-          </div>
+            )
+          })()}
         </div>
       )}
 
