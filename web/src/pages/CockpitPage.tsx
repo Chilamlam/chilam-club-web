@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   RefreshCw,
@@ -21,6 +21,11 @@ import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { IndexResonancePanel } from '../components/IndexResonancePanel'
 import { InstitutionRadarPanel } from '../components/InstitutionRadarPanel'
+import {
+  IntradayNewsFeedCard,
+  IntradayNewsStrip,
+  useIntradayNews,
+} from '../components/IntradayNewsWire'
 
 const COCKPIT_VIEW_KEY = 'chilam_v2_cockpit_view'
 
@@ -33,6 +38,8 @@ export function CockpitPage() {
   const [ladderView, setLadderView] = useState<'today' | 'prev'>('today')
   const [showMethod, setShowMethod] = useState(false)
   const [autoRefresh, setAutoRefresh] = useState(true)
+  const [newsFeedExpanded, setNewsFeedExpanded] = useState(true)
+  const newsFeedRef = useRef<HTMLDivElement | null>(null)
   const [viewMode, setViewMode] = useState<'desk' | 'overview'>(() => {
     try {
       const saved = localStorage.getItem(COCKPIT_VIEW_KEY)
@@ -84,6 +91,12 @@ export function CockpitPage() {
 
   const isLiveSession = data?.session?.mode === 'intraday' || data?.session?.mode === 'auction'
   useAutoRefresh(() => load(false, true), 30_000, autoRefresh && isLiveSession)
+  const wlItems: any[] = data?.watchlist_health || []
+  const watchNames = useMemo(
+    () => wlItems.map((x: any) => String(x.name || '')).filter((n: string) => n.length >= 2),
+    [wlItems]
+  )
+  const newsWire = useIntradayNews(isLiveSession && viewMode === 'desk', autoRefresh)
 
   if (loading && !data) {
     return (
@@ -118,7 +131,6 @@ export function CockpitPage() {
   const st = data?.short_term || {}
   const tr = data?.trend || {}
   const aucBanner = data?.auction_banner
-  const wlItems: any[] = data?.watchlist_health || []
   const upPct = Math.min(100, Math.max(0, t.up_ratio ?? 50))
   const deskThemes: any[] = (st.hot_themes || []).slice(0, 6)
   const deskLeaders: any[] = (t.is_live ? (st.prev_leaders || st.today_leaders || []) : (st.today_leaders || [])).slice(0, 6)
@@ -208,11 +220,22 @@ export function CockpitPage() {
           </div>
         </section>
 
+        {/* Live 7x24 Breaking News Rotating Ticker Strip (Always visible, 1 line, zero collision) */}
+        <IntradayNewsStrip
+          items={newsWire.items}
+          newIds={newsWire.newIds}
+          watchNames={watchNames}
+          onExpandFeed={() => {
+            setNewsFeedExpanded(true)
+            newsFeedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+          }}
+        />
+
         {/* Single-Screen High-Density 12-Col Workspace (Zero Tab Switching) */}
         <InstitutionRadarPanel mode="compact" />
         <section className="grid xl:grid-cols-12 gap-3.5 items-start">
-          {/* Left 8 Cols: Index Resonance Pulse Radar */}
-          <div className="xl:col-span-8 min-w-0">
+          {/* Left 8 Cols: Index Resonance Pulse Radar + Independent Live News Telegraph Feed */}
+          <div className="xl:col-span-8 min-w-0 space-y-3.5">
             <IndexResonancePanel
               mode="intraday"
               isLive={isLiveSession}
@@ -220,6 +243,17 @@ export function CockpitPage() {
               compact
               watchlistItems={wlItems}
             />
+            <div ref={newsFeedRef}>
+              <IntradayNewsFeedCard
+                items={newsWire.items}
+                loading={newsWire.loading}
+                newIds={newsWire.newIds}
+                watchNames={watchNames}
+                onRefresh={() => newsWire.refresh(true, false)}
+                expanded={newsFeedExpanded}
+                onToggleExpand={() => setNewsFeedExpanded((v) => !v)}
+              />
+            </div>
           </div>
 
           {/* Right 4 Cols: Mainline Themes/Leaders + Live Watchlist */}

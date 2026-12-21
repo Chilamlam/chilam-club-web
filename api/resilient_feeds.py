@@ -69,7 +69,7 @@ def _write_disk_snapshot(name: str, payload: dict) -> None:
 # ==================== 1. Fast News (7x24 资讯雷达) ====================
 
 def get_fast_news(force: bool = False, limit: int = 40) -> dict:
-    ttl = 90.0
+    ttl = 30.0
     now = time.monotonic()
     if not force:
         with _mem_lock:
