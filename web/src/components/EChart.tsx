@@ -9,6 +9,7 @@ import {
   MarkLineComponent,
   MarkAreaComponent,
   MarkPointComponent,
+  VisualMapComponent,
 } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import type { EChartsCoreOption } from 'echarts/core'
@@ -25,6 +26,7 @@ echarts.use([
   MarkLineComponent,
   MarkAreaComponent,
   MarkPointComponent,
+  VisualMapComponent,
   CanvasRenderer,
 ])
 

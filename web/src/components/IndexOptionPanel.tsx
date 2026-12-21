@@ -4,6 +4,7 @@ import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum } from '../lib/format'
 import { EChart } from './EChart'
 import { useApp } from '../context/AppContext'
+import { OptionStrategyPlanner } from './OptionStrategyPlanner'
 
 interface OptionContract {
   ts_code: string
@@ -436,6 +437,29 @@ export function IndexOptionPanel() {
               </div>
             </div>
           </div>
+
+          {/* Interactive Market View -> Option Strategy Blueprint Planner */}
+          {selectedExpiry && selectedExpiry !== 'ALL' ? (
+            <OptionStrategyPlanner
+              exchange={exchange}
+              productLabel={getProductLabel(selectedProduct)}
+              expiryLabel={fmtExpiry(selectedExpiry)}
+              tradeDate={tradeDate}
+              strikeRows={analytics.strikeRows}
+              volPcr={analytics.volPcr}
+              oiPcr={analytics.oiPcr}
+              callVol={analytics.callVol}
+              putVol={analytics.putVol}
+              callOi={analytics.callOi}
+              putOi={analytics.putOi}
+              maxCallOiStrike={analytics.maxCallOiStrike}
+              maxPutOiStrike={analytics.maxPutOiStrike}
+            />
+          ) : (
+            <div className="card p-3.5 text-xs text-[var(--text-muted)]">
+              提示：选择上方具体的单一到期日后，将自动开启「观点 → 期权策略规划器」并匹配同到期日真实合约与损益曲线。
+            </div>
+          )}
 
           {/* Strike Distribution Bar Chart */}
           <div className="card p-4 space-y-2.5">
