@@ -1307,3 +1307,241 @@ def fetch_intraday_chart(
                 _mem_cache.clear()
             _mem_cache[cache_key] = (now, result)
     return result
+
+
+# ==================== 5. Real-Time Index & ETF Option Chain ====================
+
+def _fmt_hhmmss(raw: Any) -> str:
+    s = str(raw or "").strip()
+    if s.isdigit():
+        s = s.zfill(6)
+        return f"{s[:2]}:{s[2:4]}:{s[4:6]}"
+    return s
+
+
+def _fetch_cffex_options_live() -> dict[str, Any] | None:
+    """Real-time CFFEX index options (IO/HO/MO) via Eastmoney futsseapi (all ~660 contracts in 1 call)."""
+    url = "https://futsseapi.eastmoney.com/list/option/221?orderBy=vol&sort=desc&pageSize=1000&pageIndex=0"
+    d = json.loads(_http_get(url, _UA_EM, timeout=8.0))
+    rows = d.get("list") or []
+    if not rows:
+        return None
+    contracts: list[dict[str, Any]] = []
+    latest_jysj = ""
+    for r in rows:
+        dm = str(r.get("dm") or "").strip()
+        if not dm:
+            continue
+        m = re.match(r"([A-Z]+\d{4})-?([CP])-?(\d+(?:\.\d+)?)", dm)
+        underlying = m.group(1) if m else dm[:6]
+        cp = m.group(2) if m else ("C" if "购" in str(r.get("name") or "") else "P")
+        strike = round_num(r.get("xqj"), 2)
+        if strike is None and m:
+            strike = round_num(m.group(3), 2)
+        price = round_num(r.get("p"), 3)
+        if price is None:
+            price = round_num(r.get("zjsj"), 3) or round_num(r.get("qrspj"), 3)
+        pct = round_num(r.get("zdf"), 2)
+        vol = round_num(r.get("vol"), 0) or 0.0
+        oi = round_num(r.get("ccl"), 0) or 0.0
+        cje = round_num(r.get("cje"), 2)
+        amt_yi = round(cje / 1e8, 4) if cje is not None else 0.0
+        iv_raw = round_num(r.get("yhbdl"), 4)
+        iv_pct = (
+            round(iv_raw * 100.0, 2)
+            if (iv_raw is not None and 0 < iv_raw < 2.0)
+            else (round(iv_raw, 2) if (iv_raw is not None and iv_raw >= 2.0) else None)
+        )
+        delta = round_num(r.get("delta"), 3)
+        theta = round_num(r.get("theta"), 2)
+        spot = round_num(r.get("bddqj"), 2)
+        jysj = _fmt_hhmmss(r.get("jysj"))
+        if jysj > latest_jysj:
+            latest_jysj = jysj
+        contracts.append({
+            "ts_code": f"{dm}.CFX",
+            "name": str(r.get("name") or dm),
+            "underlying": underlying,
+            "expiry": str(r.get("dqr") or ""),
+            "call_put": cp,
+            "strike": strike,
+            "close": price,
+            "pct_chg": pct,
+            "volume": vol,
+            "oi": oi,
+            "amount_yi": amt_yi,
+            "iv": iv_pct,
+            "delta": delta,
+            "theta": theta,
+            "spot": spot,
+            "bid1": round_num(r.get("mrj"), 3),
+            "ask1": round_num(r.get("mcj"), 3),
+        })
+    if not contracts:
+        return None
+    return {
+        "status": "ok",
+        "is_live": True,
+        "source": "东财中金所实时期权",
+        "exchange": "CFFEX",
+        "trade_date": datetime.now(CST).strftime("%Y-%m-%d"),
+        "quote_time": latest_jysj or datetime.now(CST).strftime("%H:%M:%S"),
+        "note": "盘中实时现价、涨跌幅、成交量/持仓量（手）、成交额（亿元）、隐含波动率 IV 与 Delta/Theta。",
+        "options": contracts,
+    }
+
+
+def _fetch_sse_options_live(tushare_fallback: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """Real-time SSE ETF options via official yunhq.sse.com.cn merged with Tushare metadata (strike/expiry/OI)."""
+    url = (
+        "http://yunhq.sse.com.cn:32041/v1/sho/list/exchange/all"
+        "?begin=0&end=1000&select=code,name,last,chg_rate,volume,amount,presetpx,contractid"
+    )
+    d = json.loads(_http_get(url, {**_UA, "Referer": "http://www.sse.com.cn/"}, timeout=6.0))
+    rows = d.get("list") or []
+    if not rows:
+        return None
+    raw_date = str(d.get("date") or "")
+    trade_date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:8]}" if len(raw_date) == 8 else datetime.now(CST).strftime("%Y-%m-%d")
+    quote_time = _fmt_hhmmss(d.get("time"))
+
+    ts_map: dict[str, dict[str, Any]] = {}
+    for item in tushare_fallback or []:
+        bare = str(item.get("ts_code") or "").split(".")[0]
+        if bare:
+            ts_map[bare] = item
+
+    contracts: list[dict[str, Any]] = []
+    for r in rows:
+        if not isinstance(r, list) or len(r) < 8:
+            continue
+        code = str(r[0] or "").strip()
+        if not code:
+            continue
+        name = str(r[1] or code)
+        last_p = round_num(r[2], 4)
+        preset = round_num(r[6], 4)
+        price = last_p if (last_p is not None and last_p > 0) else preset
+        pct = round_num(r[3], 2)
+        vol = round_num(r[4], 0) or 0.0
+        amt = round_num(r[5], 2)
+        amt_yi = round(amt / 1e8, 4) if amt is not None else 0.0
+        cid = str(r[7] or "")
+
+        meta = ts_map.get(code) or {}
+        underlying = str(meta.get("underlying") or "")
+        cp = str(meta.get("call_put") or "")
+        expiry = str(meta.get("expiry") or "")
+        strike = meta.get("strike")
+        oi = meta.get("oi") or 0.0
+
+        # Parse contractid e.g. 510050C2612A02800 when metadata is missing
+        m_cid = re.match(r"(\d{6})([CP])(\d{4})[A-Z](\d{5})", cid)
+        if m_cid:
+            if not underlying:
+                underlying = f"OP{m_cid.group(1)}.SH"
+            if not cp:
+                cp = m_cid.group(2)
+            if not expiry:
+                expiry = f"20{m_cid.group(3)}"
+            if strike is None:
+                strike = round(int(m_cid.group(4)) / 1000.0, 3)
+
+        contracts.append({
+            "ts_code": f"{code}.SH",
+            "name": name,
+            "underlying": underlying or "SSE_ETF",
+            "expiry": expiry,
+            "call_put": cp or ("C" if "购" in name else "P"),
+            "strike": strike,
+            "close": price,
+            "pct_chg": pct,
+            "volume": vol,
+            "oi": oi,
+            "amount_yi": amt_yi,
+        })
+    if not contracts:
+        return None
+    return {
+        "status": "ok",
+        "is_live": True,
+        "source": "上交所官方实时期权",
+        "exchange": "SSE",
+        "trade_date": trade_date,
+        "quote_time": quote_time,
+        "note": "盘中实时现价、涨跌幅与成交量/成交额（上交所官方行情）；持仓量参考最近日结快照。",
+        "options": contracts,
+    }
+
+
+def fetch_live_option_chain(
+    exchange: str = "CFFEX",
+    force: bool = False,
+    tushare_fallback_fn: Any = None,
+) -> dict[str, Any]:
+    """Fetch real-time intraday option chain (CFFEX/SSE live; SZSE & fallback via Tushare daily)."""
+    ex = str(exchange or "CFFEX").strip().upper()
+    if ex not in ("CFFEX", "SSE", "SZSE"):
+        ex = "CFFEX"
+    cache_key = f"live_options:{ex}"
+    ttl = 15.0
+    now = time.monotonic()
+    if not force:
+        with _mem_lock:
+            hit = _mem_cache.get(cache_key)
+            if hit and now - hit[0] < ttl:
+                return hit[1]
+
+    result: dict[str, Any] | None = None
+    try:
+        if ex == "CFFEX":
+            result = _fetch_cffex_options_live()
+        elif ex == "SSE":
+            fb_rows: list[dict[str, Any]] | None = None
+            if callable(tushare_fallback_fn):
+                try:
+                    fb = tushare_fallback_fn(ex)
+                    fb_rows = ((fb or {}).get("data") or {}).get("options") or []
+                except Exception:
+                    fb_rows = None
+            result = _fetch_sse_options_live(fb_rows)
+    except Exception:
+        result = None
+
+    if result is None and callable(tushare_fallback_fn):
+        try:
+            fb = tushare_fallback_fn(ex) or {}
+            fb_data = fb.get("data") or {}
+            opts = fb_data.get("options") or fb_data.get("data_list") or []
+            meta = fb_data.get("_meta") or {}
+            result = {
+                "status": "ok" if opts else "unavailable",
+                "is_live": False,
+                "source": "Tushare 盘后日线",
+                "exchange": ex,
+                "trade_date": str(fb_data.get("trade_date") or meta.get("as_of") or ""),
+                "quote_time": "盘后日结",
+                "note": str(meta.get("note") or "日频盘后收盘价、成交与持仓量。"),
+                "options": opts,
+            }
+        except Exception:
+            result = None
+
+    if result is None:
+        result = {
+            "status": "unavailable",
+            "is_live": False,
+            "source": "unavailable",
+            "exchange": ex,
+            "trade_date": datetime.now(CST).strftime("%Y-%m-%d"),
+            "quote_time": "",
+            "note": "期权数据源暂不可用，请稍后重试。",
+            "options": [],
+        }
+
+    if result.get("options"):
+        with _mem_lock:
+            if len(_mem_cache) > 96:
+                _mem_cache.clear()
+            _mem_cache[cache_key] = (now, result)
+    return result

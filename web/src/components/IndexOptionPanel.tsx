@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Layers, RefreshCw } from 'lucide-react'
 import { apiGet } from '../lib/api'
-import { fmtInt, fmtNum } from '../lib/format'
+import { fmtInt, fmtNum, fmtPct, pctColorClass } from '../lib/format'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { EChart } from './EChart'
 import { useApp } from '../context/AppContext'
 import { OptionStrategyPlanner } from './OptionStrategyPlanner'
@@ -14,9 +15,14 @@ interface OptionContract {
   call_put: 'C' | 'P' | string
   strike: number | null
   close: number | null
+  pct_chg?: number | null
   volume: number | null
   oi: number | null
   amount_yi: number | null
+  iv?: number | null
+  delta?: number | null
+  theta?: number | null
+  spot?: number | null
 }
 
 type ExchangeCode = 'CFFEX' | 'SSE' | 'SZSE'
@@ -74,32 +80,42 @@ export function IndexOptionPanel() {
   const [selectedExpiry, setSelectedExpiry] = useState<string>('')
   const [chartMetric, setChartMetric] = useState<'oi' | 'volume'>('oi')
   const [tableView, setTableView] = useState<'tquote' | 'active'>('tquote')
+  const [autoRefresh, setAutoRefresh] = useState(true)
 
-  const load = (ex: ExchangeCode) => {
-    setLoading(true)
+  const load = useCallback((ex: ExchangeCode, force = false, silent = false) => {
+    if (!silent) setLoading(true)
     setError(null)
-    apiGet(`/api/qp/index_option?exchange=${ex}`)
+    apiGet(`/api/v2/options/chain?exchange=${ex}${force ? '&refresh=1' : ''}`)
       .then((res: any) => {
         setRawResp(res)
       })
       .catch((e: any) => {
-        setError(e?.message || '期权数据读取失败')
-        setRawResp(null)
+        if (!silent) {
+          setError(e?.message || '期权数据读取失败')
+          setRawResp(null)
+        }
       })
-      .finally(() => setLoading(false))
-  }
+      .finally(() => {
+        if (!silent) setLoading(false)
+      })
+  }, [])
 
   useEffect(() => {
-    load(exchange)
-  }, [exchange])
+    load(exchange, false, false)
+  }, [exchange, load])
+
+  const isLiveData = Boolean(rawResp?.is_live)
+  useAutoRefresh(() => load(exchange, false, true), 30_000, isLiveData && autoRefresh)
 
   const contracts: OptionContract[] = useMemo(() => {
-    const arr = rawResp?.data?.options || rawResp?.data?.data_list || []
+    const arr = rawResp?.options || rawResp?.data?.options || []
     return Array.isArray(arr) ? arr : []
   }, [rawResp])
 
-  const tradeDate: string = rawResp?.data?.trade_date || rawResp?.data?._meta?.as_of || ''
-  const metaNote: string = rawResp?.data?._meta?.note || ''
+  const tradeDate: string = rawResp?.trade_date || ''
+  const quoteTime: string = rawResp?.quote_time || ''
+  const sourceLabel: string = rawResp?.source || ''
+  const metaNote: string = rawResp?.note || ''
 
   // Available products sorted by total OI + volume
   const products = useMemo(() => {
@@ -300,20 +316,42 @@ export function IndexOptionPanel() {
               <Layers className="w-4 h-4 text-[var(--accent)]" />
               指数与 ETF 期权链监控
             </span>
-            {tradeDate && (
-              <span className="text-[11px] px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-muted)] tabular-nums">
-                数据日：{tradeDate} · 共 {contracts.length} 个合约
+            {isLiveData ? (
+              <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/30 text-down font-semibold tabular-nums">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                实时 {tradeDate} {quoteTime} · {sourceLabel}
               </span>
+            ) : (
+              tradeDate && (
+                <span className="text-[11px] px-2 py-0.5 rounded-md bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-[var(--text-muted)] tabular-nums">
+                  {sourceLabel || '日频'} {tradeDate} · 共 {contracts.length} 个合约
+                </span>
+              )
             )}
           </div>
-          <button
-            onClick={() => load(exchange)}
-            disabled={loading}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            刷新
-          </button>
+          <div className="flex items-center gap-1.5">
+            {isLiveData && (
+              <button
+                onClick={() => setAutoRefresh((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium ${
+                  autoRefresh
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-down'
+                    : 'border-[var(--border-subtle)] text-[var(--text-muted)]'
+                }`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full bg-current ${autoRefresh ? 'animate-pulse' : ''}`} />
+                {autoRefresh ? '30s实时' : '已暂停'}
+              </button>
+            )}
+            <button
+              onClick={() => load(exchange, true, false)}
+              disabled={loading}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              刷新
+            </button>
+          </div>
         </div>
 
         {/* Exchange Switcher */}
@@ -524,11 +562,11 @@ export function IndexOptionPanel() {
                       <th className="py-2 text-right font-medium">认购额(亿)</th>
                       <th className="py-2 text-right font-medium">认购持仓</th>
                       <th className="py-2 text-right font-medium">认购成交</th>
-                      <th className="py-2 text-right font-semibold text-up pr-3">认购收盘</th>
+                      <th className="py-2 text-right font-semibold text-up pr-3">{isLiveData ? '认购现价' : '认购收盘'}</th>
                       <th className="py-2 text-center font-bold bg-[var(--bg-subtle)] text-[var(--text-primary)] px-3">
                         行权价
                       </th>
-                      <th className="py-2 text-left font-semibold text-down pl-3">认沽收盘</th>
+                      <th className="py-2 text-left font-semibold text-down pl-3">{isLiveData ? '认沽现价' : '认沽收盘'}</th>
                       <th className="py-2 text-right font-medium">认沽成交</th>
                       <th className="py-2 text-right font-medium">认沽持仓</th>
                       <th className="py-2 text-right font-medium">认沽额(亿)</th>
@@ -584,10 +622,11 @@ export function IndexOptionPanel() {
                       <th className="py-2 text-center font-medium">方向</th>
                       <th className="py-2 text-right font-medium">行权价</th>
                       <th className="py-2 text-center font-medium">到期日</th>
-                      <th className="py-2 text-right font-medium">收盘价</th>
+                      <th className="py-2 text-right font-medium">{isLiveData ? '最新价 / 涨跌' : '收盘价'}</th>
                       <th className="py-2 text-right font-medium">成交量(手)</th>
                       <th className="py-2 text-right font-medium">持仓量(手)</th>
                       <th className="py-2 text-right font-medium">成交额(亿)</th>
+                      {exchange === 'CFFEX' && isLiveData && <th className="py-2 text-right font-medium">IV / Delta</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-subtle)]/70">
@@ -613,13 +652,22 @@ export function IndexOptionPanel() {
                             {fmtExpiry(c.expiry)}
                           </td>
                           <td className="py-2 text-right font-semibold">
-                            {c.close != null ? fmtNum(c.close, 4) : '—'}
+                            <div>{c.close != null ? fmtNum(c.close, 4) : '—'}</div>
+                            {c.pct_chg != null && (
+                              <div className={`text-[10px] ${pctColorClass(c.pct_chg)}`}>{fmtPct(c.pct_chg)}</div>
+                            )}
                           </td>
                           <td className="py-2 text-right font-semibold">{c.volume != null ? fmtInt(c.volume) : '—'}</td>
                           <td className="py-2 text-right">{c.oi != null ? fmtInt(c.oi) : '—'}</td>
                           <td className="py-2 text-right text-[var(--text-muted)]">
                             {c.amount_yi != null ? fmtNum(c.amount_yi, 3) : '—'}
                           </td>
+                          {exchange === 'CFFEX' && isLiveData && (
+                            <td className="py-2 text-right text-[11px] text-[var(--text-secondary)]">
+                              {c.iv != null ? `${fmtNum(c.iv, 1)}%` : '—'}
+                              {c.delta != null ? ` / ${fmtNum(c.delta, 2)}` : ''}
+                            </td>
+                          )}
                         </tr>
                       )
                     })}

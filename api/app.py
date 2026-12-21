@@ -185,6 +185,22 @@ async def api_intraday_chart(request: Request) -> JSONResponse:
     return _json(data, cache_max_age=0 if force else 5)
 
 
+async def api_options_chain(request: Request) -> JSONResponse:
+    exchange = (request.query_params.get("exchange") or "CFFEX").strip().upper()
+    force = request.query_params.get("refresh") == "1"
+
+    def _fallback(ex: str):
+        return (qp_dispatch(_get_qp_provider(), {"id": "v2", "requests": [f"/api/index_option?exchange={ex}"]}).get("results") or [{}])[0]
+
+    data = await asyncio.to_thread(
+        resilient_feeds.fetch_live_option_chain,
+        exchange,
+        force,
+        _fallback,
+    )
+    return _json(data, cache_max_age=0 if force else 5)
+
+
 def api_institution_radar(request: Request) -> Response:
     force = request.query_params.get("refresh") == "1"
     if force:
@@ -1249,6 +1265,7 @@ routes = [
     Route("/api/v2/resonance", api_resonance, methods=["GET"]),
     Route("/api/v2/resonance/refresh-constituents", api_resonance_refresh_constituents, methods=["POST"]),
     Route("/api/v2/intraday-chart", api_intraday_chart, methods=["GET"]),
+    Route("/api/v2/options/chain", api_options_chain, methods=["GET"]),
     Route("/api/v2/radar/institution", api_institution_radar, methods=["GET"]),
     Route("/api/v2/toolbox/rebalance-impact", api_rebalance_impact, methods=["GET", "POST"]),
     Route("/api/v2/market/sector-moneyflow", api_sector_moneyflow, methods=["GET"]),

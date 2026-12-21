@@ -25,6 +25,7 @@ export interface PlannerOptionContract {
   volume: number | null
   oi: number | null
   amount_yi: number | null
+  spot?: number | null
 }
 
 export interface PlannerStrikeRow {
@@ -277,9 +278,10 @@ export function OptionStrategyPlanner({
       }
     }
 
-    // Refine ATM estimate via Put-Call parity near peak volume if both Call & Put closes exist
-    let estSpot = maxVolRow.strike
-    if (maxVolRow.call?.close != null && maxVolRow.put?.close != null) {
+    // Prefer live underlying spot price if provided by feed; otherwise refine via Put-Call parity
+    const liveSpot = strikeRows.map((r) => r.call?.spot ?? r.put?.spot).find((s) => s != null && s > 0)
+    let estSpot = liveSpot ?? maxVolRow.strike
+    if (liveSpot == null && maxVolRow.call?.close != null && maxVolRow.put?.close != null) {
       const parity = maxVolRow.strike + (maxVolRow.call.close - maxVolRow.put.close)
       if (Number.isFinite(parity) && parity > 0) {
         estSpot = parity
