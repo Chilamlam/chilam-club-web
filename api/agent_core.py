@@ -3181,10 +3181,10 @@ TOOL_SPECS: list[dict[str, Any]] = [
     {
         "name": "get_institution_radar",
         "description": (
-            "获取 A 股机构机械行为与极端流动性监测雷达："
-            "1) 核心宽基 ETF（沪深300/上证50/中证500/中证1000/创业板/科创50）相对 20 日量比与交易所份额净申购；"
-            "2) 极端流动性压力雷达（IM 中证1000主力年化贴水率、全市场跌停与普跌广度、破净高股息小盘初筛样本）；"
-            "3) 年度指数机械调仓窗口日历，以及可选的指数调仓冲击天数（Impact Days）与基本面排雷测算。"
+            "获取 A 股半实时机构机械行为与 0-100 流动性压力指数（LSI）："
+            "1) 核心宽基 ETF（沪深300/上证50/中证500/中证1000/创业板/科创50）盘中实时成交额、按日内成交进度折算的预计全天20日量比，以及 T-1 交易所份额净申购；"
+            "2) 四维正交 LSI（0-100 流动性压力指数）：IM 实时年化贴水率与近60日历史分位、全市场实时下跌占比、尾端重挫(≤-5%)/跌停密度、小微盘(≤50亿)相对沪深300剪刀差，附破净高股息小盘初筛样本；"
+            "3) 年度指数机械调仓窗口日历与可选调仓冲击天数测算。"
         ),
         "inputSchema": {
             "type": "object",
@@ -3273,6 +3273,90 @@ TOOL_SPECS: list[dict[str, Any]] = [
             symbol=args.get("symbol"),
             include_patterns=bool(args.get("include_patterns", True)),
             limit=int(args.get("limit") or 15),
+        ),
+    },
+    {
+        "name": "get_index_options",
+        "description": (
+            "获取 A 股指数与 ETF 期权链（中金所 CFFEX 沪深300/上证50/中证1000 盘中实时现价/成交持仓/IV/Delta/标的现价；"
+            "上交所 SSE 50/300/500/科创50ETF 官方实时期权；深交所 SZSE 兜底日线），自动计算成交/持仓 PCR、机构筹码箱体（认沽最大持仓强支撑~认购最大持仓强压制）、"
+            "多空主战场行权价，并可按指定或盘面推荐的市场观点自动匹配真实合约腿与理论到期损益规划单（4类垂直价差/铁鹰/买跨式/备兑/领口）。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "exchange": {
+                    "type": "string",
+                    "enum": ["CFFEX", "SSE", "SZSE"],
+                    "description": "交易所：CFFEX（中金所股指期权，默认，盘中实时含IV/Delta）/ SSE（上交所ETF期权，盘中实时）/ SZSE（深交所ETF期权）。",
+                    "default": "CFFEX",
+                },
+                "product": {
+                    "type": "string",
+                    "description": "可选品种代码，如 MO(中证1000)、IO(沪深300)、HO(上证50)、OP510050.SH、OP510300.SH；留空默认选持仓最大的主力品种。",
+                },
+                "expiry": {
+                    "type": "string",
+                    "description": "可选到期日（如 '20270115'），留空默认选总持仓最大的主力到期日。",
+                },
+                "view": {
+                    "type": "string",
+                    "enum": ["bull_call", "bull_put", "bear_put", "bear_call", "iron_condor", "long_straddle", "covered_call", "collar"],
+                    "description": "可选市场观点，用于自动生成具体期权策略配腿与盈亏测算；留空则按当前盘面 PCR 与箱体自动推荐。",
+                },
+                "lots": {
+                    "type": "integer",
+                    "description": "策略规划组数，默认 1。",
+                    "default": 1,
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "返回的活跃合约数量上限（默认 15，最大 40）。",
+                    "default": 15,
+                },
+            },
+        },
+        "handler": lambda args: get_index_options_tool(
+            exchange=str(args.get("exchange") or "CFFEX"),
+            product=args.get("product"),
+            expiry=args.get("expiry"),
+            view=args.get("view"),
+            lots=int(args.get("lots") or 1),
+            limit=int(args.get("limit") or 15),
+        ),
+    },
+    {
+        "name": "get_intraday_chart",
+        "description": (
+            "获取 A 股宽基指数（默认深证成指 399001.SZ，支持上证指数 000001.SH / 上证50 / 沪深300 / 中证500 / 中证1000 / 创业板指 / 科创50）"
+            "或任意 A 股个股的盘中实时 1 分钟分时（含个股均价 VWAP 与分钟量额）及 5分K / 15分K 小级别走势，"
+            "并自动附带当日宽基指数放量共振脉冲波段标注（若有触发）。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "symbol": {
+                    "type": "string",
+                    "description": "标的代码，如 '399001.SZ'(深证成指，默认)、'000001.SH'(上证指数)、'000852.SH'(中证1000)、'600519.SH'。",
+                    "default": "399001.SZ",
+                },
+                "period": {
+                    "type": "string",
+                    "enum": ["min", "m5", "m15"],
+                    "description": "周期：min（1分钟分时，默认）/ m5（5分钟K线）/ m15（15分钟K线）。",
+                    "default": "min",
+                },
+                "tail": {
+                    "type": "integer",
+                    "description": "返回最近 N 个分时点或 K 线根数（默认 30，最大 120）。",
+                    "default": 30,
+                },
+            },
+        },
+        "handler": lambda args: get_intraday_chart_tool(
+            symbol=str(args.get("symbol") or "399001.SZ"),
+            period=str(args.get("period") or "min"),
+            tail=int(args.get("tail") or 30),
         ),
     },
 ]
@@ -3394,28 +3478,38 @@ def get_institution_radar_tool(
     from api import institution_radar as ir
 
     radar = ir.get_institution_radar_payload()
+    eg = radar.get("etf_guard") or {}
+    ls = radar.get("liquidity_stress") or {}
     payload: dict[str, Any] = {
         "overall": radar.get("overall"),
         "etf_guard": {
-            "trade_date": radar.get("etf_guard", {}).get("trade_date"),
-            "flow_date": radar.get("etf_guard", {}).get("flow_date"),
-            "level": radar.get("etf_guard", {}).get("level"),
-            "label": radar.get("etf_guard", {}).get("label"),
-            "hint": radar.get("etf_guard", {}).get("hint"),
-            "summary": radar.get("etf_guard", {}).get("summary"),
-            "index_summary": radar.get("etf_guard", {}).get("index_summary"),
-            "top_etfs": (radar.get("etf_guard", {}).get("etfs") or [])[:8],
+            "trade_date": eg.get("trade_date"),
+            "flow_date": eg.get("flow_date"),
+            "is_live": eg.get("is_live"),
+            "pace_pct": eg.get("pace_pct"),
+            "live_asof": eg.get("live_asof"),
+            "level": eg.get("level"),
+            "label": eg.get("label"),
+            "hint": eg.get("hint"),
+            "summary": eg.get("summary"),
+            "index_summary": eg.get("index_summary"),
+            "top_etfs": (eg.get("etfs") or [])[:8],
         },
         "liquidity_stress": {
-            "trade_date": radar.get("liquidity_stress", {}).get("trade_date"),
-            "futures_date": radar.get("liquidity_stress", {}).get("futures_date"),
-            "level": radar.get("liquidity_stress", {}).get("level"),
-            "label": radar.get("liquidity_stress", {}).get("label"),
-            "hint": radar.get("liquidity_stress", {}).get("hint"),
-            "summary": radar.get("liquidity_stress", {}).get("summary"),
-            "checks": radar.get("liquidity_stress", {}).get("checks"),
-            "futures": radar.get("liquidity_stress", {}).get("futures"),
-            "cash_cow_samples": (radar.get("liquidity_stress", {}).get("cash_cow_samples") or [])[:8],
+            "trade_date": ls.get("trade_date"),
+            "futures_date": ls.get("futures_date"),
+            "is_live": ls.get("is_live"),
+            "breadth_is_live": ls.get("breadth_is_live"),
+            "futures_is_live": ls.get("futures_is_live"),
+            "live_asof": ls.get("live_asof"),
+            "lsi_score": ls.get("lsi_score"),
+            "level": ls.get("level"),
+            "label": ls.get("label"),
+            "hint": ls.get("hint"),
+            "summary": ls.get("summary"),
+            "checks": ls.get("checks"),
+            "futures": ls.get("futures"),
+            "cash_cow_samples": (ls.get("cash_cow_samples") or [])[:8],
         },
         "next_rebalance": radar.get("next_rebalance"),
         "web_link": "https://chilam.club/toolbox?tab=radar",
@@ -3428,12 +3522,357 @@ def get_institution_radar_tool(
             "rows": (reb.get("rows") or [])[:15],
         }
     td = str(radar.get("trade_date") or "")
+    is_live_any = bool(eg.get("is_live") or ls.get("is_live"))
     return _envelope(
         payload,
-        asof=str(radar.get("asof") or td),
+        asof=str(ls.get("live_asof") or eg.get("live_asof") or radar.get("asof") or td),
         trade_date=td,
-        provenance="institution_radar(etf.json+etf_flows.json+futures.json+screener)",
+        provenance=(
+            "institution_radar_live(tencent_etf+eastmoney_cffex_futures+market_live_30s+etf_flows)"
+            if is_live_any
+            else "institution_radar(etf.json+etf_flows.json+futures.json+screener)"
+        ),
         data_quality="complete",
+    )
+
+
+def get_index_options_tool(
+    exchange: str = "CFFEX",
+    product: str | None = None,
+    expiry: str | None = None,
+    view: str | None = None,
+    lots: int = 1,
+    limit: int = 15,
+) -> dict[str, Any]:
+    """Agent-native real-time index/ETF option chain analytics & view-to-strategy blueprint."""
+    from api import resilient_feeds
+
+    ex = str(exchange or "CFFEX").strip().upper()
+    if ex not in ("CFFEX", "SSE", "SZSE"):
+        ex = "CFFEX"
+    lim = min(max(int(limit or 15), 1), 40)
+    lot_n = min(max(int(lots or 1), 1), 100)
+
+    def _ts_fallback(ex_code: str):
+        try:
+            from quantplay.server import RealProvider, dispatch as qp_dispatch
+            return (qp_dispatch(RealProvider(), {"id": "agent", "requests": [f"/api/index_option?exchange={ex_code}"]}).get("results") or [{}])[0]
+        except Exception:
+            return {}
+
+    chain = resilient_feeds.fetch_live_option_chain(ex, force=False, tushare_fallback_fn=_ts_fallback)
+    contracts = list(chain.get("options") or [])
+    if not contracts:
+        return _envelope(
+            {"error": f"{ex} 期权链数据暂不可用", "exchange": ex},
+            asof="",
+            trade_date=str(chain.get("trade_date") or ""),
+            provenance=str(chain.get("source") or "options_chain"),
+            data_quality="missing",
+        )
+
+    def _prod_key(c: dict[str, Any]) -> str:
+        u = str(c.get("underlying") or "")
+        if ex == "CFFEX":
+            m = re.match(r"^([A-Z]+)", u)
+            return m.group(1) if m else u
+        return u
+
+    # Group products by total OI + volume
+    prod_agg: dict[str, dict[str, Any]] = {}
+    for c in contracts:
+        pk = _prod_key(c)
+        rec = prod_agg.setdefault(pk, {"product": pk, "oi": 0.0, "volume": 0.0, "count": 0})
+        rec["oi"] += float(c.get("oi") or 0.0)
+        rec["volume"] += float(c.get("volume") or 0.0)
+        rec["count"] += 1
+    prod_list = sorted(prod_agg.values(), key=lambda x: (x["oi"], x["volume"]), reverse=True)
+
+    sel_prod = str(product or "").strip().upper()
+    if sel_prod and sel_prod in prod_agg:
+        active_prod = sel_prod
+    else:
+        active_prod = prod_list[0]["product"]
+
+    prod_rows = [c for c in contracts if _prod_key(c) == active_prod]
+    exp_agg: dict[str, dict[str, Any]] = {}
+    for c in prod_rows:
+        e_str = str(c.get("expiry") or "")
+        if not e_str:
+            continue
+        rec = exp_agg.setdefault(e_str, {"expiry": e_str, "oi": 0.0, "volume": 0.0, "count": 0})
+        rec["oi"] += float(c.get("oi") or 0.0)
+        rec["volume"] += float(c.get("volume") or 0.0)
+        rec["count"] += 1
+    exp_list = sorted(exp_agg.values(), key=lambda x: x["expiry"])
+    sel_exp = str(expiry or "").strip().replace("-", "")
+    if sel_exp and sel_exp in exp_agg:
+        active_exp = sel_exp
+    elif exp_list:
+        active_exp = max(exp_list, key=lambda x: (x["oi"], x["volume"]))["expiry"]
+    else:
+        active_exp = ""
+
+    scoped = [c for c in prod_rows if not active_exp or str(c.get("expiry") or "") == active_exp]
+
+    call_vol = put_vol = call_oi = put_oi = total_amt = 0.0
+    by_strike: dict[float, dict[str, Any]] = {}
+    live_spot = None
+    for c in scoped:
+        v = float(c.get("volume") or 0.0)
+        oi = float(c.get("oi") or 0.0)
+        amt = float(c.get("amount_yi") or 0.0)
+        total_amt += amt
+        if live_spot is None and c.get("spot") and float(c["spot"]) > 0:
+            live_spot = float(c["spot"])
+        cp = str(c.get("call_put") or "")
+        if cp == "C":
+            call_vol += v
+            call_oi += oi
+        elif cp == "P":
+            put_vol += v
+            put_oi += oi
+        st = c.get("strike")
+        if st is not None:
+            st_f = float(st)
+            row = by_strike.setdefault(st_f, {"strike": st_f, "call": None, "put": None, "call_vol": 0.0, "put_vol": 0.0, "call_oi": 0.0, "put_oi": 0.0})
+            if cp == "C":
+                row["call"] = c
+                row["call_vol"] += v
+                row["call_oi"] += oi
+            elif cp == "P":
+                row["put"] = c
+                row["put_vol"] += v
+                row["put_oi"] += oi
+
+    strike_rows = sorted(by_strike.values(), key=lambda r: r["strike"])
+    max_call_oi = max(strike_rows, key=lambda r: r["call_oi"]) if strike_rows else None
+    max_put_oi = max(strike_rows, key=lambda r: r["put_oi"]) if strike_rows else None
+    max_vol_row = max(strike_rows, key=lambda r: r["call_vol"] + r["put_vol"]) if strike_rows else None
+    vol_pcr = round(put_vol / call_vol, 2) if call_vol > 0 else None
+    oi_pcr = round(put_oi / call_oi, 2) if call_oi > 0 else None
+
+    est_spot = live_spot
+    if est_spot is None and max_vol_row:
+        est_spot = max_vol_row["strike"]
+        cc, pp = max_vol_row.get("call"), max_vol_row.get("put")
+        if cc and pp and cc.get("close") is not None and pp.get("close") is not None:
+            cand = max_vol_row["strike"] + (float(cc["close"]) - float(pp["close"]))
+            if cand > 0:
+                est_spot = round(cand, 3)
+
+    support = max_put_oi["strike"] if (max_put_oi and max_put_oi["put_oi"] > 0) else None
+    resistance = max_call_oi["strike"] if (max_call_oi and max_call_oi["call_oi"] > 0) else None
+
+    if vol_pcr is not None and vol_pcr < 0.82:
+        mood_label = "短期情绪偏乐观（震荡偏多）"
+        rec_view = "bull_call" if (resistance and est_spot and est_spot < resistance) else "bull_put"
+    elif vol_pcr is not None and vol_pcr > 1.15:
+        mood_label = "防御/偏空情绪升温"
+        rec_view = "bear_put" if (support and est_spot and est_spot > support) else "bear_call"
+    else:
+        mood_label = "箱体震荡博弈"
+        rec_view = "iron_condor"
+
+    chosen_view = str(view or "").strip().lower()
+    if chosen_view not in ("bull_call", "bull_put", "bear_put", "bear_call", "iron_condor", "long_straddle", "covered_call", "collar"):
+        chosen_view = rec_view
+
+    # Build concrete strategy legs from real chain
+    multiplier = 100 if ex == "CFFEX" else 10000
+    strategy_blueprint = None
+    if strike_rows and est_spot:
+        atm_i = min(range(len(strike_rows)), key=lambda i: abs(strike_rows[i]["strike"] - est_spot))
+        sup_i = min(range(len(strike_rows)), key=lambda i: abs(strike_rows[i]["strike"] - (support or est_spot)))
+        res_i = min(range(len(strike_rows)), key=lambda i: abs(strike_rows[i]["strike"] - (resistance or est_spot)))
+
+        def _valid(idx: int, key: str, step: int) -> int:
+            n = len(strike_rows)
+            idx = max(0, min(n - 1, idx))
+            for k in range(n):
+                cand = max(0, min(n - 1, idx + k * step))
+                c = strike_rows[cand].get(key)
+                if c and c.get("close") is not None and float(c["close"]) > 0:
+                    return cand
+            return idx
+
+        legs: list[dict[str, Any]] = []
+
+        def _add(idx: int, side: str, key: str, role: str):
+            r = strike_rows[idx]
+            c = r.get(key)
+            if not c or c.get("close") is None:
+                return
+            legs.append({
+                "side": side,
+                "type": "C" if key == "call" else "P",
+                "ts_code": c.get("ts_code"),
+                "name": c.get("name"),
+                "strike": r["strike"],
+                "price": float(c["close"]),
+                "role": role,
+            })
+
+        if chosen_view == "bull_call":
+            lo = _valid(atm_i, "call", -1)
+            hi = _valid(max(lo + 1, min(len(strike_rows) - 1, max(res_i, lo + 2))), "call", 1)
+            _add(lo, "buy", "call", "买平值/低行权价认购")
+            if hi != lo:
+                _add(hi, "sell", "call", "卖上方压制位认购降成本")
+        elif chosen_view == "bull_put":
+            hi = _valid(min(atm_i, max(1, sup_i)), "put", -1)
+            lo = _valid(max(0, hi - 2), "put", -1)
+            _add(hi, "sell", "put", "卖下方支撑位认沽收租")
+            if lo != hi:
+                _add(lo, "buy", "put", "买更低行权价认沽锁死风险")
+        elif chosen_view == "bear_put":
+            hi = _valid(atm_i, "put", 1)
+            lo = _valid(min(hi - 1, max(0, min(sup_i, hi - 2))), "put", -1)
+            _add(hi, "buy", "put", "买平值/高行权价认沽")
+            if lo != hi:
+                _add(lo, "sell", "put", "卖下方支撑位认沽降成本")
+        elif chosen_view == "bear_call":
+            lo = _valid(max(atm_i, min(len(strike_rows) - 2, res_i)), "call", 1)
+            hi = _valid(min(len(strike_rows) - 1, lo + 2), "call", 1)
+            _add(lo, "sell", "call", "卖上方压制位认购收租")
+            if hi != lo:
+                _add(hi, "buy", "call", "买更高行权价认购锁死风险")
+        elif chosen_view == "iron_condor":
+            sp = _valid(min(atm_i - 1, max(1, sup_i)), "put", -1)
+            bp = _valid(max(0, sp - 2), "put", -1)
+            sc = _valid(max(atm_i + 1, min(len(strike_rows) - 2, res_i)), "call", 1)
+            bc = _valid(min(len(strike_rows) - 1, sc + 2), "call", 1)
+            _add(sp, "sell", "put", "卖下沿支撑认沽")
+            if bp != sp:
+                _add(bp, "buy", "put", "买下沿保护认沽")
+            _add(sc, "sell", "call", "卖上沿压制认购")
+            if bc != sc:
+                _add(bc, "buy", "call", "买上沿保护认购")
+        elif chosen_view == "long_straddle":
+            _add(_valid(atm_i, "call", 1), "buy", "call", "买平值认购博弈向上突破")
+            _add(_valid(atm_i, "put", -1), "buy", "put", "买平值认沽博弈向下突破")
+        elif chosen_view == "covered_call":
+            legs.append({"side": "buy", "type": "SPOT", "ts_code": active_prod, "name": "标的现货/ETF底仓", "strike": round(est_spot, 3), "price": round(est_spot, 3), "role": "持有现货底仓"})
+            _add(_valid(max(atm_i + 1, min(len(strike_rows) - 1, res_i)), "call", 1), "sell", "call", "卖上方虚值认购收租增厚")
+        elif chosen_view == "collar":
+            legs.append({"side": "buy", "type": "SPOT", "ts_code": active_prod, "name": "标的现货/ETF底仓", "strike": round(est_spot, 3), "price": round(est_spot, 3), "role": "持有现货底仓"})
+            _add(_valid(min(atm_i, max(0, sup_i)), "put", -1), "buy", "put", "买下方认沽防尾部暴跌")
+            _add(_valid(max(atm_i + 1, min(len(strike_rows) - 1, res_i)), "call", 1), "sell", "call", "卖上方认购补贴保费")
+
+        if legs:
+            net_opt = sum((l["price"] if l["side"] == "sell" else -l["price"]) for l in legs if l["type"] != "SPOT")
+            net_cny = round(net_opt * multiplier * lot_n, 2)
+            strategy_blueprint = {
+                "view": chosen_view,
+                "recommended_view": rec_view,
+                "multiplier": multiplier,
+                "lots": lot_n,
+                "net_option_premium_cny": net_cny,
+                "legs": legs,
+                "disclaimer": "基于当前行情与理论到期日内在价值测算，不含手续费、滑点及保证金变动，仅作研究推演参考。",
+            }
+
+    top_active = sorted(scoped, key=lambda c: (float(c.get("volume") or 0.0), float(c.get("oi") or 0.0)), reverse=True)[:lim]
+    payload = {
+        "exchange": ex,
+        "is_live": bool(chain.get("is_live")),
+        "source": chain.get("source"),
+        "trade_date": chain.get("trade_date"),
+        "quote_time": chain.get("quote_time"),
+        "active_product": active_prod,
+        "active_expiry": active_exp,
+        "available_products": prod_list[:10],
+        "available_expiries": exp_list[:8],
+        "summary": {
+            "vol_pcr": vol_pcr,
+            "oi_pcr": oi_pcr,
+            "call_vol": round(call_vol),
+            "put_vol": round(put_vol),
+            "call_oi": round(call_oi),
+            "put_oi": round(put_oi),
+            "total_amount_yi": round(total_amt, 2),
+            "spot_price": round(est_spot, 3) if est_spot is not None else None,
+            "max_call_oi_strike": resistance,
+            "max_put_oi_strike": support,
+            "battleground_strike": max_vol_row["strike"] if max_vol_row else None,
+            "mood_label": mood_label,
+        },
+        "strategy_blueprint": strategy_blueprint,
+        "top_active_contracts": top_active,
+        "web_link": "https://chilam.club/toolbox?tab=options",
+    }
+    return _envelope(
+        payload,
+        asof=f"{chain.get('trade_date') or ''} {chain.get('quote_time') or ''}".strip(),
+        trade_date=str(chain.get("trade_date") or ""),
+        provenance=str(chain.get("source") or "options_chain"),
+        data_quality="complete",
+    )
+
+
+def get_intraday_chart_tool(
+    symbol: str = "399001.SZ",
+    period: str = "min",
+    tail: int = 30,
+) -> dict[str, Any]:
+    """Agent-native live intraday timeshare (min) & small K-line (m5/m15) with resonance pulse overlay."""
+    from api import index_resonance, resilient_feeds
+
+    sym = str(symbol or "399001.SZ").strip().upper() or "399001.SZ"
+    per = str(period or "min").strip().lower()
+    if per not in ("min", "m5", "m15"):
+        per = "min"
+    n_tail = min(max(int(tail or 30), 5), 120)
+
+    chart = resilient_feeds.fetch_intraday_chart(sym, period=per, force=False)
+    pts = chart.get("points") or []
+    bars = chart.get("bars") or []
+
+    # Attach any matching broad-base resonance pulses for today
+    pulses: list[dict[str, Any]] = []
+    try:
+        res = index_resonance.get_resonance_payload(index_code=sym)
+        for ev in res.get("events") or []:
+            matched = next((p for p in (ev.get("indexes") or []) if p.get("index_code") == sym), None)
+            if matched:
+                pulses.append({
+                    "event_id": ev.get("event_id"),
+                    "direction": ev.get("direction"),
+                    "t_start": matched.get("t_start") or ev.get("t_start"),
+                    "t_end": matched.get("t_end") or ev.get("t_end"),
+                    "wave_pct": matched.get("wave_pct"),
+                    "confidence_level": ev.get("confidence_level"),
+                    "confidence_score": ev.get("confidence_score"),
+                    "style_tag": ev.get("style_tag"),
+                })
+    except Exception:
+        pass
+
+    prices = [p["price"] for p in pts if p.get("price") is not None]
+    payload: dict[str, Any] = {
+        "symbol": chart.get("symbol"),
+        "name": chart.get("name"),
+        "is_index": chart.get("is_index"),
+        "period": per,
+        "trade_date": chart.get("trade_date"),
+        "quote_time": chart.get("quote_time"),
+        "price": chart.get("price"),
+        "prev_close": chart.get("prev_close"),
+        "pct_chg": chart.get("pct_chg"),
+        "intraday_high": max(prices) if prices else None,
+        "intraday_low": min(prices) if prices else None,
+        "total_points": len(pts) if per == "min" else len(bars),
+        "recent_points": pts[-n_tail:] if per == "min" else [],
+        "recent_bars": bars[-n_tail:] if per != "min" else [],
+        "pulses": pulses,
+        "web_link": "https://chilam.club/",
+    }
+    return _envelope(
+        payload,
+        asof=f"{chart.get('trade_date') or ''} {chart.get('quote_time') or ''}".strip(),
+        trade_date=str(chart.get("trade_date") or ""),
+        provenance=str(chart.get("source") or "intraday_chart"),
+        data_quality="complete" if chart.get("status") == "ok" else "missing",
     )
 
 

@@ -285,7 +285,8 @@ async def _handle_single_rpc(msg: dict[str, Any], base_url: str, ctx: dict[str, 
             "instructions": (
                 "Chilam Club A股复盘与量化投研工具站。先调用 get_market_regime 获取市场体制与接力温度；"
                 "异动边界必须调 calc_abnormal_boundary 禁止心算；策略检验调 run_pool_event_study 并汇报最差案例；"
-                "股指期货贴水/宽基ETF调 get_institution_radar；可转债活跃榜与10日统计调 get_convertible_bonds；"
+                "半实时宽基ETF量比/IM贴水与LSI流动性压力指数调 get_institution_radar；实时指数与ETF期权链/PCR/筹码箱体与策略规划调 get_index_options；"
+                "宽基指数与个股实时分时/5分K/15分K及脉冲波段调 get_intraday_chart；可转债活跃榜与10日统计调 get_convertible_bonds；"
                 "正式输出前建议用 get_methodology_and_lint(action='lint') 自检纪律。"
             ),
         })
