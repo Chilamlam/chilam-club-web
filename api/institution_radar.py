@@ -14,15 +14,17 @@
 """
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import math
 from typing import Any
 
 import pandas as pd
 
-from api import screener, store
+from api import resilient_feeds, screener, store
 from data_freshness import norm_date
 import etf_flows as etf_flows_mod
+
+CST = timezone(timedelta(hours=8))
 
 DISCLAIMER = (
     "基于交易所公开份额、日K量价、股指期货基差与站内宽表统计，仅作客观监测与研究参考，"
@@ -68,33 +70,96 @@ def _bare(code: Any) -> str:
     return s
 
 
-def _live_etf_snapshot() -> tuple[dict[str, dict[str, Any]], str]:
-    """Read live ETF quotes if intraday market-live.json contains them."""
-    out: dict[str, dict[str, Any]] = {}
-    asof = ""
+def _intraday_volume_pace(now_cst: datetime | None = None) -> tuple[float, bool]:
+    """Empirical A-share intraday cumulative volume fraction ∈ [0.10, 1.0].
+
+    Returns (pace, is_trading_day_intraday). Outside 09:30–15:00 returns (1.0, False).
+    """
+    now = now_cst or datetime.now(CST)
+    if now.weekday() >= 5:
+        return 1.0, False
+    mins = now.hour * 60 + now.minute
+    if mins < 9 * 60 + 30 or mins >= 15 * 60:
+        return 1.0, False
+    # Piecewise empirical cumulative volume profile of A-share trading day
+    if mins <= 10 * 60:
+        t = (mins - (9 * 60 + 30)) / 30.0
+        pace = 0.08 + 0.18 * t  # 0.08 -> 0.26
+    elif mins <= 10 * 60 + 30:
+        t = (mins - 10 * 60) / 30.0
+        pace = 0.26 + 0.14 * t  # 0.26 -> 0.40
+    elif mins <= 11 * 60 + 30:
+        t = (mins - (10 * 60 + 30)) / 60.0
+        pace = 0.40 + 0.18 * t  # 0.40 -> 0.58
+    elif mins < 13 * 60:
+        pace = 0.58  # lunch break
+    elif mins <= 14 * 60:
+        t = (mins - 13 * 60) / 60.0
+        pace = 0.58 + 0.16 * t  # 0.58 -> 0.74
+    elif mins <= 14 * 60 + 30:
+        t = (mins - 14 * 60) / 30.0
+        pace = 0.74 + 0.11 * t  # 0.74 -> 0.85
+    else:
+        t = (mins - (14 * 60 + 30)) / 30.0
+        pace = 0.85 + 0.15 * t  # 0.85 -> 1.00
+    return max(0.10, min(1.0, pace)), True
+
+
+def _read_market_live_snap() -> dict[str, Any]:
+    """Read 30s intraday market-live.json from quantplay cache if present."""
     try:
         from quantplay.server import intraday_data as live_mod  # noqa: PLC0415
-
         snap = live_mod.read_file("market-live.json")
         if isinstance(snap, dict):
-            asof = str(snap.get("updated_at") or snap.get("time") or "")
-            for r in snap.get("stocks") or []:
-                if not isinstance(r, dict):
-                    continue
-                b = _bare(r.get("code") or r.get("symbol"))
-                if not b:
-                    continue
-                amt = _safe_float(r.get("amount"))
-                amt_yi = _safe_float(r.get("amount_yi"))
-                if amt_yi is None and amt is not None:
-                    amt_yi = amt / 1e8 if amt > 1e5 else amt
-                out[b] = {
-                    "price": _safe_float(r.get("price") or r.get("close")),
-                    "pct": _safe_float(r.get("pct") or r.get("change_pct")),
-                    "amount_yi": amt_yi,
-                }
+            return snap
     except Exception:
         pass
+    return {}
+
+
+def _live_etf_snapshot(symbols: list[str] | None = None) -> tuple[dict[str, dict[str, Any]], str]:
+    """Fetch real-time ETF quotes (price, pct_chg, amount_yi) via Tencent batch quote + market-live.json."""
+    out: dict[str, dict[str, Any]] = {}
+    asof = ""
+    if symbols:
+        try:
+            batch = resilient_feeds.fetch_batch_quotes(symbols, ttl=15.0)
+            for sym, q in (batch or {}).items():
+                b = _bare(sym)
+                if not b or not isinstance(q, dict):
+                    continue
+                qt = str(q.get("quote_time") or "")
+                if len(qt) >= 14 and qt[:14].isdigit():
+                    fmt_qt = f"{qt[:4]}-{qt[4:6]}-{qt[6:8]} {qt[8:10]}:{qt[10:12]}:{qt[12:14]}"
+                    if fmt_qt > asof:
+                        asof = fmt_qt
+                out[b] = {
+                    "price": _safe_float(q.get("price")),
+                    "pct": _safe_float(q.get("pct_chg")),
+                    "amount_yi": _safe_float(q.get("amount_yi")),
+                }
+        except Exception:
+            pass
+    snap = _read_market_live_snap()
+    if snap:
+        if not asof:
+            asof = str(snap.get("quote_time") or snap.get("updated_at") or "")
+        for r in snap.get("stocks") or []:
+            if not isinstance(r, dict):
+                continue
+            b = _bare(r.get("code") or r.get("ts_code") or r.get("symbol"))
+            if not b or b in out:
+                continue
+            amt_yi = _safe_float(r.get("amount_yi"))
+            if amt_yi is None:
+                amt = _safe_float(r.get("amount"))
+                if amt is not None:
+                    amt_yi = amt / 1e8 if amt > 1e5 else amt
+            out[b] = {
+                "price": _safe_float(r.get("price") or r.get("close")),
+                "pct": _safe_float(r.get("pct_chg") or r.get("pct")),
+                "amount_yi": amt_yi,
+            }
     return out, asof
 
 
@@ -137,8 +202,6 @@ def compute_etf_guard_radar() -> dict[str, Any]:
     except Exception:
         pass
 
-    live_map, live_asof = _live_etf_snapshot()
-
     by_sym: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
         if not isinstance(r, dict):
@@ -157,8 +220,14 @@ def compute_etf_guard_radar() -> dict[str, Any]:
             "index": str(r.get("index") or ""),
         })
 
+    live_map, live_asof = _live_etf_snapshot(list(by_sym.keys()))
+    pace, is_intraday_window = _intraday_volume_pace()
+    today_ymd = datetime.now(CST).strftime("%Y-%m-%d")
+    live_is_today = bool(live_asof and live_asof.startswith(today_ymd))
+
     items: list[dict[str, Any]] = []
     latest_dates: list[str] = []
+    any_live_etf = False
     for sym, hist in by_sym.items():
         hist.sort(key=lambda x: x["date"])
         if len(hist) < 5:
@@ -172,15 +241,22 @@ def compute_etf_guard_radar() -> dict[str, Any]:
 
         cur_amt = last["amount_yi"]
         cur_pct = last["change_pct"]
+        cur_close = last["close"]
         is_live = False
         b = _bare(sym)
-        if b in live_map and live_map[b].get("amount_yi") and live_map[b]["amount_yi"] > 0:
+        if b in live_map and live_map[b].get("amount_yi") is not None and live_map[b]["amount_yi"] > 0:
             cur_amt = float(live_map[b]["amount_yi"])
             if live_map[b].get("pct") is not None:
                 cur_pct = live_map[b]["pct"]
+            if live_map[b].get("price") is not None:
+                cur_close = live_map[b]["price"]
             is_live = True
+            any_live_etf = True
 
-        vol_ratio = cur_amt / avg20
+        # Pace-normalize intraday traded amount to full-day equivalent when in live trading session
+        effective_pace = pace if (is_live and live_is_today and is_intraday_window) else 1.0
+        projected_amt = cur_amt / effective_pace
+        vol_ratio = projected_amt / avg20
 
         # Count consecutive surge days (vol_ratio >= 2.0x against trailing 20d avg)
         consec_2x = 0
@@ -209,9 +285,10 @@ def compute_etf_guard_radar() -> dict[str, Any]:
             "is_large_cap": last["index"] in LARGE_CAP_INDEXES,
             "date": _fmt_date(last["date"]),
             "is_live": is_live,
-            "close": round(last["close"], 3) if last["close"] is not None else None,
+            "close": round(cur_close, 3) if cur_close is not None else None,
             "change_pct": round(cur_pct, 2) if cur_pct is not None else None,
             "amount_yi": round(cur_amt, 2),
+            "projected_amount_yi": round(projected_amt, 2),
             "avg20_amount_yi": round(avg20, 2),
             "vol_ratio_20d": round(vol_ratio, 2),
             "consec_2x_days": consec_2x,
@@ -230,8 +307,9 @@ def compute_etf_guard_radar() -> dict[str, Any]:
         if not group:
             continue
         tot_amt = sum(x["amount_yi"] for x in group)
+        tot_proj = sum(x.get("projected_amount_yi", x["amount_yi"]) for x in group)
         tot_avg20 = sum(x["avg20_amount_yi"] for x in group)
-        grp_ratio = tot_amt / max(tot_avg20, 0.01)
+        grp_ratio = tot_proj / max(tot_avg20, 0.01)
         f1 = [x["flow_1d_yi"] for x in group if x["flow_1d_yi"] is not None]
         f3 = [x["flow_3d_yi"] for x in group if x["flow_3d_yi"] is not None]
         max_consec2 = max((x["consec_2x_days"] for x in group), default=0)
@@ -250,8 +328,9 @@ def compute_etf_guard_radar() -> dict[str, Any]:
     # Core guard status (focus on 沪深300 & 上证50)
     large_items = [x for x in items if x["is_large_cap"]]
     large_tot_amt = sum(x["amount_yi"] for x in large_items)
+    large_tot_proj = sum(x.get("projected_amount_yi", x["amount_yi"]) for x in large_items)
     large_avg20 = sum(x["avg20_amount_yi"] for x in large_items)
-    large_ratio = large_tot_amt / max(large_avg20, 0.01) if large_items else 0.0
+    large_ratio = large_tot_proj / max(large_avg20, 0.01) if large_items else 0.0
     large_f1_vals = [x["flow_1d_yi"] for x in large_items if x["flow_1d_yi"] is not None]
     large_f3_vals = [x["flow_3d_yi"] for x in large_items if x["flow_3d_yi"] is not None]
     large_f1 = round(sum(large_f1_vals), 2) if large_f1_vals else None
@@ -280,14 +359,17 @@ def compute_etf_guard_radar() -> dict[str, Any]:
     trade_date = _fmt_date(max(latest_dates) if latest_dates else asof_etf)
 
     return {
-        "trade_date": trade_date,
+        "trade_date": today_ymd if (any_live_etf and live_is_today) else trade_date,
         "flow_date": _fmt_date(flow_cutoff),
         "live_asof": live_asof,
+        "is_live": any_live_etf and live_is_today,
+        "pace_pct": round(pace * 100) if (any_live_etf and live_is_today and is_intraday_window) else 100,
         "level": guard_level,
         "label": guard_label,
         "hint": guard_hint,
         "summary": {
             "large_cap_amount_yi": round(large_tot_amt, 2),
+            "large_cap_projected_yi": round(large_tot_proj, 2),
             "large_cap_avg20_yi": round(large_avg20, 2),
             "large_cap_vol_ratio": round(large_ratio, 2),
             "large_cap_flow_1d_yi": large_f1,
@@ -356,6 +438,10 @@ def _count_limit_down_from_screener() -> dict[str, Any]:
     return out
 
 
+def _clip(v: float, lo: float = 0.0, hi: float = 100.0) -> float:
+    return max(lo, min(hi, v))
+
+
 def compute_liquidity_stress_radar() -> dict[str, Any]:
     fut_raw = store.load_json("data/observatory/futures.json", {}) or {}
     derived = store.load_json("data/sentiment/derived.json", {}) or {}
@@ -363,6 +449,36 @@ def compute_liquidity_stress_radar() -> dict[str, Any]:
 
     fut_rows = fut_raw.get("rows") or []
     fut_cutoff = norm_date(fut_raw.get("cutoff") or "")
+
+    # 1. Read 30s live market snapshot & live CFFEX futures + index spots
+    live_snap = _read_market_live_snap()
+    live_trade_date = _fmt_date(live_snap.get("trade_date") or "")
+    daily_ref_date = _fmt_date(fut_cutoff or derived.get("date") or "")
+    # Guard: only use market-live.json when its trade_date is at least as fresh as the daily snapshot
+    snap_is_fresh = bool(live_trade_date and (not daily_ref_date or live_trade_date >= daily_ref_date))
+    live_stocks = (live_snap.get("stocks") if isinstance(live_snap.get("stocks"), list) else []) if snap_is_fresh else []
+    live_indexes = (live_snap.get("indexes") if isinstance(live_snap.get("indexes"), list) else []) if snap_is_fresh else []
+    live_quote_time = str(live_snap.get("quote_time") or live_snap.get("updated_at") or "") if snap_is_fresh else ""
+
+    live_idx_by_tx: dict[str, dict[str, Any]] = {}
+    for ix in live_indexes:
+        if isinstance(ix, dict) and ix.get("tx_code"):
+            live_idx_by_tx[str(ix["tx_code"]).lower()] = ix
+
+    # Fallback batch quote for the 4 core futures spot indices if not in market-live.json
+    spot_map_sym = {"IM": "000852.SH", "IC": "000905.SH", "IF": "000300.SH", "IH": "000016.SH"}
+    spot_map_tx = {"IM": "sh000852", "IC": "sh000905", "IF": "sh000300", "IH": "sh000016"}
+    live_spot_quotes: dict[str, dict[str, Any]] = {}
+    missing_spots = [sym for p, sym in spot_map_sym.items() if spot_map_tx[p] not in live_idx_by_tx]
+    if missing_spots:
+        try:
+            live_spot_quotes = resilient_feeds.fetch_batch_quotes(missing_spots, ttl=15.0)
+        except Exception:
+            live_spot_quotes = {}
+
+    live_futs = resilient_feeds.fetch_live_cffex_futures(force=False)
+    futures_is_live = False
+    futures_quote_time = ""
 
     # Extract latest & recent history per prefix (IM, IC, IF, IH)
     by_prefix: dict[str, list[dict[str, Any]]] = {}
@@ -379,147 +495,322 @@ def compute_liquidity_stress_radar() -> dict[str, Any]:
     im_annual_pct: float | None = None
     im_main_contract = ""
     im_history: list[dict[str, Any]] = []
+    im_hist_60d: list[float] = []
 
+    today_date = datetime.now(CST).date()
     for prefix in ("IM", "IC", "IF", "IH"):
         rows_p = by_prefix.get(prefix) or []
         if not rows_p:
             continue
         max_d = max(x["date"] for x in rows_p)
         day_rows = [x for x in rows_p if x["date"] == max_d]
-        # Prefer active non-expiring contract (days >= 20 to avoid expiry annualization distortion),
-        # then highest open_interest
         non_exp = [x for x in day_rows if (int(x.get("days") or 0) >= 20)]
         pool_rows = non_exp or day_rows
         pool_rows.sort(key=lambda x: (_safe_float(x.get("open_interest")) or 0.0, _safe_float(x.get("days")) or 0.0), reverse=True)
         dom = pool_rows[0]
-        ann = _safe_float(dom.get("annual_pct"))
+
+        contract = str(dom.get("contract") or "").upper()
+        spot_val = _safe_float(dom.get("spot"))
+        fut_val = _safe_float(dom.get("future"))
+        days_left = int(dom.get("days") or 0)
+        oi_val = _safe_float(dom.get("open_interest"))
+        disc_val = _safe_float(dom.get("discount"))
         disc_pct = _safe_float(dom.get("discount_pct"))
+        ann = _safe_float(dom.get("annual_pct"))
+        row_is_live = False
+
+        # Overlay real-time futures & real-time spot index
+        lf = live_futs.get(contract)
+        tx_k = spot_map_tx.get(prefix, "")
+        ls_idx = live_idx_by_tx.get(tx_k) or live_spot_quotes.get(spot_map_sym.get(prefix, ""))
+        live_spot_p = _safe_float((ls_idx or {}).get("price"))
+        if lf and lf.get("price") and live_spot_p and live_spot_p > 0:
+            fut_val = float(lf["price"])
+            spot_val = float(live_spot_p)
+            if lf.get("open_interest"):
+                oi_val = float(lf["open_interest"])
+            # Adjust remaining calendar days from last snapshot date to today
+            try:
+                last_dt = datetime.strptime(max_d, "%Y%m%d").date()
+                delta_d = max(0, (today_date - last_dt).days)
+                days_left = max(1, days_left - delta_d)
+            except Exception:
+                days_left = max(1, days_left)
+            disc_val = spot_val - fut_val
+            disc_pct = (disc_val / spot_val) * 100.0
+            ann = disc_pct * 365.0 / max(days_left, 1)
+            row_is_live = True
+            futures_is_live = True
+            if lf.get("quote_time") and lf["quote_time"] > futures_quote_time:
+                futures_quote_time = str(lf["quote_time"])
+
         entry = {
             "prefix": prefix,
             "index": str(dom.get("index") or prefix),
-            "contract": str(dom.get("contract") or ""),
-            "date": _fmt_date(max_d),
-            "spot": _safe_float(dom.get("spot")),
-            "future": _safe_float(dom.get("future")),
-            "discount": round(_safe_float(dom.get("discount")) or 0.0, 2),
+            "contract": contract,
+            "date": today_date.strftime("%Y-%m-%d") if row_is_live else _fmt_date(max_d),
+            "is_live": row_is_live,
+            "spot": round(spot_val, 2) if spot_val is not None else None,
+            "future": round(fut_val, 2) if fut_val is not None else None,
+            "discount": round(disc_val or 0.0, 2),
             "discount_pct": round(disc_pct, 2) if disc_pct is not None else None,
             "annual_pct": round(ann, 2) if ann is not None else None,
-            "days": int(dom.get("days") or 0),
-            "open_interest": _safe_float(dom.get("open_interest")),
+            "days": days_left,
+            "open_interest": oi_val,
         }
         futures_latest.append(entry)
 
         if prefix == "IM":
             im_annual_pct = entry["annual_pct"]
             im_main_contract = entry["contract"]
-            # Build 20-day IM dominant annual_pct trend
             by_day: dict[str, list[dict[str, Any]]] = {}
             for x in rows_p:
                 by_day.setdefault(x["date"], []).append(x)
-            for dd in sorted(by_day.keys())[-20:]:
+            sorted_days = sorted(by_day.keys())
+            for dd in sorted_days[-60:]:
+                d_cands = [x for x in by_day[dd] if int(x.get("days") or 0) >= 20] or by_day[dd]
+                cand = sorted(d_cands, key=lambda x: _safe_float(x.get("open_interest")) or 0.0, reverse=True)[0]
+                a = _safe_float(cand.get("annual_pct"))
+                if a is not None:
+                    im_hist_60d.append(a)
+            for dd in sorted_days[-20:]:
                 d_cands = [x for x in by_day[dd] if int(x.get("days") or 0) >= 20] or by_day[dd]
                 cand = sorted(d_cands, key=lambda x: _safe_float(x.get("open_interest")) or 0.0, reverse=True)[0]
                 a = _safe_float(cand.get("annual_pct"))
                 if a is not None:
                     im_history.append({"date": _fmt_date(dd), "annual_pct": round(a, 2), "contract": str(cand.get("contract") or "")})
+            if row_is_live and im_annual_pct is not None:
+                t_str = today_date.strftime("%Y-%m-%d")
+                if not im_history or im_history[-1]["date"] != t_str:
+                    im_history.append({"date": t_str, "annual_pct": round(im_annual_pct, 2), "contract": contract})
+                else:
+                    im_history[-1]["annual_pct"] = round(im_annual_pct, 2)
 
-    # Market breadth & limit-down metrics
-    breadth = derived.get("breadth") or {}
-    down_count = int(breadth.get("down") or 0)
-    up_count = int(breadth.get("up") or 0)
-    median_pct = _safe_float(breadth.get("median_pct"))
-    sent_date = _fmt_date(derived.get("date") or "")
+    im_percentile: float | None = None
+    if im_annual_pct is not None and len(im_hist_60d) >= 5:
+        im_percentile = round(sum(1 for x in im_hist_60d if x <= im_annual_pct) / len(im_hist_60d) * 100.0, 1)
 
-    total_amount_yi: float | None = None
-    sent_limit_down: int | None = None
-    if df_sent is not None and not df_sent.empty:
-        s_sorted = df_sent.sort_values("date")
-        last_s = s_sorted.iloc[-1]
-        if not down_count and "down_count" in s_sorted.columns:
-            down_count = int(last_s["down_count"] or 0)
-        if not up_count and "up_count" in s_sorted.columns:
-            up_count = int(last_s["up_count"] or 0)
-        if "total_amount_yi" in s_sorted.columns:
-            total_amount_yi = round(float(last_s["total_amount_yi"]), 1)
-        if "limit_down" in s_sorted.columns and pd.notna(last_s["limit_down"]):
-            sent_limit_down = int(last_s["limit_down"])
-        if not sent_date:
-            sent_date = _fmt_date(last_s["date"])
-
+    # 2. Market breadth, tail-crash & small-cap spread (prefer 30s live market-live.json!)
     sc_stats = _count_limit_down_from_screener()
-    screener_limit_down = sc_stats["limit_down_count"]
-    # Align with full-market sentiment_history limit_down (same口径 as get_market_regime) when available
-    limit_down_count = sent_limit_down if sent_limit_down is not None else screener_limit_down
-    drop_over_5_count = sc_stats["drop_over_5_count"]
-    small_cap_median = sc_stats["small_cap_median_pct"]
+    breadth_is_live = False
+    up_count = 0
+    down_count = 0
+    total_stocks = 0
+    median_pct: float | None = None
+    limit_down_count: int | None = None
+    drop_over_5_count: int | None = None
+    small_cap_median: float | None = None
+    hs300_pct: float | None = None
+    total_amount_yi: float | None = None
+    sent_date = ""
 
-    # Composite objective liquidity stress scoring (0~100, transparent checklist)
+    # Get live HS300 pct_chg
+    hs300_live = live_idx_by_tx.get("sh000300") or live_spot_quotes.get("000300.SH")
+    if hs300_live and _safe_float(hs300_live.get("pct_chg")) is not None:
+        hs300_pct = round(float(hs300_live["pct_chg"]), 2)
+
+    if len(live_stocks) >= 1000:
+        breadth_is_live = True
+        sent_date = live_trade_date or today_date.strftime("%Y-%m-%d")
+        live_pct_by_bare: dict[str, float] = {}
+        pcts_all: list[float] = []
+        ld_cnt = 0
+        d5_cnt = 0
+        up_c = 0
+        dn_c = 0
+        amt_sum = 0.0
+        for row in live_stocks:
+            if not isinstance(row, dict):
+                continue
+            p_val = _safe_float(row.get("pct_chg"))
+            if p_val is None:
+                continue
+            pcts_all.append(p_val)
+            b = _bare(row.get("code") or row.get("ts_code"))
+            if b:
+                live_pct_by_bare[b] = p_val
+            if p_val > 0:
+                up_c += 1
+            elif p_val < 0:
+                dn_c += 1
+            if p_val <= -5.0:
+                d5_cnt += 1
+            if str(row.get("limit_status") or "") == "D":
+                ld_cnt += 1
+            a_val = _safe_float(row.get("amount_yi"))
+            if a_val is not None:
+                amt_sum += a_val
+
+        total_stocks = len(pcts_all)
+        up_count = up_c
+        down_count = dn_c
+        limit_down_count = ld_cnt
+        drop_over_5_count = d5_cnt
+        if pcts_all:
+            pcts_all.sort()
+            median_pct = round(pcts_all[len(pcts_all) // 2], 2)
+        if amt_sum > 0:
+            total_amount_yi = round(amt_sum, 1)
+
+        # Compute real-time small-cap (circ_mv_yi <= 50亿) median by joining live pct with screener circ_mv_yi
+        try:
+            df_sc, _, _ = screener.get_view()
+            if df_sc is not None and not df_sc.empty and "circ_mv_yi" in df_sc.columns:
+                cmv = pd.to_numeric(df_sc["circ_mv_yi"], errors="coerce")
+                small_codes = df_sc.loc[(cmv > 0) & (cmv <= 50), "code"].astype(str).tolist()
+                sm_live = [live_pct_by_bare[_bare(c)] for c in small_codes if _bare(c) in live_pct_by_bare]
+                if len(sm_live) >= 50:
+                    sm_live.sort()
+                    small_cap_median = round(sm_live[len(sm_live) // 2], 2)
+        except Exception:
+            pass
+    else:
+        # Fallback to daily snapshots
+        breadth = derived.get("breadth") or {}
+        down_count = int(breadth.get("down") or 0)
+        up_count = int(breadth.get("up") or 0)
+        median_pct = _safe_float(breadth.get("median_pct"))
+        sent_date = _fmt_date(derived.get("date") or "")
+        sent_limit_down: int | None = None
+        if df_sent is not None and not df_sent.empty:
+            s_sorted = df_sent.sort_values("date")
+            last_s = s_sorted.iloc[-1]
+            if not down_count and "down_count" in s_sorted.columns:
+                down_count = int(last_s["down_count"] or 0)
+            if not up_count and "up_count" in s_sorted.columns:
+                up_count = int(last_s["up_count"] or 0)
+            if "total_amount_yi" in s_sorted.columns:
+                total_amount_yi = round(float(last_s["total_amount_yi"]), 1)
+            if "limit_down" in s_sorted.columns and pd.notna(last_s["limit_down"]):
+                sent_limit_down = int(last_s["limit_down"])
+            if not sent_date:
+                sent_date = _fmt_date(last_s["date"])
+        total_stocks = max(up_count + down_count, 1)
+        limit_down_count = sent_limit_down if sent_limit_down is not None else sc_stats["limit_down_count"]
+        drop_over_5_count = sc_stats["drop_over_5_count"]
+        small_cap_median = sc_stats["small_cap_median_pct"]
+
+    if small_cap_median is None:
+        small_cap_median = sc_stats["small_cap_median_pct"]
+
+    down_ratio_pct = round(down_count / max(total_stocks, 1) * 100.0, 1) if total_stocks > 0 else None
+    tail_drop_ratio_pct = (
+        round((drop_over_5_count or 0) / max(total_stocks, 1) * 100.0, 2)
+        if (drop_over_5_count is not None and total_stocks > 0)
+        else None
+    )
+    size_spread_pct = (
+        round(small_cap_median - hs300_pct, 2)
+        if (small_cap_median is not None and hs300_pct is not None)
+        else small_cap_median
+    )
+
+    # 3. Continuous 0~100 Liquidity Stress Index (LSI) across 4 orthogonal dimensionless dimensions
+    # Dim 1: Hedging pressure (IM annualized basis level + 60D historical percentile)
+    if im_annual_pct is not None:
+        im_lvl = _clip((im_annual_pct - 2.0) / 16.0 * 100.0)
+        s_im = round(0.6 * im_lvl + 0.4 * (im_percentile if im_percentile is not None else im_lvl), 1)
+    else:
+        s_im = 0.0
+
+    # Dim 2: Market breadth selloff ratio (%)
+    s_breadth = round(_clip(((down_ratio_pct or 0.0) - 35.0) / 55.0 * 100.0), 1) if down_ratio_pct is not None else 0.0
+
+    # Dim 3: Tail crash density (pct of stocks down <= -5% + limit-down ratio)
+    ld_ratio = ((limit_down_count or 0) / max(total_stocks, 1)) * 100.0
+    s_tail = round(_clip(((tail_drop_ratio_pct or 0.0) / 10.0) * 70.0 + (ld_ratio / 3.0) * 30.0), 1)
+
+    # Dim 4: Small-cap liquidity squeeze (Small-cap median minus HS300; negative = small-cap bleed)
+    if size_spread_pct is not None:
+        s_spread = round(_clip((-size_spread_pct) / 4.5 * 100.0), 1)
+    else:
+        s_spread = 0.0
+
+    lsi_score = round(0.25 * s_im + 0.25 * s_breadth + 0.25 * s_tail + 0.25 * s_spread, 1)
+
     checks = [
         {
             "key": "im_discount",
-            "label": "IM 主力年化贴水率 ≥ 15%",
+            "label": "对冲端压力（IM 年化贴水）",
             "current": f"{im_annual_pct:+.2f}%" if im_annual_pct is not None else "暂无",
-            "hit": bool(im_annual_pct is not None and im_annual_pct >= 15.0),
-            "warn": bool(im_annual_pct is not None and im_annual_pct >= 10.0),
-        },
-        {
-            "key": "limit_down",
-            "label": "全市场跌停家数 ≥ 150（极端 ≥ 300）",
-            "current": f"{limit_down_count} 家" if limit_down_count is not None else "暂无",
-            "hit": bool(limit_down_count is not None and limit_down_count >= 300),
-            "warn": bool(limit_down_count is not None and limit_down_count >= 150),
+            "sub_label": f"60日分位 {im_percentile:.0f}%" if im_percentile is not None else (im_main_contract or "—"),
+            "score": s_im,
+            "hit": s_im >= 75,
+            "warn": s_im >= 50,
         },
         {
             "key": "broad_selloff",
-            "label": "全市场下跌家数 ≥ 4200",
-            "current": f"{down_count} 家" if down_count else "暂无",
-            "hit": bool(down_count >= 4500),
-            "warn": bool(down_count >= 4200),
+            "label": "广度失血（全市场下跌占比）",
+            "current": f"{down_ratio_pct:.1f}%" if down_ratio_pct is not None else "暂无",
+            "sub_label": f"涨 {up_count} / 跌 {down_count}",
+            "score": s_breadth,
+            "hit": s_breadth >= 75,
+            "warn": s_breadth >= 50,
+        },
+        {
+            "key": "limit_down",
+            "label": "尾端踩踏（重挫≤-5% / 跌停）",
+            "current": f"{tail_drop_ratio_pct:.1f}%" if tail_drop_ratio_pct is not None else "暂无",
+            "sub_label": f"重挫 {drop_over_5_count if drop_over_5_count is not None else '—'} · 跌停 {limit_down_count if limit_down_count is not None else '—'} 家",
+            "score": s_tail,
+            "hit": s_tail >= 75,
+            "warn": s_tail >= 50,
         },
         {
             "key": "small_cap_drop",
-            "label": "小盘股(≤50亿)涨幅中位数 ≤ -4%",
-            "current": f"{small_cap_median:+.2f}%" if small_cap_median is not None else "暂无",
-            "hit": bool(small_cap_median is not None and small_cap_median <= -5.0),
-            "warn": bool(small_cap_median is not None and small_cap_median <= -3.5),
+            "label": "小微盘抽血（小盘−沪深300）",
+            "current": f"{size_spread_pct:+.2f}%" if size_spread_pct is not None else "暂无",
+            "sub_label": f"小盘 {small_cap_median:+.2f}% / 300 {hs300_pct:+.2f}%" if (small_cap_median is not None and hs300_pct is not None) else "相对大盘超额",
+            "score": s_spread,
+            "hit": s_spread >= 75,
+            "warn": s_spread >= 50,
         },
     ]
 
-    hit_cnt = sum(1 for c in checks if c["hit"])
-    warn_cnt = sum(1 for c in checks if c["warn"])
-
-    if hit_cnt >= 2 or (checks[0]["hit"] and checks[1]["hit"]):
+    if lsi_score >= 75 or (s_tail >= 80 and s_spread >= 70):
         stress_level = "extreme"
-        stress_label = "极端流动性压力预警"
-        stress_hint = "多项流动性踩踏指标同时亮灯（深贴水/大面积跌停/小盘急跌）。请先核验是否存在宏观或制度性利空，勿盲目在无承接阶段接飞刀，观察跌停打开率与宽基放量信号。"
-    elif hit_cnt >= 1 or warn_cnt >= 2:
+        stress_label = f"极端踩踏预警 · LSI {lsi_score:.0f}"
+        stress_hint = "四维流动性压力指数进入高位红区（贴水扩大/尾端重挫/小微盘失血共振），请优先排查系统性风险，观察跌停打开率与宽基放量承接。"
+    elif lsi_score >= 55:
         stress_level = "stress"
-        stress_label = "流动性承压观察"
-        stress_hint = "对冲端贴水扩大或小微盘情绪明显转弱，建议降低高弹性小盘仓位暴露，持续跟踪次日跌停收敛情况。"
-    elif warn_cnt >= 1:
+        stress_label = f"流动性承压 · LSI {lsi_score:.0f}"
+        stress_hint = "对冲端贴水或小微盘剪刀差明显走阔，建议收紧高弹性小盘仓位暴露，跟踪尾端重挫占比是否收敛。"
+    elif lsi_score >= 30:
         stress_level = "elevated"
-        stress_label = "轻度贴水/情绪偏弱"
-        stress_hint = "单项指标偏高（如中证1000期货年化贴水偏深），尚未构成全市场流动性休克，保持常规风控即可。"
+        stress_label = f"结构分歧 · LSI {lsi_score:.0f}"
+        stress_hint = "单项压力因子偏高（如贴水处于近期偏高分位或大小盘分化），未构成全市场流动性冲击，保持常规风控。"
     else:
         stress_level = "normal"
-        stress_label = "流动性常态"
-        stress_hint = "股指期货基差与全市场广度处于常态区间，无流动性踩踏迹象。"
+        stress_label = f"流动性宽松 · LSI {lsi_score:.0f}"
+        stress_hint = "期货基差、市场广度、尾端重挫与大小盘剪刀差均处于健康区间，无流动性踩踏迹象。"
 
     return {
         "trade_date": sent_date or _fmt_date(fut_cutoff),
-        "futures_date": _fmt_date(fut_cutoff),
+        "futures_date": today_date.strftime("%Y-%m-%d") if futures_is_live else _fmt_date(fut_cutoff),
+        "is_live": breadth_is_live or futures_is_live,
+        "breadth_is_live": breadth_is_live,
+        "futures_is_live": futures_is_live,
+        "live_asof": live_quote_time or futures_quote_time,
+        "lsi_score": lsi_score,
         "level": stress_level,
         "label": stress_label,
         "hint": stress_hint,
         "summary": {
+            "lsi_score": lsi_score,
             "im_contract": im_main_contract,
             "im_annual_pct": im_annual_pct,
+            "im_percentile": im_percentile,
             "down_count": down_count,
             "up_count": up_count,
+            "total_stocks": total_stocks,
+            "down_ratio_pct": down_ratio_pct,
             "median_pct": round(median_pct, 2) if median_pct is not None else None,
             "small_cap_median_pct": small_cap_median,
+            "hs300_pct": hs300_pct,
+            "size_spread_pct": size_spread_pct,
             "limit_down_count": limit_down_count,
             "drop_over_5_count": drop_over_5_count,
+            "tail_drop_ratio_pct": tail_drop_ratio_pct,
             "total_amount_yi": total_amount_yi,
         },
         "checks": checks,

@@ -875,8 +875,15 @@ def fetch_batch_quotes(symbols: list[str], ttl: float = 30.0) -> dict[str, dict]
             if orig and len(p) >= 33:
                 price = round_num(p[3], 3)
                 pct = round_num(p[32], 2)
+                amt_wan = round_num(p[37], 2) if len(p) > 37 else None
+                amt_yi = round(amt_wan / 10000.0, 3) if amt_wan is not None else None
                 if price is not None:
-                    out[orig] = {"price": price, "pct_chg": pct, "quote_time": p[30]}
+                    out[orig] = {
+                        "price": price,
+                        "pct_chg": pct,
+                        "amount_yi": amt_yi,
+                        "quote_time": p[30],
+                    }
     except Exception:
         pass
     if out:
@@ -1545,3 +1552,45 @@ def fetch_live_option_chain(
                 _mem_cache.clear()
             _mem_cache[cache_key] = (now, result)
     return result
+
+
+def fetch_live_cffex_futures(force: bool = False) -> dict[str, dict[str, Any]]:
+    """Fetch real-time CFFEX index futures (IM/IC/IF/IH) via Eastmoney futsseapi."""
+    cache_key = "live_cffex_futures"
+    ttl = 15.0
+    now = time.monotonic()
+    if not force:
+        with _mem_lock:
+            hit = _mem_cache.get(cache_key)
+            if hit and now - hit[0] < ttl:
+                return hit[1]
+    out: dict[str, dict[str, Any]] = {}
+    try:
+        url = "https://futsseapi.eastmoney.com/list/220?orderBy=vol&sort=desc&pageSize=60&pageIndex=0"
+        d = json.loads(_http_get(url, _UA_EM, timeout=6.0))
+        for r in d.get("list") or []:
+            dm = str(r.get("dm") or "").strip().upper()
+            if not re.fullmatch(r"(IM|IC|IF|IH)\d{4}", dm):
+                continue
+            price = round_num(r.get("p"), 2)
+            if price is None or price <= 0:
+                price = round_num(r.get("zjsj"), 2)
+            if price is None or price <= 0:
+                continue
+            out[dm] = {
+                "contract": dm,
+                "prefix": dm[:2],
+                "price": price,
+                "pct_chg": round_num(r.get("zdf"), 2),
+                "volume": round_num(r.get("vol"), 0) or 0.0,
+                "open_interest": round_num(r.get("ccl"), 0) or 0.0,
+                "quote_time": _fmt_hhmmss(r.get("jysj")),
+            }
+    except Exception:
+        pass
+    if out:
+        with _mem_lock:
+            if len(_mem_cache) > 96:
+                _mem_cache.clear()
+            _mem_cache[cache_key] = (now, out)
+    return out

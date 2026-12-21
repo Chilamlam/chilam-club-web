@@ -14,8 +14,16 @@ import {
 } from 'lucide-react'
 import { apiGet, apiSend } from '../lib/api'
 import { fmtNum, fmtPct, pctColorClass } from '../lib/format'
+import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { useApp } from '../context/AppContext'
 import { EChart } from './EChart'
+
+function lsiBarColor(score: number): string {
+  if (score >= 75) return 'bg-red-500'
+  if (score >= 55) return 'bg-amber-500'
+  if (score >= 30) return 'bg-sky-500'
+  return 'bg-emerald-500'
+}
 
 interface Props {
   mode?: 'compact' | 'full'
@@ -61,17 +69,19 @@ export function InstitutionRadarPanel({ mode = 'compact' }: Props) {
   const [customText, setCustomText] = useState('')
   const [defaultPassiveYi, setDefaultPassiveYi] = useState('12')
 
-  const loadRadar = (force = false) => {
-    setLoading(true)
+  const loadRadar = (force = false, silent = false) => {
+    if (!silent) setLoading(true)
     apiGet(`/api/v2/radar/institution${force ? '?refresh=1' : ''}`)
       .then((res) => {
         setData(res)
-        if (mode === 'compact' && res?.overall?.level && res.overall.level !== 'normal') {
+        if (!silent && mode === 'compact' && res?.overall?.level && res.overall.level !== 'normal') {
           setExpanded(true)
         }
       })
       .catch(() => {})
-      .finally(() => setLoading(false))
+      .finally(() => {
+        if (!silent) setLoading(false)
+      })
   }
 
   const loadRebalanceTail = (idxCode: string) => {
@@ -113,9 +123,12 @@ export function InstitutionRadarPanel({ mode = 'compact' }: Props) {
   }
 
   useEffect(() => {
-    loadRadar(false)
+    loadRadar(false, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const isAnyLive = Boolean(data?.etf_guard?.is_live || data?.liquidity_stress?.is_live)
+  useAutoRefresh(() => loadRadar(false, true), 30_000, isAnyLive)
 
   useEffect(() => {
     if (mode === 'full') {
@@ -185,11 +198,11 @@ export function InstitutionRadarPanel({ mode = 'compact' }: Props) {
             </span>
             <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
               大盘宽基量比 <strong className="text-[var(--text-primary)]">{fmtNum(egSum.large_cap_vol_ratio, 2)}x</strong>
-              {' · '}IM({lsSum.im_contract || '—'}) 年化贴水{' '}
+              {' · '}IM({lsSum.im_contract || '—'}) 贴水{' '}
               <strong className={Number(lsSum.im_annual_pct) >= 15 ? 'text-up' : 'text-[var(--text-primary)]'}>
                 {lsSum.im_annual_pct != null ? `${fmtNum(lsSum.im_annual_pct, 2)}%` : '—'}
               </strong>
-              {' · '}跌停 <strong className="text-[var(--text-primary)]">{lsSum.limit_down_count ?? '—'}</strong> 家
+              {' · '}LSI <strong className={Number(ls.lsi_score) >= 55 ? 'text-up' : 'text-emerald-600 dark:text-emerald-400'}>{ls.lsi_score != null ? Math.round(ls.lsi_score) : '—'}/100</strong>
             </span>
           </div>
           <div className="flex items-center gap-2 text-xs">
@@ -219,23 +232,32 @@ export function InstitutionRadarPanel({ mode = 'compact' }: Props) {
           <div className="grid md:grid-cols-2 gap-3 pt-2 border-t border-[var(--border-subtle)] text-xs">
             {/* Compact ETF Guard */}
             <div className="p-3 rounded-xl bg-[var(--bg-subtle)] space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold">宽基 ETF 放量与份额净申购</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold">宽基 ETF 放量与份额净申购</span>
+                  {eg.is_live && (
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      实时{eg.pace_pct && eg.pace_pct < 100 ? `·进度${eg.pace_pct}%` : ''}
+                    </span>
+                  )}
+                </div>
                 <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${levelBadgeClass(eg.level)}`}>
                   {eg.label}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 tabular-nums">
                 <div>
-                  <div className="text-[10px] text-[var(--text-muted)]">300/50 成交额</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">300/50 实时成交</div>
                   <div className="font-bold">{fmtNum(egSum.large_cap_amount_yi, 1)} 亿</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-[var(--text-muted)]">相对20日量比</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">
+                    {eg.is_live && eg.pace_pct < 100 ? '折算全天量比' : '相对20日量比'}
+                  </div>
                   <div className="font-bold">{fmtNum(egSum.large_cap_vol_ratio, 2)}x</div>
                 </div>
                 <div>
-                  <div className="text-[10px] text-[var(--text-muted)]">1日/3日净申购</div>
+                  <div className="text-[10px] text-[var(--text-muted)]">T-1 1日/3日净申购</div>
                   <div className="font-bold">
                     {egSum.large_cap_flow_1d_yi != null ? `${egSum.large_cap_flow_1d_yi >= 0 ? '+' : ''}${fmtNum(egSum.large_cap_flow_1d_yi, 1)}` : '—'}
                     {' / '}
@@ -246,21 +268,46 @@ export function InstitutionRadarPanel({ mode = 'compact' }: Props) {
               <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">{eg.hint}</p>
             </div>
 
-            {/* Compact Liquidity Stress */}
+            {/* Compact Liquidity Stress (LSI 0-100) */}
             <div className="p-3 rounded-xl bg-[var(--bg-subtle)] space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold">极端流动性压力检查</span>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${levelBadgeClass(ls.level)}`}>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-semibold">流动性压力指数 (LSI)</span>
+                  {ls.is_live && (
+                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      实时
+                    </span>
+                  )}
+                </div>
+                <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold tabular-nums ${levelBadgeClass(ls.level)}`}>
                   {ls.label}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              {/* LSI 0-100 progress bar */}
+              <div className="w-full h-1.5 rounded-full bg-[var(--bg-muted)] overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${lsiBarColor(Number(ls.lsi_score || 0))}`}
+                  style={{ width: `${Math.max(4, Math.min(100, Number(ls.lsi_score || 0)))}%` }}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 tabular-nums">
                 {(ls.checks || []).map((c: any) => (
-                  <div key={c.key} className="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[11px]">
-                    <span className="truncate text-[var(--text-secondary)]">{c.label.split('（')[0]}</span>
-                    <span className={c.hit ? 'text-up font-bold shrink-0' : c.warn ? 'text-amber-600 font-semibold shrink-0' : 'text-[var(--text-muted)] shrink-0'}>
-                      {c.current}
-                    </span>
+                  <div key={c.key} className="px-2 py-1.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] space-y-1">
+                    <div className="flex items-center justify-between gap-1 text-[11px]">
+                      <span className="truncate text-[var(--text-secondary)]">{c.label.split('（')[0]}</span>
+                      <span className={c.hit ? 'text-up font-bold shrink-0' : c.warn ? 'text-amber-600 font-semibold shrink-0' : 'text-[var(--text-primary)] font-semibold shrink-0'}>
+                        {c.current}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-1.5 text-[10px] text-[var(--text-muted)]">
+                      <span className="truncate">{c.sub_label || ''}</span>
+                      <div className="w-10 h-1 rounded-full bg-[var(--bg-muted)] overflow-hidden shrink-0">
+                        <div
+                          className={`h-full rounded-full ${lsiBarColor(Number(c.score || 0))}`}
+                          style={{ width: `${Math.max(6, Math.min(100, Number(c.score || 0)))}%` }}
+                        />
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -395,22 +442,34 @@ export function InstitutionRadarPanel({ mode = 'compact' }: Props) {
 
         <div className="grid lg:grid-cols-12 gap-4">
           <div className="lg:col-span-7 space-y-3">
-            <div className="grid sm:grid-cols-2 gap-2.5">
+            <div className="grid sm:grid-cols-2 gap-2.5 tabular-nums">
               {(ls.checks || []).map((c: any) => (
-                <div key={c.key} className="p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    {c.hit ? (
-                      <ShieldAlert className="w-4 h-4 text-up shrink-0" />
-                    ) : c.warn ? (
-                      <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                    )}
-                    <span className="text-xs font-medium truncate">{c.label}</span>
+                <div key={c.key} className="p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {c.hit ? (
+                        <ShieldAlert className="w-4 h-4 text-up shrink-0" />
+                      ) : c.warn ? (
+                        <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+                      ) : (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                      )}
+                      <span className="text-xs font-medium truncate">{c.label}</span>
+                    </div>
+                    <span className={`text-xs font-bold shrink-0 ${c.hit ? 'text-up' : c.warn ? 'text-amber-600' : ''}`}>
+                      {c.current}
+                    </span>
                   </div>
-                  <span className={`text-xs font-bold tabular-nums shrink-0 ${c.hit ? 'text-up' : c.warn ? 'text-amber-600' : ''}`}>
-                    {c.current}
-                  </span>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                    <span className="truncate">{c.sub_label || ''}</span>
+                    <span className="shrink-0 font-mono text-[10px]">压力 {Math.round(Number(c.score || 0))}/100</span>
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-[var(--bg-muted)] overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${lsiBarColor(Number(c.score || 0))}`}
+                      style={{ width: `${Math.max(4, Math.min(100, Number(c.score || 0)))}%` }}
+                    />
+                  </div>
                 </div>
               ))}
             </div>
