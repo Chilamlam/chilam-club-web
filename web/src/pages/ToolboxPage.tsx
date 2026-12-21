@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Newspaper, Globe2, Scale, Coins, Briefcase, Ruler, RefreshCw, ExternalLink, Zap, Activity } from 'lucide-react'
+import { Newspaper, Globe2, Scale, Coins, Briefcase, Ruler, RefreshCw, ExternalLink, Zap, Activity, Layers } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass } from '../lib/format'
 import { EChart } from '../components/EChart'
 import { InstitutionRadarPanel } from '../components/InstitutionRadarPanel'
+import { IndexOptionPanel } from '../components/IndexOptionPanel'
 
 export function ToolboxPage() {
   const [params, setParams] = useSearchParams()
   const { openStock } = useApp()
   const initTab = params.get('tab') || 'news'
-  const [tab, setTab] = useState<'news' | 'radar' | 'macro' | 'funding' | 'convertible' | 'gurus' | 'fib'>(
-    ['news', 'radar', 'macro', 'funding', 'convertible', 'gurus', 'fib'].includes(initTab) ? (initTab as any) : 'news'
+  const [tab, setTab] = useState<'news' | 'radar' | 'macro' | 'funding' | 'convertible' | 'options' | 'gurus' | 'fib'>(
+    ['news', 'radar', 'macro', 'funding', 'convertible', 'options', 'gurus', 'fib'].includes(initTab) ? (initTab as any) : 'news'
   )
 
   const [news, setNews] = useState<any>(null)
@@ -34,7 +35,7 @@ export function ToolboxPage() {
 
   useEffect(() => {
     const t = params.get('tab')
-    if (t && ['news', 'radar', 'macro', 'funding', 'convertible', 'gurus', 'fib'].includes(t)) setTab(t as any)
+    if (t && ['news', 'radar', 'macro', 'funding', 'convertible', 'options', 'gurus', 'fib'].includes(t)) setTab(t as any)
     const qp = params.get('q')
     if (qp !== null && qp !== newsQuery) setNewsQuery(qp)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -174,7 +175,7 @@ export function ToolboxPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight">扩展工具箱</h1>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">7×24 快讯、全球资产与 ERP 估值（多源容错兜底）、两融与 ETF 申赎、可转债、13F 持仓与黄金分割工具。</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">7×24 快讯、全球资产与 ERP 估值、两融与 ETF 申赎、可转债、指数与 ETF 期权链、13F 持仓与黄金分割工具。</p>
         </div>
 
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
@@ -184,6 +185,7 @@ export function ToolboxPage() {
             ['macro', '宏观 ERP & 全球', Globe2],
             ['funding', '资金与 ETF 申赎', Scale],
             ['convertible', '可转债投机台', Coins],
+            ['options', '指数期权', Layers],
             ['gurus', '13F 机构持仓', Briefcase],
             ['fib', '黄金分割计算器', Ruler],
           ] as const).map(([k, lbl, Icon]) => (
@@ -203,6 +205,9 @@ export function ToolboxPage() {
 
       {/* TAB 1B: Institution Behavior & Rebalance Impact */}
       {tab === 'radar' && <InstitutionRadarPanel mode="full" />}
+
+      {/* TAB 4B: Index & ETF Options */}
+      {tab === 'options' && <IndexOptionPanel />}
 
       {/* TAB 1: News */}
       {tab === 'news' && (
