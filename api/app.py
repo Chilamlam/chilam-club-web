@@ -170,6 +170,21 @@ def api_resonance_refresh_constituents(request: Request) -> JSONResponse:
     })
 
 
+async def api_intraday_chart(request: Request) -> JSONResponse:
+    symbol = (request.query_params.get("symbol") or "399001.SZ").strip()
+    period = (request.query_params.get("period") or "min").strip().lower()
+    trade_date = (request.query_params.get("date") or "").strip() or None
+    force = request.query_params.get("refresh") == "1"
+    data = await asyncio.to_thread(
+        resilient_feeds.fetch_intraday_chart,
+        symbol,
+        period,
+        trade_date,
+        force,
+    )
+    return _json(data, cache_max_age=0 if force else 5)
+
+
 def api_institution_radar(request: Request) -> Response:
     force = request.query_params.get("refresh") == "1"
     if force:
@@ -1233,6 +1248,7 @@ routes = [
     Route("/api/v2/market", api_market, methods=["GET"]),
     Route("/api/v2/resonance", api_resonance, methods=["GET"]),
     Route("/api/v2/resonance/refresh-constituents", api_resonance_refresh_constituents, methods=["POST"]),
+    Route("/api/v2/intraday-chart", api_intraday_chart, methods=["GET"]),
     Route("/api/v2/radar/institution", api_institution_radar, methods=["GET"]),
     Route("/api/v2/toolbox/rebalance-impact", api_rebalance_impact, methods=["GET", "POST"]),
     Route("/api/v2/market/sector-moneyflow", api_sector_moneyflow, methods=["GET"]),

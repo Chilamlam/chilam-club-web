@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
   Flame,
   Info,
+  LineChart,
   RefreshCw,
+  RotateCcw,
   Shield,
   Star,
   Zap,
@@ -14,13 +16,41 @@ import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtNum, fmtPct, fmtYi, pctColorClass } from '../lib/format'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
+import {
+  IntradayPulseChart,
+  type IntradayChartPayload,
+  type PulseAnnotation,
+} from './IntradayPulseChart'
+
+export interface WatchlistQuickItem {
+  code: string
+  name?: string
+  close?: number | null
+  pct_chg?: number | null
+}
 
 interface IndexResonancePanelProps {
   mode: 'intraday' | 'review'
   isLive?: boolean
   autoRefresh?: boolean
   compact?: boolean
+  watchlistItems?: WatchlistQuickItem[]
 }
+
+const DEFAULT_CHART_SYMBOL = '399001.SZ'
+
+const BROAD_INDEX_OPTIONS = [
+  { code: '399001.SZ', label: '深证成指' },
+  { code: '000001.SH', label: '上证指数' },
+  { code: '000016.SH', label: '上证50' },
+  { code: '000300.SH', label: '沪深300' },
+  { code: '000905.SH', label: '中证500' },
+  { code: '000852.SH', label: '中证1000' },
+  { code: '399006.SZ', label: '创业板指' },
+  { code: '000688.SH', label: '科创50' },
+] as const
+
+const BROAD_CODE_SET = new Set<string>(BROAD_INDEX_OPTIONS.map((x) => x.code))
 
 function confidenceBadgeClass(level: string, dir: string) {
   if (level === 'L3') {
@@ -77,8 +107,9 @@ export function IndexResonancePanel({
   isLive = false,
   autoRefresh = true,
   compact = false,
+  watchlistItems,
 }: IndexResonancePanelProps) {
-  const { openStock, isWatched, toggleWatchlist } = useApp()
+  const { openStock, isWatched, toggleWatchlist, watchlist } = useApp()
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [selectedDate, setSelectedDate] = useState('')
@@ -88,6 +119,16 @@ export function IndexResonancePanel({
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null)
   const [carrierTab, setCarrierTab] = useState<'top' | 'sealed' | 'resilient'>('top')
   const [showMethod, setShowMethod] = useState(false)
+
+  // Intraday chart state: default to 深证成指 (399001.SZ) when no pulse has triggered
+  const [chartSymbol, setChartSymbol] = useState<string>(DEFAULT_CHART_SYMBOL)
+  const [chartPeriod, setChartPeriod] = useState<'min' | 'm5' | 'm15'>('min')
+  const [chartData, setChartData] = useState<IntradayChartPayload | null>(null)
+  const [chartLoading, setChartLoading] = useState(false)
+  const [manualOverride, setManualOverride] = useState(false)
+
+  // Track the latest pulse event ID we auto-switched to, so new incoming pulses auto-switch immediately
+  const lastAutoEventIdRef = useRef<string | null>(null)
 
   const load = async (force = false, silent = false) => {
     if (!silent) setLoading(true)
@@ -108,14 +149,73 @@ export function IndexResonancePanel({
     }
   }
 
+  const effectiveTradeDate = selectedDate || data?.trade_date || ''
+
+  const loadChart = useCallback(
+    async (force = false, silent = false) => {
+      if (!silent) setChartLoading(true)
+      try {
+        const sp = new URLSearchParams()
+        sp.set('symbol', chartSymbol)
+        sp.set('period', chartPeriod)
+        if (mode === 'review' && effectiveTradeDate) {
+          sp.set('date', effectiveTradeDate)
+        }
+        if (force) sp.set('refresh', '1')
+        const res = await apiGet<IntradayChartPayload>(`/api/v2/intraday-chart?${sp.toString()}`)
+        setChartData(res)
+      } catch {
+        // Keep previous chart data on transient error
+      } finally {
+        if (!silent) setChartLoading(false)
+      }
+    },
+    [chartSymbol, chartPeriod, mode, effectiveTradeDate]
+  )
+
   useEffect(() => {
     load(false, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate, dirFilter, indexFilter, levelFilter])
 
-  useAutoRefresh(() => load(false, true), 30_000, mode === 'intraday' && isLive && autoRefresh)
+  useEffect(() => {
+    loadChart(false, false)
+  }, [loadChart])
+
+  useAutoRefresh(
+    () => {
+      load(false, true)
+      loadChart(false, true)
+    },
+    30_000,
+    mode === 'intraday' && isLive && autoRefresh
+  )
 
   const events: any[] = useMemo(() => data?.events || [], [data])
+  const latestEvent = events.length > 0 ? events[0] : null
+
+  // Auto-switch to the latest pulse whenever a new pulse appears (including multiple continuous pulses)
+  useEffect(() => {
+    if (!latestEvent) return
+    if (latestEvent.event_id !== lastAutoEventIdRef.current) {
+      lastAutoEventIdRef.current = latestEvent.event_id
+      setSelectedEventId(latestEvent.event_id)
+      const targetCode =
+        (indexFilter &&
+          (latestEvent.indexes || []).find((p: any) => p.index_code === indexFilter)?.index_code) ||
+        latestEvent.lead_index_code ||
+        latestEvent.indexes?.[0]?.index_code
+      if (targetCode) {
+        setChartSymbol(targetCode)
+      }
+      setManualOverride(false)
+    }
+  }, [latestEvent?.event_id, indexFilter])
+
+  // Reset auto tracker when switching review date
+  useEffect(() => {
+    lastAutoEventIdRef.current = null
+  }, [selectedDate])
 
   const activeEvent = useMemo(() => {
     if (!events.length) return null
@@ -145,9 +245,78 @@ export function IndexResonancePanel({
     return activeEvent.top_carriers || []
   }, [activeEvent, carrierTab])
 
+  // Build watchlist options for the chart dropdown
+  const watchlistOptions: WatchlistQuickItem[] = useMemo(() => {
+    if (watchlistItems && watchlistItems.length > 0) {
+      return watchlistItems
+    }
+    return watchlist.map((code) => ({ code, name: code }))
+  }, [watchlistItems, watchlist])
+
+  // Pulse annotations matching the currently displayed chart symbol
+  const chartPulses: PulseAnnotation[] = useMemo(() => {
+    if (!events.length) return []
+    const out: PulseAnnotation[] = []
+    for (const ev of events) {
+      const matched = (ev.indexes || []).find((p: any) => p.index_code === chartSymbol)
+      if (matched) {
+        out.push({
+          event_id: ev.event_id,
+          direction: ev.direction,
+          t_base: matched.t_base || ev.t_base,
+          t_start: matched.t_start || ev.t_start,
+          t_end: matched.t_end || ev.t_end,
+          wave_pct: matched.wave_pct ?? ev.lead_wave_pct,
+          confidence_level: ev.confidence_level,
+          confidence_score: ev.confidence_score,
+          index_name: matched.index_name,
+          avg_vol_ratio: matched.avg_vol_ratio ?? ev.avg_vol_ratio,
+        })
+      }
+    }
+    return out
+  }, [events, chartSymbol])
+
+  const handleSelectEvent = (ev: any) => {
+    if (!ev) return
+    setSelectedEventId(ev.event_id)
+    const preferred =
+      (ev.indexes || []).find((p: any) => p.index_code === chartSymbol)?.index_code ||
+      ev.lead_index_code ||
+      ev.indexes?.[0]?.index_code
+    if (preferred) {
+      setChartSymbol(preferred)
+    }
+    setManualOverride(false)
+  }
+
+  const handleManualSymbolSelect = (code: string) => {
+    setChartSymbol(code)
+    setManualOverride(true)
+  }
+
+  const handleBackToLatestPulse = () => {
+    if (!latestEvent) return
+    setSelectedEventId(latestEvent.event_id)
+    const targetCode = latestEvent.lead_index_code || latestEvent.indexes?.[0]?.index_code
+    if (targetCode) setChartSymbol(targetCode)
+    setManualOverride(false)
+  }
+
+  const isCustomWatchlistSymbol = !BROAD_CODE_SET.has(chartSymbol)
   const indexes: any[] = data?.indexes || []
   const summary = data?.summary || {}
   const method = data?.methodology || {}
+
+  const activeEventHasChartSymbol = Boolean(
+    activeEvent && (activeEvent.indexes || []).some((p: any) => p.index_code === chartSymbol)
+  )
+  const showBackToLatestBtn = Boolean(
+    latestEvent &&
+      (manualOverride ||
+        activeEvent?.event_id !== latestEvent.event_id ||
+        !(latestEvent.indexes || []).some((p: any) => p.index_code === chartSymbol))
+  )
 
   return (
     <div className="card p-4 space-y-3.5">
@@ -189,11 +358,14 @@ export function IndexResonancePanel({
             口径
           </button>
           <button
-            onClick={() => load(true, false)}
-            disabled={loading}
+            onClick={() => {
+              load(true, false)
+              loadChart(true, false)
+            }}
+            disabled={loading || chartLoading}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[11px] font-medium"
           >
-            <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3 h-3 ${loading || chartLoading ? 'animate-spin' : ''}`} />
             刷新
           </button>
         </div>
@@ -213,17 +385,27 @@ export function IndexResonancePanel({
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 tabular-nums">
         {indexes.map((idx: any) => {
           const active = indexFilter === idx.ts_code
+          const isChartTarget = chartSymbol === idx.ts_code
           const hasPulse = (idx.up_pulses || 0) + (idx.down_pulses || 0) > 0
           return (
             <button
               key={idx.ts_code}
-              onClick={() => setIndexFilter(active ? '' : idx.ts_code)}
+              onClick={() => {
+                const nextFilter = active ? '' : idx.ts_code
+                setIndexFilter(nextFilter)
+                if (nextFilter) {
+                  setChartSymbol(idx.ts_code)
+                  setManualOverride(true)
+                }
+              }}
               className={`text-left px-2.5 py-2 rounded-xl border transition-all ${
                 active
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30 shadow-xs'
+                  : isChartTarget
+                  ? 'border-[var(--accent)]/50 bg-[var(--bg-subtle)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 hover:border-[var(--border-strong)]'
               }`}
-              title={`点击筛选 ${idx.name} 相关脉冲（成分股 ${idx.constituent_count || '—'} 只）`}
+              title={`点击筛选并查看 ${idx.name} 走势（成分股 ${idx.constituent_count || '—'} 只）`}
             >
               <div className="flex items-center justify-between gap-1">
                 <span className="text-xs font-semibold text-[var(--text-primary)] truncate">{idx.name}</span>
@@ -302,105 +484,300 @@ export function IndexResonancePanel({
         </div>
       </div>
 
-      {/* Main Split: Pulse Timeline (Left) + Constituent Carriers (Right) */}
-      {!events.length ? (
-        <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)]/50 p-6 text-center space-y-1.5">
-          <div className="text-sm font-semibold text-[var(--text-primary)]">
-            {data?.tape_minutes > 0
-              ? '当前筛选条件下暂未触发显著宽基放量脉冲'
-              : '等待盘中 1 分钟切片采集启动'}
-          </div>
-          <p className="text-xs text-[var(--text-muted)] max-w-xl mx-auto leading-relaxed">
-            {data?.tape_minutes > 0
-              ? `今日已持续录制 ${data.tape_minutes} 分钟宽基与成分股切片（成分股覆盖 ${data.constituents_ready || 0}/6）。一旦任意宽基出现放量 ≥ 1.6x 且波动率标准化动量 ≥ 2.2σ 的向上/向下波段，将自动在此呈现并穿透对应情绪载体。`
-              : '交易时段（09:30–11:30 / 13:00–15:00）盘中 30s 采集守护进程将自动记录 6 大宽基与成分股 1 分钟切片，盘中实时触发脉冲、盘后自动沉淀供复盘。'}
-          </p>
-        </div>
-      ) : (
-        <div className={`grid gap-3.5 ${compact ? 'xl:grid-cols-12' : 'lg:grid-cols-12'}`}>
-          {/* Left: Pulse Timeline */}
-          <div className={`${compact ? 'xl:col-span-5' : 'lg:col-span-5'} space-y-2 max-h-[540px] overflow-y-auto pr-0.5`}>
-            {events.map((ev: any) => {
-              const selected = activeEvent?.event_id === ev.event_id
-              const isUp = ev.direction === 'up'
-              const sealedCnt = (ev.sealed_carriers || []).length
-              const ldCnt = (ev.limit_down_or_broken || []).length
-              const resCnt = (ev.resilient_carriers || []).length
+      {/* Live Intraday / Small K-line Chart Monitor (Always visible, auto-switches & annotates on pulse) */}
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2.5">
+        {/* Chart Target Selector Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1 flex-wrap">
+            {BROAD_INDEX_OPTIONS.map((opt) => {
+              const selected = chartSymbol === opt.code
+              const pulseCount = events.reduce(
+                (acc, ev) => acc + ((ev.indexes || []).some((p: any) => p.index_code === opt.code) ? 1 : 0),
+                0
+              )
               return (
                 <button
-                  key={ev.event_id}
-                  onClick={() => setSelectedEventId(ev.event_id)}
-                  className={`w-full text-left p-3 rounded-xl border transition-all space-y-1.5 ${
+                  key={opt.code}
+                  onClick={() => handleManualSymbolSelect(opt.code)}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
                     selected
-                      ? isUp
-                        ? 'border-red-500/50 bg-red-500/[0.06] shadow-xs'
-                        : 'border-emerald-500/50 bg-emerald-500/[0.06] shadow-xs'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 hover:border-[var(--border-strong)]'
+                      ? 'bg-[var(--accent)] text-white font-semibold'
+                      : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 tabular-nums">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className={`inline-flex items-center gap-0.5 text-xs font-bold ${isUp ? 'text-up' : 'text-down'}`}>
-                        {isUp ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}
-                        {ev.t_start}–{ev.t_end}
-                      </span>
-                      <span className="text-[10px] text-[var(--text-muted)]">{ev.duration_min}m</span>
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded ${confidenceBadgeClass(ev.confidence_level, ev.direction)}`}>
-                        {confidenceLabel(ev.confidence_level)} · {ev.confidence_score}
-                      </span>
-                      {ev.is_opening && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-muted)]">开盘</span>
-                      )}
-                    </div>
-                    <span className={`text-xs font-bold ${isUp ? 'text-up' : 'text-down'}`}>
-                      {fmtPct(ev.lead_wave_pct)}
+                  <span>{opt.label}</span>
+                  {pulseCount > 0 && (
+                    <span
+                      className={`px-1 rounded text-[9px] font-bold ${
+                        selected ? 'bg-white/25 text-white' : 'bg-red-500/15 text-up'
+                      }`}
+                    >
+                      {pulseCount}
                     </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-medium text-[var(--text-primary)] truncate">{ev.style_tag}</span>
-                    <span className="text-[var(--text-muted)] shrink-0 tabular-nums">
-                      均量 {ev.avg_vol_ratio}x · {ev.avg_price_z}σ
-                    </span>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1 tabular-nums">
-                    {(ev.indexes || []).map((p: any) => (
-                      <span
-                        key={p.index_code}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[10px]"
-                      >
-                        <span className="text-[var(--text-secondary)]">{p.index_name}</span>
-                        <span className={`font-semibold ${isUp ? 'text-up' : 'text-down'}`}>{fmtPct(p.wave_pct)}</span>
-                        <span className="text-[var(--text-faint)]">{p.avg_vol_ratio}x</span>
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center gap-2 text-[10px] text-[var(--text-muted)] pt-0.5">
-                    {isUp ? (
-                      <>
-                        <span className={sealedCnt > 0 ? 'text-up font-semibold' : ''}>
-                          区间封板载体 {sealedCnt} 只
-                        </span>
-                        <span>·</span>
-                        <span>成分样本 {ev.constituent_count || 0}</span>
-                      </>
-                    ) : (
-                      <>
-                        <span className={ldCnt > 0 ? 'text-down font-semibold' : ''}>
-                          跌停/炸板 {ldCnt} 只
-                        </span>
-                        <span>·</span>
-                        <span className={resCnt > 0 ? 'text-up font-semibold' : ''}>
-                          逆势抗跌 {resCnt} 只
-                        </span>
-                      </>
-                    )}
-                  </div>
+                  )}
                 </button>
               )
             })}
+
+            {/* Watchlist Stock Selector */}
+            {watchlistOptions.length > 0 && (
+              <div className="inline-flex items-center gap-1 ml-0.5">
+                <select
+                  value={isCustomWatchlistSymbol ? chartSymbol : ''}
+                  onChange={(e) => {
+                    if (e.target.value) handleManualSymbolSelect(e.target.value)
+                  }}
+                  className={`px-2 py-1 rounded-md text-[11px] border outline-none transition-colors ${
+                    isCustomWatchlistSymbol
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30 text-[var(--accent)] font-semibold'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]'
+                  }`}
+                  title="选择我的自选股查看分时/小级别K线"
+                >
+                  <option value="">★ 自选股 ({watchlistOptions.length})</option>
+                  {watchlistOptions.map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.name && item.name !== item.code ? `${item.name} (${item.code})` : item.code}
+                      {item.pct_chg != null ? ` ${fmtPct(item.pct_chg)}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {/* Period Switcher (分时 / 5分K / 15分K) */}
+          <div className="flex items-center gap-1.5">
+            {showBackToLatestBtn && (
+              <button
+                onClick={handleBackToLatestPulse}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold bg-red-500/12 text-up border border-red-500/30 hover:bg-red-500/20 transition-colors"
+                title="切换回最新检测到的宽基脉冲"
+              >
+                <RotateCcw className="w-3 h-3" />
+                最新脉冲
+              </button>
+            )}
+            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--bg-muted)] text-[11px]">
+              {([
+                ['min', '分时'],
+                ['m5', '5分K'],
+                ['m15', '15分K'],
+              ] as const).map(([p, lbl]) => (
+                <button
+                  key={p}
+                  onClick={() => setChartPeriod(p)}
+                  className={`px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                    chartPeriod === p
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs'
+                      : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Chart Live Header & Active Pulse Context */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="inline-flex items-center gap-1 font-bold text-[var(--text-primary)]">
+              <LineChart className="w-3.5 h-3.5 text-[var(--accent)]" />
+              {chartData?.name || BROAD_INDEX_OPTIONS.find((x) => x.code === chartSymbol)?.label || chartSymbol}
+            </span>
+            <span className="text-[11px] font-mono text-[var(--text-muted)]">{chartSymbol}</span>
+            {chartData?.price != null && (
+              <span className={`font-bold text-sm ${pctColorClass(chartData.pct_chg)}`}>
+                {fmtNum(chartData.price, 2)}
+              </span>
+            )}
+            {chartData?.pct_chg != null && (
+              <span className={`font-semibold ${pctColorClass(chartData.pct_chg)}`}>
+                {fmtPct(chartData.pct_chg)}
+              </span>
+            )}
+            {isCustomWatchlistSymbol && (
+              <button
+                onClick={() => openStock(chartSymbol)}
+                className="text-[11px] text-[var(--accent)] hover:underline"
+              >
+                个股详情 →
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {activeEvent && activeEventHasChartSymbol ? (
+              <>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold ${
+                    activeEvent.direction === 'up'
+                      ? 'bg-red-500/12 text-up border border-red-500/30'
+                      : 'bg-emerald-500/12 text-down border border-emerald-500/30'
+                  }`}
+                >
+                  {activeEvent.event_id === latestEvent?.event_id ? '最新脉冲' : '历史脉冲'} ·{' '}
+                  {activeEvent.t_start}–{activeEvent.t_end} ({fmtPct(activeEvent.lead_wave_pct)})
+                </span>
+                {(activeEvent.indexes || []).length > 1 && (
+                  <div className="inline-flex items-center gap-1">
+                    {(activeEvent.indexes || []).map((p: any) => (
+                      <button
+                        key={p.index_code}
+                        onClick={() => {
+                          setChartSymbol(p.index_code)
+                          setManualOverride(false)
+                        }}
+                        className={`px-1.5 py-0.5 rounded text-[10px] border transition-colors ${
+                          chartSymbol === p.index_code
+                            ? 'border-[var(--accent)] bg-[var(--accent-soft)]/30 text-[var(--accent)] font-semibold'
+                            : 'border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {p.index_name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <span className="text-[11px] text-[var(--text-muted)]">
+                {events.length > 0
+                  ? `当前自由盯盘 · 已检测 ${events.length} 次宽基脉冲`
+                  : data?.tape_minutes > 0
+                  ? `实时监测中（已录 ${data.tape_minutes}m · 成分股 ${data.constituents_ready || 0}/6）· 触发脉冲将自动切换并标注`
+                  : '交易时段 09:30–15:00 自动监测 6 大宽基放量脉冲并实时切换标注'}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* ECharts Intraday / Small K-line Canvas */}
+        <IntradayPulseChart
+          data={chartData}
+          period={chartPeriod}
+          loading={chartLoading}
+          pulses={chartPulses}
+          activeEventId={activeEvent?.event_id || null}
+          pulseTradeDate={effectiveTradeDate}
+          height={compact ? 256 : 290}
+          onSelectEvent={(eid) => {
+            const found = events.find((e) => e.event_id === eid)
+            if (found) handleSelectEvent(found)
+          }}
+        />
+      </div>
+
+      {/* Below Chart: Pulse History Entries + Constituent Carrier Table */}
+      {!events.length ? (
+        <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+          <span>
+            {data?.tape_minutes > 0
+              ? '当前筛选条件下暂未触发显著宽基放量脉冲（放量 ≥ 1.6x 且波动率标准化动量 ≥ 2.2σ），触发后将自动切换对应指数并在上方走势图标注波段。'
+              : '等待盘中 1 分钟切片采集启动，盘中触发脉冲后将在此以条目形式留存历史脉冲并穿透成分股情绪载体。'}
+          </span>
+        </div>
+      ) : (
+        <div className={`grid gap-3.5 ${compact ? 'xl:grid-cols-12' : 'lg:grid-cols-12'}`}>
+          {/* Pulse History Entries (Click any item to switch chart & carriers) */}
+          <div className={`${compact ? 'xl:col-span-5' : 'lg:col-span-5'} space-y-2`}>
+            <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)] px-0.5">
+              <span className="font-semibold text-[var(--text-secondary)]">
+                脉冲记录（共 {events.length} 条 · 点击切换图示）
+              </span>
+              <span>按时间倒序</span>
+            </div>
+            <div className="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+              {events.map((ev: any, evIdx: number) => {
+                const selected = activeEvent?.event_id === ev.event_id
+                const isLatest = evIdx === 0
+                const isUp = ev.direction === 'up'
+                const sealedCnt = (ev.sealed_carriers || []).length
+                const ldCnt = (ev.limit_down_or_broken || []).length
+                const resCnt = (ev.resilient_carriers || []).length
+                return (
+                  <button
+                    key={ev.event_id}
+                    onClick={() => handleSelectEvent(ev)}
+                    className={`w-full text-left p-2.5 rounded-xl border transition-all space-y-1.5 ${
+                      selected
+                        ? isUp
+                          ? 'border-red-500/50 bg-red-500/[0.06] shadow-xs'
+                          : 'border-emerald-500/50 bg-emerald-500/[0.06] shadow-xs'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 hover:border-[var(--border-strong)]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 tabular-nums">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {isLatest && (
+                          <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--accent)] text-white">
+                            最新
+                          </span>
+                        )}
+                        <span className={`inline-flex items-center gap-0.5 text-xs font-bold ${isUp ? 'text-up' : 'text-down'}`}>
+                          {isUp ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}
+                          {ev.t_start}–{ev.t_end}
+                        </span>
+                        <span className="text-[10px] text-[var(--text-muted)]">{ev.duration_min}m</span>
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded ${confidenceBadgeClass(ev.confidence_level, ev.direction)}`}>
+                          {confidenceLabel(ev.confidence_level)} · {ev.confidence_score}
+                        </span>
+                        {ev.is_opening && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-muted)] text-[var(--text-muted)]">开盘</span>
+                        )}
+                      </div>
+                      <span className={`text-xs font-bold ${isUp ? 'text-up' : 'text-down'}`}>
+                        {fmtPct(ev.lead_wave_pct)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-medium text-[var(--text-primary)] truncate">{ev.style_tag}</span>
+                      <span className="text-[var(--text-muted)] shrink-0 tabular-nums">
+                        均量 {ev.avg_vol_ratio}x · {ev.avg_price_z}σ
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1 tabular-nums">
+                      {(ev.indexes || []).map((p: any) => (
+                        <span
+                          key={p.index_code}
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[10px]"
+                        >
+                          <span className="text-[var(--text-secondary)]">{p.index_name}</span>
+                          <span className={`font-semibold ${isUp ? 'text-up' : 'text-down'}`}>{fmtPct(p.wave_pct)}</span>
+                          <span className="text-[var(--text-faint)]">{p.avg_vol_ratio}x</span>
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center gap-2 text-[10px] text-[var(--text-muted)] pt-0.5">
+                      {isUp ? (
+                        <>
+                          <span className={sealedCnt > 0 ? 'text-up font-semibold' : ''}>
+                            区间封板载体 {sealedCnt} 只
+                          </span>
+                          <span>·</span>
+                          <span>成分样本 {ev.constituent_count || 0}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className={ldCnt > 0 ? 'text-down font-semibold' : ''}>
+                            跌停/炸板 {ldCnt} 只
+                          </span>
+                          <span>·</span>
+                          <span className={resCnt > 0 ? 'text-up font-semibold' : ''}>
+                            逆势抗跌 {resCnt} 只
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
           </div>
 
           {/* Right: Carrier Table for Active Event */}
@@ -481,7 +858,7 @@ export function IndexResonancePanel({
                   该波段下暂无符合此子分类的成分股标的。
                 </div>
               ) : (
-                <div className="overflow-x-auto max-h-[450px] overflow-y-auto">
+                <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
                   <table className="w-full text-xs tabular-nums">
                     <thead className="sticky top-0 bg-[var(--bg-surface)] text-[11px] text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
                       <tr>

@@ -1061,3 +1061,249 @@ def fetch_kline_and_tech(raw_symbol: str, period: str = "day", count: int = 240,
         "bars": bars,
         "tech": tech_summary,
     }
+
+
+def _is_cn_index_tx(tx: str) -> bool:
+    return tx.startswith("sh000") or tx.startswith("sz399")
+
+
+def _extract_qt_meta(qt_node: dict[str, Any], tx: str, fallback_symbol: str) -> dict[str, Any]:
+    arr = qt_node.get(tx) if isinstance(qt_node, dict) else None
+    if not isinstance(arr, list) or len(arr) < 5:
+        return {"name": fallback_symbol, "price": None, "prev_close": None, "pct_chg": None, "quote_time": ""}
+    price = round_num(arr[3], 3)
+    prev_close = round_num(arr[4], 3)
+    pct_chg = round_num(arr[32], 2) if len(arr) > 32 else None
+    if pct_chg is None and price is not None and prev_close and prev_close > 0:
+        pct_chg = round((price / prev_close - 1.0) * 100.0, 2)
+    return {
+        "name": str(arr[1] or fallback_symbol),
+        "price": price,
+        "prev_close": prev_close,
+        "pct_chg": pct_chg,
+        "quote_time": str(arr[30] or "") if len(arr) > 30 else "",
+    }
+
+
+def fetch_intraday_chart(
+    raw_symbol: str,
+    period: str = "min",
+    trade_date: str | None = None,
+    force: bool = False,
+) -> dict[str, Any]:
+    """Fetch 1-minute timeshare (分时) or small-level K-line (m5/m15) for indices & stocks."""
+    sym = str(raw_symbol or "399001.SZ").strip().upper() or "399001.SZ"
+    period = period if period in ("min", "m5", "m15") else "min"
+    tx, market = to_tx_symbol(sym)
+    is_index = _is_cn_index_tx(tx)
+
+    cache_key = f"intraday_chart:{tx}:{period}:{trade_date or 'live'}"
+    ttl = 15.0
+    now = time.monotonic()
+    if not force:
+        with _mem_lock:
+            hit = _mem_cache.get(cache_key)
+            if hit and now - hit[0] < ttl:
+                return hit[1]
+
+    # For historical review dates on monitored broad-base indices, use recorded 1m resonance tape first
+    today_str = datetime.now(CST).strftime("%Y-%m-%d")
+    if period == "min" and trade_date and trade_date != today_str:
+        try:
+            from api import index_resonance
+            if sym in index_resonance.INDEX_BY_TS:
+                frames, _ = index_resonance.load_minute_tape(trade_date)
+                spec = index_resonance.INDEX_BY_TS[sym]
+                points = []
+                prev_amt = 0.0
+                prev_close = None
+                for f in frames:
+                    rec = (f.get("idx") or {}).get(sym)
+                    if not rec or len(rec) < 3:
+                        continue
+                    price = round_num(rec[0], 3)
+                    pct = round_num(rec[1], 2)
+                    amt_yi = float(rec[2] or 0.0)
+                    if price is None:
+                        continue
+                    if prev_close is None and pct is not None and (100.0 + pct) > 1e-6:
+                        prev_close = round(price / (1.0 + pct / 100.0), 3)
+                    amt_delta = round(max(0.0, amt_yi - prev_amt), 4) if points else round(max(0.0, amt_yi), 4)
+                    prev_amt = amt_yi
+                    points.append({
+                        "t": str(f.get("t") or ""),
+                        "price": price,
+                        "avg_price": None,
+                        "pct_chg": pct,
+                        "vol": amt_delta,
+                        "amount": amt_delta,
+                    })
+                if points:
+                    last = points[-1]
+                    result = {
+                        "status": "ok",
+                        "source": "resonance_tape",
+                        "symbol": sym,
+                        "tx_code": tx,
+                        "name": spec["name"],
+                        "is_index": True,
+                        "period": "min",
+                        "trade_date": trade_date,
+                        "prev_close": prev_close,
+                        "price": last["price"],
+                        "pct_chg": last["pct_chg"],
+                        "quote_time": last["t"],
+                        "points": points,
+                        "bars": [],
+                    }
+                    with _mem_lock:
+                        if len(_mem_cache) > 96:
+                            _mem_cache.clear()
+                        _mem_cache[cache_key] = (now, result)
+                    return result
+        except Exception:
+            pass
+
+    if period == "min":
+        try:
+            url = f"https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={tx}"
+            d = json.loads(_http_get(url, _UA, timeout=5.0))
+            node = (d.get("data") or {}).get(tx) or {}
+            meta = _extract_qt_meta(node.get("qt") or {}, tx, sym)
+            min_node = node.get("data") if isinstance(node.get("data"), dict) else {}
+            raw_date = str(min_node.get("date") or "")
+            fmt_date = f"{raw_date[:4]}-{raw_date[4:6]}-{raw_date[6:8]}" if len(raw_date) == 8 else today_str
+            raw_pts = min_node.get("data") or []
+            prev_close = meta["prev_close"]
+
+            points: list[dict[str, Any]] = []
+            prev_vol = 0.0
+            prev_amt = 0.0
+            for line in raw_pts:
+                parts = str(line).split()
+                if len(parts) < 3:
+                    continue
+                hhmm = parts[0]
+                if len(hhmm) != 4:
+                    continue
+                t_str = f"{hhmm[:2]}:{hhmm[2:]}"
+                price = round_num(parts[1], 3)
+                if price is None:
+                    continue
+                cum_vol = float(parts[2]) if parts[2] else 0.0
+                cum_amt = float(parts[3]) if len(parts) > 3 and parts[3] else 0.0
+                vol_delta = max(0.0, cum_vol - prev_vol) if points else max(0.0, cum_vol)
+                amt_delta = max(0.0, cum_amt - prev_amt) if points else max(0.0, cum_amt)
+                prev_vol = cum_vol
+                prev_amt = cum_amt
+
+                avg_price = None
+                if not is_index and cum_vol > 0 and cum_amt > 0:
+                    cand = cum_amt / (cum_vol * 100.0)
+                    if price > 0 and 0.75 * price <= cand <= 1.25 * price:
+                        avg_price = round(cand, 3)
+
+                pct_chg = (
+                    round((price / prev_close - 1.0) * 100.0, 2)
+                    if prev_close and prev_close > 0
+                    else None
+                )
+                points.append({
+                    "t": t_str,
+                    "price": price,
+                    "avg_price": avg_price,
+                    "pct_chg": pct_chg,
+                    "vol": round(vol_delta, 2),
+                    "amount": round(amt_delta / 1e8, 4) if amt_delta > 0 else 0.0,
+                })
+
+            result = {
+                "status": "ok" if points else "unavailable",
+                "source": "tencent_minute",
+                "symbol": sym,
+                "tx_code": tx,
+                "name": meta["name"],
+                "is_index": is_index,
+                "period": "min",
+                "trade_date": fmt_date,
+                "prev_close": prev_close,
+                "price": meta["price"] if meta["price"] is not None else (points[-1]["price"] if points else None),
+                "pct_chg": meta["pct_chg"] if meta["pct_chg"] is not None else (points[-1]["pct_chg"] if points else None),
+                "quote_time": meta["quote_time"] or (points[-1]["t"] if points else ""),
+                "points": points,
+                "bars": [],
+            }
+            if points:
+                with _mem_lock:
+                    if len(_mem_cache) > 96:
+                        _mem_cache.clear()
+                    _mem_cache[cache_key] = (now, result)
+            return result
+        except Exception:
+            return {
+                "status": "unavailable",
+                "source": "tencent_minute",
+                "symbol": sym,
+                "tx_code": tx,
+                "name": sym,
+                "is_index": is_index,
+                "period": "min",
+                "trade_date": trade_date or today_str,
+                "prev_close": None,
+                "price": None,
+                "pct_chg": None,
+                "quote_time": "",
+                "points": [],
+                "bars": [],
+            }
+
+    # Small-level K-line (m5 / m15)
+    count = 96 if period == "m5" else 80
+    bars: list[dict[str, Any]] = []
+    meta = {"name": sym, "price": None, "prev_close": None, "pct_chg": None, "quote_time": ""}
+    try:
+        if market in ("A_SHARE", "BJ_SHARE"):
+            url = f"https://ifzq.gtimg.cn/appstock/app/kline/mkline?param={tx},{period},,{count}"
+            d = json.loads(_http_get(url, _UA, timeout=5.0))
+            node = (d.get("data") or {}).get(tx) or {}
+            meta = _extract_qt_meta(node.get("qt") or {}, tx, sym)
+            raw_bars = node.get(period) or []
+            for row in raw_bars:
+                if len(row) >= 6:
+                    dt_s = str(row[0])
+                    if len(dt_s) == 12:
+                        dt_s = f"{dt_s[:4]}-{dt_s[4:6]}-{dt_s[6:8]} {dt_s[8:10]}:{dt_s[10:12]}"
+                    bars.append({
+                        "date": dt_s,
+                        "open": round_num(row[1], 3),
+                        "close": round_num(row[2], 3),
+                        "high": round_num(row[3], 3),
+                        "low": round_num(row[4], 3),
+                        "vol": round_num(row[5], 2),
+                    })
+    except Exception:
+        pass
+
+    bar_date = bars[-1]["date"][:10] if bars and len(bars[-1]["date"]) >= 10 else (trade_date or today_str)
+    result = {
+        "status": "ok" if bars else "unavailable",
+        "source": "tencent_mkline",
+        "symbol": sym,
+        "tx_code": tx,
+        "name": meta["name"],
+        "is_index": is_index,
+        "period": period,
+        "trade_date": bar_date,
+        "prev_close": meta["prev_close"],
+        "price": meta["price"] if meta["price"] is not None else (bars[-1]["close"] if bars else None),
+        "pct_chg": meta["pct_chg"],
+        "quote_time": meta["quote_time"] or (bars[-1]["date"][11:16] if bars and len(bars[-1]["date"]) >= 16 else ""),
+        "points": [],
+        "bars": bars,
+    }
+    if bars:
+        with _mem_lock:
+            if len(_mem_cache) > 96:
+                _mem_cache.clear()
+            _mem_cache[cache_key] = (now, result)
+    return result

@@ -213,7 +213,13 @@ export function CockpitPage() {
         <section className="grid xl:grid-cols-12 gap-3.5 items-start">
           {/* Left 8 Cols: Index Resonance Pulse Radar */}
           <div className="xl:col-span-8 min-w-0">
-            <IndexResonancePanel mode="intraday" isLive={isLiveSession} autoRefresh={autoRefresh} compact />
+            <IndexResonancePanel
+              mode="intraday"
+              isLive={isLiveSession}
+              autoRefresh={autoRefresh}
+              compact
+              watchlistItems={wlItems}
+            />
           </div>
 
           {/* Right 4 Cols: Mainline Themes/Leaders + Live Watchlist */}
