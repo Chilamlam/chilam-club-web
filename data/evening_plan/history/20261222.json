@@ -1,0 +1,3933 @@
+{
+  "status": "complete",
+  "date": "20261222",
+  "date_display": "2026-12-22",
+  "generated_at": "2026-12-22 18:46:27",
+  "total_candidates": 183,
+  "cycle_and_laws": {
+    "trade_date": "20261222",
+    "weekday": "周二",
+    "gap_days": 1,
+    "current_phase": "冰点期",
+    "recent_phases": [
+      {
+        "date": "20261216",
+        "r12": 0.12121212121212122,
+        "phase": "退潮期"
+      },
+      {
+        "date": "20261217",
+        "r12": 0.2222222222222222,
+        "phase": "分歧期"
+      },
+      {
+        "date": "20261218",
+        "r12": 0.2,
+        "phase": "分歧期"
+      },
+      {
+        "date": "20261221",
+        "r12": 0.075,
+        "phase": "冰点期"
+      },
+      {
+        "date": "20261222",
+        "r12": 0.11688311688311688,
+        "phase": "冰点期"
+      }
+    ],
+    "active_laws": [
+      {
+        "id": "097",
+        "title": "连续冰点观察（#097/#158）",
+        "level": "opportunity",
+        "summary": "连续两日处于本规则的冰点档位。#097 提供了双冰后观察修复的经验，本站尚未验证该条件下的修复概率。"
+      },
+      {
+        "id": "089",
+        "title": "跌停家数升温（#089/#090）",
+        "level": "warning",
+        "summary": "今日全市场跌停达 28 家（前日 16 家），同时记录后续跌停数量与这些股票的次日表现。"
+      }
+    ],
+    "first_board_split_125": {
+      "status": "ok",
+      "prev_date": "20261221",
+      "date": "20261222",
+      "pre_10am": {
+        "label": "10:00前首板（#125）",
+        "base": 33,
+        "promoted": 4,
+        "promo_rate": 0.12121212121212122,
+        "median_pct": -1.6487,
+        "win_rate": 0.42424242424242425,
+        "sample_pct": 33
+      },
+      "post_10am": {
+        "label": "10:00后首板（盘中/午后板）",
+        "base": 44,
+        "promoted": 5,
+        "promo_rate": 0.11363636363636363,
+        "median_pct": -1.1072,
+        "win_rate": 0.38636363636363635,
+        "sample_pct": 44
+      },
+      "promo_rate_spread": 0.007575757575757583,
+      "median_pct_spread": -0.5415000000000001,
+      "verdict": "昨日首板分时溢价对比：10:00前首板 1进2 晋级率 12.1% (4/33) vs 10:00后首板 11.4% (5/44)；次日中位涨幅 -1.65% vs -1.11%",
+      "rule_ref": "#125 十点前涨停"
+    },
+    "mid_tier_diffusion_065": {
+      "status": "ok",
+      "prev_date": "20261221",
+      "date": "20261222",
+      "tier_definition": {
+        "high_tier": "≥4板",
+        "mid_tier": "3~4板",
+        "low_tier": "1~2板"
+      },
+      "mid_n": 6,
+      "promoted_count": 1,
+      "big_loss_count": 1,
+      "big_loss_rate": 0.16666666666666666,
+      "median_pct": -0.45504999999999995,
+      "warning": false,
+      "stocks": [
+        {
+          "code": "002045",
+          "name": "国光电器",
+          "prev_boards": 4,
+          "pct_chg": -9.9932,
+          "promoted": false
+        },
+        {
+          "code": "603578",
+          "name": "三星新材",
+          "prev_boards": 3,
+          "pct_chg": -4.5685,
+          "promoted": false
+        },
+        {
+          "code": "002368",
+          "name": "太极股份",
+          "prev_boards": 3,
+          "pct_chg": 8.381,
+          "promoted": false
+        },
+        {
+          "code": "002724",
+          "name": "海洋王",
+          "prev_boards": 3,
+          "pct_chg": 2.902,
+          "promoted": false
+        },
+        {
+          "code": "002583",
+          "name": "海能达",
+          "prev_boards": 3,
+          "pct_chg": -3.8121,
+          "promoted": false
+        },
+        {
+          "code": "000573",
+          "name": "粤宏远Ａ",
+          "prev_boards": 3,
+          "pct_chg": 10.0358,
+          "promoted": true
+        }
+      ],
+      "verdict": "昨日中位股（3~4板）6 只：今日中位涨幅 -0.46%，跌幅≥5% 的股票 1 只（占比 17%） —— 当前未触发 #065 的亏钱效应扩散观察条件",
+      "rule_ref": "#063/#065 中位股亏钱扩散"
+    }
+  },
+  "pools": {
+    "pool_10am_first": {
+      "pool_key": "pool_10am_first",
+      "title": "⚡ 10:00前换手首板池（#125 × #030）",
+      "rule_ids": [
+        "125",
+        "030",
+        "020"
+      ],
+      "methodology_note": "依据 #125：收盘筛选 09:30~10:00 之间首次封板的换手首板，并保留封板时间、炸板次数与换手。依据 #030，池内另标注小流通市值、低股价标的；这些标签用于分层核对，不代表次日方向。",
+      "next_day_anchor": "次日记录开盘涨幅、09:30~09:45 的换手与分时走势，以及10:00前同题材的相对表现。",
+      "count": 9,
+      "items": [
+        {
+          "code": "603352",
+          "name": "至信股份",
+          "industry": "汽车零部",
+          "first_time": "09:53:07",
+          "limit_times": 1,
+          "close": 22.87,
+          "circ_mv_yi": 10.37,
+          "seal_yi": 0.22,
+          "zbc": 0,
+          "turnover_rate": null,
+          "tags": [
+            "#125 十点前首板",
+            "早盘换手封板",
+            "#030 小市值(<50亿)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000985",
+          "name": "大庆华科",
+          "industry": "炼化及贸",
+          "first_time": "09:41:30",
+          "limit_times": 1,
+          "close": 16.47,
+          "circ_mv_yi": 21.35,
+          "seal_yi": 0.9,
+          "zbc": 1,
+          "turnover_rate": null,
+          "tags": [
+            "#125 十点前首板",
+            "早盘换手封板",
+            "#030 小市值(<50亿)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603677",
+          "name": "奇精机械",
+          "industry": "家电零部",
+          "first_time": "09:33:24",
+          "limit_times": 1,
+          "close": 15.4,
+          "circ_mv_yi": 29.66,
+          "seal_yi": 0.46,
+          "zbc": 1,
+          "turnover_rate": null,
+          "tags": [
+            "#125 十点前首板",
+            "早盘换手封板",
+            "#030 小市值(<50亿)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603178",
+          "name": "圣龙股份",
+          "industry": "汽车零部",
+          "first_time": "09:32:26",
+          "limit_times": 1,
+          "close": 16.62,
+          "circ_mv_yi": 39.29,
+          "seal_yi": 0.61,
+          "zbc": 0,
+          "turnover_rate": 3.64,
+          "tags": [
+            "#125 十点前首板",
+            "早盘换手封板",
+            "#030 小市值(<50亿)"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ]
+        },
+        {
+          "code": "301268",
+          "name": "铭利达",
+          "industry": "通用设备",
+          "first_time": "09:33:21",
+          "limit_times": 1,
+          "close": 11.04,
+          "circ_mv_yi": 40.02,
+          "seal_yi": 0.28,
+          "zbc": 0,
+          "turnover_rate": null,
+          "tags": [
+            "#125 十点前首板",
+            "早盘换手封板",
+            "#030 低价(<12元)",
+            "#030 小市值(<50亿)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002662",
+          "name": "峰璟股份",
+          "industry": "汽车零部",
+          "first_time": "09:42:27",
+          "limit_times": 1,
+          "close": 2.77,
+          "circ_mv_yi": 41.55,
+          "seal_yi": 0.12,
+          "zbc": 1,
+          "turnover_rate": null,
+          "tags": [
+            "#125 十点前首板",
+            "早盘换手封板",
+            "#030 低价(<12元)",
+            "#030 小市值(<50亿)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "003026",
+          "name": "中晶科技",
+          "industry": "半导体",
+          "first_time": "09:36:48",
+          "limit_times": 1,
+          "close": 29.02,
+          "circ_mv_yi": 41.84,
+          "seal_yi": 0.04,
+          "zbc": 4,
+          "turnover_rate": null,
+          "tags": [
+            "#125 十点前首板",
+            "早盘换手封板",
+            "#030 小市值(<50亿)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000908",
+          "name": "石药景峰",
+          "industry": "化学制药",
+          "first_time": "09:31:27",
+          "limit_times": 1,
+          "close": 4.94,
+          "circ_mv_yi": 43.46,
+          "seal_yi": 0.44,
+          "zbc": 0,
+          "turnover_rate": null,
+          "tags": [
+            "#125 十点前首板",
+            "早盘换手封板",
+            "#030 低价(<12元)",
+            "#030 小市值(<50亿)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002101",
+          "name": "广东鸿图",
+          "industry": "汽车零部",
+          "first_time": "09:41:18",
+          "limit_times": 1,
+          "close": 8.01,
+          "circ_mv_yi": 53.04,
+          "seal_yi": 0.41,
+          "zbc": 0,
+          "turnover_rate": null,
+          "tags": [
+            "#125 十点前首板",
+            "早盘换手封板",
+            "#030 低价(<12元)"
+          ],
+          "risks": []
+        }
+      ]
+    },
+    "pool_2b_pk": {
+      "pool_key": "pool_2b_pk",
+      "title": "🐉 换手二板与同身位组（#033 / #049 / #071 / #145）",
+      "rule_ids": [
+        "033",
+        "049",
+        "071",
+        "145",
+        "004"
+      ],
+      "methodology_note": "依据 #033/#071 提取首板之后的二板观察条件；若恰逢周五，可另外记录 #145 提出的周五换手二板样本。对于 ≥3 板同身位组，按 #049 的观察法记录高位、中位和低位开盘表现，以及各自的换手与晋级结果。",
+      "next_day_anchor": "次日按同身位横向记录开盘涨幅、换手、炸板与是否晋级；一字无换手和明显低开分组记录，不混写成一个结果。",
+      "count": 12,
+      "two_board_count": 9,
+      "pk_groups": [
+        {
+          "height": 4,
+          "count": 1,
+          "rule_hint": "当前 4 板只有 1 只归档股票；它是今日该高度的唯一样本，不代表全市场方向。",
+          "stocks": [
+            {
+              "code": "000573",
+              "name": "粤宏远Ａ",
+              "industry": "房地产开",
+              "limit_times": 4,
+              "first_time": "09:25:00",
+              "close": 6.14,
+              "circ_mv_yi": 38.84,
+              "seal_yi": 2.05,
+              "zbc": 0,
+              "turnover_rate": 0.96,
+              "is_turnover_board": false,
+              "tags": [
+                "4连板身位",
+                "#004 一字加速"
+              ],
+              "risks": [
+                "⚠️ 一字板缺换手（#004）"
+              ]
+            }
+          ]
+        },
+        {
+          "height": 3,
+          "count": 2,
+          "rule_hint": "当前 3 板有 2 只同身位股票；次日 09:25~09:35 分别记录两组竞价、封单与成交变化。",
+          "stocks": [
+            {
+              "code": "000796",
+              "name": "凯撒旅业",
+              "industry": "旅游及景",
+              "limit_times": 3,
+              "first_time": "09:30:12",
+              "close": 4.09,
+              "circ_mv_yi": 54.43,
+              "seal_yi": 0.91,
+              "zbc": 1,
+              "turnover_rate": 9.02,
+              "is_turnover_board": true,
+              "tags": [
+                "3连板身位"
+              ],
+              "risks": []
+            },
+            {
+              "code": "603360",
+              "name": "百傲化学",
+              "industry": "农化制品",
+              "limit_times": 3,
+              "first_time": "—",
+              "close": null,
+              "circ_mv_yi": null,
+              "seal_yi": 0.0,
+              "zbc": 0,
+              "turnover_rate": null,
+              "is_turnover_board": true,
+              "tags": [
+                "3连板身位"
+              ],
+              "risks": []
+            }
+          ]
+        }
+      ],
+      "items": [
+        {
+          "code": "000573",
+          "name": "粤宏远Ａ",
+          "industry": "房地产开",
+          "limit_times": 4,
+          "first_time": "09:25:00",
+          "close": 6.14,
+          "circ_mv_yi": 38.84,
+          "seal_yi": 2.05,
+          "zbc": 0,
+          "turnover_rate": 0.96,
+          "is_turnover_board": false,
+          "tags": [
+            "4连板身位",
+            "#004 一字加速"
+          ],
+          "risks": [
+            "⚠️ 一字板缺换手（#004）"
+          ]
+        },
+        {
+          "code": "000796",
+          "name": "凯撒旅业",
+          "industry": "旅游及景",
+          "limit_times": 3,
+          "first_time": "09:30:12",
+          "close": 4.09,
+          "circ_mv_yi": 54.43,
+          "seal_yi": 0.91,
+          "zbc": 1,
+          "turnover_rate": 9.02,
+          "is_turnover_board": true,
+          "tags": [
+            "3连板身位"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603360",
+          "name": "百傲化学",
+          "industry": "农化制品",
+          "limit_times": 3,
+          "first_time": "—",
+          "close": null,
+          "circ_mv_yi": null,
+          "seal_yi": 0.0,
+          "zbc": 0,
+          "turnover_rate": null,
+          "is_turnover_board": true,
+          "tags": [
+            "3连板身位"
+          ],
+          "risks": []
+        },
+        {
+          "code": "605118",
+          "name": "力鼎光电",
+          "industry": "计算机设",
+          "limit_times": 2,
+          "first_time": "09:25:02",
+          "close": 29.29,
+          "circ_mv_yi": 119.76,
+          "seal_yi": 0.07,
+          "zbc": 7,
+          "turnover_rate": null,
+          "is_turnover_board": true,
+          "tags": [
+            "#033/#071 换手二板"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000736",
+          "name": "中交发展",
+          "industry": "房地产服",
+          "limit_times": 2,
+          "first_time": "09:30:00",
+          "close": 4.38,
+          "circ_mv_yi": 32.72,
+          "seal_yi": 2.84,
+          "zbc": 0,
+          "turnover_rate": null,
+          "is_turnover_board": true,
+          "tags": [
+            "#033/#071 换手二板"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603712",
+          "name": "七一二",
+          "industry": "军工电子",
+          "limit_times": 2,
+          "first_time": "09:37:27",
+          "close": 13.82,
+          "circ_mv_yi": 106.69,
+          "seal_yi": 0.29,
+          "zbc": 2,
+          "turnover_rate": 9.88,
+          "is_turnover_board": true,
+          "tags": [
+            "#033/#071 换手二板"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603777",
+          "name": "来伊份",
+          "industry": "休闲食品",
+          "limit_times": 2,
+          "first_time": "10:03:13",
+          "close": 14.51,
+          "circ_mv_yi": 48.52,
+          "seal_yi": 0.33,
+          "zbc": 1,
+          "turnover_rate": null,
+          "is_turnover_board": true,
+          "tags": [
+            "#033/#071 换手二板"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000525",
+          "name": "红太阳",
+          "industry": "农化制品",
+          "limit_times": 2,
+          "first_time": "11:11:30",
+          "close": 6.06,
+          "circ_mv_yi": 67.37,
+          "seal_yi": 0.31,
+          "zbc": 0,
+          "turnover_rate": null,
+          "is_turnover_board": true,
+          "tags": [
+            "#033/#071 换手二板"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603080",
+          "name": "新疆火炬",
+          "industry": "燃气Ⅱ",
+          "limit_times": 2,
+          "first_time": "11:18:48",
+          "close": 36.42,
+          "circ_mv_yi": 51.53,
+          "seal_yi": 0.34,
+          "zbc": 8,
+          "turnover_rate": 17.66,
+          "is_turnover_board": true,
+          "tags": [
+            "#033/#071 换手二板"
+          ],
+          "risks": []
+        },
+        {
+          "code": "001325",
+          "name": "元创股份",
+          "industry": "橡胶",
+          "limit_times": 2,
+          "first_time": "13:06:36",
+          "close": 39.45,
+          "circ_mv_yi": 8.84,
+          "seal_yi": 0.9,
+          "zbc": 6,
+          "turnover_rate": 31.93,
+          "is_turnover_board": true,
+          "tags": [
+            "#033/#071 换手二板"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603293",
+          "name": "埃泰克",
+          "industry": "汽车零部",
+          "limit_times": 2,
+          "first_time": "14:34:16",
+          "close": 33.96,
+          "circ_mv_yi": 12.16,
+          "seal_yi": 0.65,
+          "zbc": 1,
+          "turnover_rate": null,
+          "is_turnover_board": true,
+          "tags": [
+            "#033/#071 换手二板"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002482",
+          "name": "广田集团",
+          "industry": "装修装饰",
+          "limit_times": 2,
+          "first_time": "09:25:00",
+          "close": 1.07,
+          "circ_mv_yi": 40.05,
+          "seal_yi": 0.72,
+          "zbc": 0,
+          "turnover_rate": null,
+          "is_turnover_board": false,
+          "tags": [
+            "#004 一字二板(防断层)"
+          ],
+          "risks": [
+            "⚠️ 一字板缺换手（#004）"
+          ]
+        }
+      ]
+    },
+    "pool_ice_rebound": {
+      "pool_key": "pool_ice_rebound",
+      "title": "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）",
+      "rule_ids": [
+        "080",
+        "118",
+        "035"
+      ],
+      "methodology_note": "依据 #080/#118：提取当日炸板不少于 2 次、收盘仍封回涨停的标的，并同时显示板块内涨停家数。依据 #035：另列近期强势股盘中触板后回落但仍收红的样本；形态只用于分组，不能推断资金属性。",
+      "next_day_anchor": "次日记录集合竞价相对前收的变化、开盘后换手与涨跌结果；明显低开、平开和高开分组核对。",
+      "count": 11,
+      "items": [
+        {
+          "code": "603080",
+          "name": "新疆火炬",
+          "industry": "燃气Ⅱ",
+          "limit_times": 2,
+          "first_time": "11:18:48",
+          "zbc": 8,
+          "sector_zt_count": 1,
+          "close": 36.42,
+          "circ_mv_yi": 51.53,
+          "seal_yi": 0.34,
+          "turnover_rate": 17.66,
+          "pattern_type": "多次炸板回封(板块仅1只涨停)",
+          "tags": [
+            "#080 多次炸板回封（炸8次·板块仅1只涨停）"
+          ],
+          "risks": []
+        },
+        {
+          "code": "605118",
+          "name": "力鼎光电",
+          "industry": "计算机设",
+          "limit_times": 2,
+          "first_time": "09:25:02",
+          "zbc": 7,
+          "sector_zt_count": 1,
+          "close": 29.29,
+          "circ_mv_yi": 119.76,
+          "seal_yi": 0.07,
+          "turnover_rate": null,
+          "pattern_type": "多次炸板回封(板块仅1只涨停)",
+          "tags": [
+            "#080 多次炸板回封（炸7次·板块仅1只涨停）"
+          ],
+          "risks": []
+        },
+        {
+          "code": "001325",
+          "name": "元创股份",
+          "industry": "橡胶",
+          "limit_times": 2,
+          "first_time": "13:06:36",
+          "zbc": 6,
+          "sector_zt_count": 1,
+          "close": 39.45,
+          "circ_mv_yi": 8.84,
+          "seal_yi": 0.9,
+          "turnover_rate": 31.93,
+          "pattern_type": "多次炸板回封(板块仅1只涨停)",
+          "tags": [
+            "#080 多次炸板回封（炸6次·板块仅1只涨停）"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603712",
+          "name": "七一二",
+          "industry": "军工电子",
+          "limit_times": 2,
+          "first_time": "09:37:27",
+          "zbc": 2,
+          "sector_zt_count": 1,
+          "close": 13.82,
+          "circ_mv_yi": 106.69,
+          "seal_yi": 0.29,
+          "turnover_rate": 9.88,
+          "pattern_type": "多次炸板回封(板块仅1只涨停)",
+          "tags": [
+            "#080 多次炸板回封（炸2次·板块仅1只涨停）"
+          ],
+          "risks": []
+        },
+        {
+          "code": "003026",
+          "name": "中晶科技",
+          "industry": "半导体",
+          "limit_times": 1,
+          "first_time": "09:36:48",
+          "zbc": 4,
+          "sector_zt_count": 1,
+          "close": 29.02,
+          "circ_mv_yi": 41.84,
+          "seal_yi": 0.04,
+          "turnover_rate": null,
+          "pattern_type": "多次炸板回封(板块仅1只涨停)",
+          "tags": [
+            "#080 多次炸板回封（炸4次·板块仅1只涨停）"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603069",
+          "name": "海汽集团",
+          "industry": "铁路公路",
+          "limit_times": 1,
+          "first_time": "10:39:18",
+          "zbc": 3,
+          "sector_zt_count": 1,
+          "close": 13.37,
+          "circ_mv_yi": 42.25,
+          "seal_yi": 0.04,
+          "turnover_rate": null,
+          "pattern_type": "多次炸板回封(板块仅1只涨停)",
+          "tags": [
+            "#080 多次炸板回封（炸3次·板块仅1只涨停）"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ]
+        },
+        {
+          "code": "000795",
+          "name": "英洛华",
+          "industry": "金属新材",
+          "limit_times": 1,
+          "first_time": "10:17:36",
+          "zbc": 3,
+          "sector_zt_count": 1,
+          "close": 9.17,
+          "circ_mv_yi": 102.36,
+          "seal_yi": 0.47,
+          "turnover_rate": 7.67,
+          "pattern_type": "多次炸板回封(板块仅1只涨停)",
+          "tags": [
+            "#080 多次炸板回封（炸3次·板块仅1只涨停）"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002642",
+          "name": "荣联科技",
+          "industry": "IT服务Ⅱ",
+          "limit_times": 1,
+          "first_time": "13:17:15",
+          "zbc": 3,
+          "sector_zt_count": 1,
+          "close": 12.93,
+          "circ_mv_yi": 85.54,
+          "seal_yi": 0.47,
+          "turnover_rate": 45.13,
+          "pattern_type": "多次炸板回封(板块仅1只涨停)",
+          "tags": [
+            "#080 多次炸板回封（炸3次·板块仅1只涨停）"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603755",
+          "name": "日辰股份",
+          "industry": "调味发酵",
+          "limit_times": 1,
+          "first_time": "13:52:19",
+          "zbc": 4,
+          "sector_zt_count": 2,
+          "close": 28.4,
+          "circ_mv_yi": 28.01,
+          "seal_yi": 0.04,
+          "turnover_rate": null,
+          "pattern_type": "盘中多次炸板后回封",
+          "tags": [
+            "#118 盘中多次炸板后回封(炸4次)"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ]
+        },
+        {
+          "code": "002368",
+          "name": "太极股份",
+          "industry": "软件服务",
+          "limit_times": 0,
+          "first_time": "盘中触板炸板",
+          "zbc": 1,
+          "sector_zt_count": 0,
+          "close": 17.07,
+          "circ_mv_yi": 106.1,
+          "seal_yi": null,
+          "turnover_rate": 20.42,
+          "pattern_type": "#035 触板炸板(收+8.4%)",
+          "tags": [
+            "#035 冲板回落(+8.4%)",
+            "次日竞价与涨跌待记录"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000678",
+          "name": "襄阳轴承",
+          "industry": "汽车配件",
+          "limit_times": 0,
+          "first_time": "盘中触板炸板",
+          "zbc": 1,
+          "sector_zt_count": 0,
+          "close": 20.05,
+          "circ_mv_yi": 92.15,
+          "seal_yi": null,
+          "turnover_rate": 34.83,
+          "pattern_type": "#035 触板炸板(收+6.6%)",
+          "tags": [
+            "#035 冲板回落(+6.6%)",
+            "次日竞价与涨跌待记录"
+          ],
+          "risks": []
+        }
+      ]
+    },
+    "pool_ma6_pullback": {
+      "pool_key": "pool_ma6_pullback",
+      "title": "📐 高位股回踩 MA6 / MA12 观察池（#128）",
+      "rule_ids": [
+        "128",
+        "087",
+        "107"
+      ],
+      "methodology_note": "依据 #128：作者采用 **MA6 / MA12** 观察强势股回踩后的价格承接。本站只记录收盘价与均线距离、成交变化和后续表现，不把击穿均线解释为特定资金行为，也尚未验证该形态的盈亏比。",
+      "next_day_anchor": "次日记录价格在 MA6 / MA12 附近的停留时间、成交变化和收盘位置；若放量跌破 MA12 后不能重新站回，记为该观察假设未成立。",
+      "count": 30,
+      "items": [
+        {
+          "code": "601579",
+          "name": "会稽山",
+          "industry": "红黄酒",
+          "max_boards": 4,
+          "last_zt_date": "2026-12-10",
+          "close": 24.48,
+          "pct_chg": -2.63,
+          "ma6": 24.6,
+          "ma12": 25.47,
+          "dist_ma6_pct": -0.5,
+          "dist_ma12_pct": -3.88,
+          "circ_mv_yi": 117.37,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-0.5%)",
+          "tags": [
+            "#128 最高4板样本",
+            "贴近MA6(-0.5%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603370",
+          "name": "华新精科",
+          "industry": "电气设备",
+          "max_boards": 4,
+          "last_zt_date": "2026-12-14",
+          "close": 35.13,
+          "pct_chg": -5.56,
+          "ma6": 35.78,
+          "ma12": 31.18,
+          "dist_ma6_pct": -1.82,
+          "dist_ma12_pct": 12.66,
+          "circ_mv_yi": 29.67,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-1.8%)",
+          "tags": [
+            "#128 最高4板样本",
+            "贴近MA6(-1.8%)"
+          ],
+          "risks": [
+            "⚠️ 近5日 3 次长上影（#176）"
+          ]
+        },
+        {
+          "code": "002786",
+          "name": "银宝山新",
+          "industry": "专用机械",
+          "max_boards": 3,
+          "last_zt_date": "2026-12-10",
+          "close": 6.59,
+          "pct_chg": -1.05,
+          "ma6": 6.58,
+          "ma12": 6.79,
+          "dist_ma6_pct": 0.15,
+          "dist_ma12_pct": -2.93,
+          "circ_mv_yi": 32.41,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(+0.2%) / 贴近MA12(-2.9%)",
+          "tags": [
+            "#128 最高3板样本",
+            "贴近MA6(+0.2%)",
+            "贴近MA12(-2.9%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603040",
+          "name": "新坐标",
+          "industry": "汽车配件",
+          "max_boards": 3,
+          "last_zt_date": "2026-12-16",
+          "close": 50.9,
+          "pct_chg": 1.62,
+          "ma6": 51.06,
+          "ma12": 48.69,
+          "dist_ma6_pct": -0.31,
+          "dist_ma12_pct": 4.54,
+          "circ_mv_yi": 100.45,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-0.3%)",
+          "tags": [
+            "#128 最高3板样本",
+            "贴近MA6(-0.3%)"
+          ],
+          "risks": [
+            "⚠️ 近5日 2 次长上影（#176）"
+          ]
+        },
+        {
+          "code": "603316",
+          "name": "诚邦股份",
+          "industry": "建筑工程",
+          "max_boards": 3,
+          "last_zt_date": "2026-12-18",
+          "close": 13.72,
+          "pct_chg": -5.31,
+          "ma6": 13.64,
+          "ma12": 12.42,
+          "dist_ma6_pct": 0.59,
+          "dist_ma12_pct": 10.43,
+          "circ_mv_yi": 36.26,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(+0.6%)",
+          "tags": [
+            "#128 最高3板样本",
+            "贴近MA6(+0.6%)"
+          ],
+          "risks": [
+            "⚠️ 近5日 3 次长上影（#176）"
+          ]
+        },
+        {
+          "code": "001255",
+          "name": "博菲电气",
+          "industry": "电气设备",
+          "max_boards": 3,
+          "last_zt_date": "2026-12-09",
+          "close": 20.41,
+          "pct_chg": -3.49,
+          "ma6": 20.82,
+          "ma12": 24.06,
+          "dist_ma6_pct": -1.97,
+          "dist_ma12_pct": -15.15,
+          "circ_mv_yi": 15.57,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-2.0%)",
+          "tags": [
+            "#128 最高3板样本",
+            "贴近MA6(-2.0%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603191",
+          "name": "望变电气",
+          "industry": "电气设备",
+          "max_boards": 3,
+          "last_zt_date": "2026-12-14",
+          "close": 11.51,
+          "pct_chg": -7.03,
+          "ma6": 12.24,
+          "ma12": 11.7,
+          "dist_ma6_pct": -5.98,
+          "dist_ma12_pct": -1.6,
+          "circ_mv_yi": 37.98,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA12(-1.6%)",
+          "tags": [
+            "#128 最高3板样本",
+            "贴近MA12(-1.6%)"
+          ],
+          "risks": [
+            "⚠️ 近5日 2 次长上影（#176）"
+          ]
+        },
+        {
+          "code": "002660",
+          "name": "茂硕电源",
+          "industry": "电气设备",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-18",
+          "close": 20.07,
+          "pct_chg": -8.84,
+          "ma6": 20.1,
+          "ma12": 19.21,
+          "dist_ma6_pct": -0.16,
+          "dist_ma12_pct": 4.47,
+          "circ_mv_yi": 25.35,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-0.2%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-0.2%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "003039",
+          "name": "顺控发展",
+          "industry": "水务",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-14",
+          "close": 13.34,
+          "pct_chg": -1.11,
+          "ma6": 13.36,
+          "ma12": 12.77,
+          "dist_ma6_pct": -0.16,
+          "dist_ma12_pct": 4.43,
+          "circ_mv_yi": 77.31,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-0.2%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-0.2%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "001306",
+          "name": "夏厦精密",
+          "industry": "机械基件",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-08",
+          "close": 69.52,
+          "pct_chg": 2.78,
+          "ma6": 69.63,
+          "ma12": 67.46,
+          "dist_ma6_pct": -0.17,
+          "dist_ma12_pct": 3.05,
+          "circ_mv_yi": 42.65,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-0.2%) / 贴近MA12(+3.0%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-0.2%)",
+            "贴近MA12(+3.0%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603919",
+          "name": "金徽酒",
+          "industry": "白酒",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-07",
+          "close": 34.88,
+          "pct_chg": -0.9,
+          "ma6": 34.78,
+          "ma12": 36.0,
+          "dist_ma6_pct": 0.28,
+          "dist_ma12_pct": -3.11,
+          "circ_mv_yi": 89.68,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(+0.3%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(+0.3%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600749",
+          "name": "西藏旅游",
+          "industry": "旅游景点",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-10",
+          "close": 36.18,
+          "pct_chg": -3.58,
+          "ma6": 36.3,
+          "ma12": null,
+          "dist_ma6_pct": -0.32,
+          "dist_ma12_pct": null,
+          "circ_mv_yi": 25.8,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-0.3%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-0.3%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603166",
+          "name": "福达股份",
+          "industry": "汽车配件",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-11",
+          "close": 21.59,
+          "pct_chg": -0.3,
+          "ma6": 21.45,
+          "ma12": 20.16,
+          "dist_ma6_pct": 0.63,
+          "dist_ma12_pct": 7.1,
+          "circ_mv_yi": 86.77,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(+0.6%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(+0.6%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600712",
+          "name": "南宁百货",
+          "industry": "百货",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-15",
+          "close": 32.61,
+          "pct_chg": -4.65,
+          "ma6": 32.84,
+          "ma12": 31.09,
+          "dist_ma6_pct": -0.71,
+          "dist_ma12_pct": 4.89,
+          "circ_mv_yi": 27.63,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-0.7%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-0.7%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002164",
+          "name": "宁波东力",
+          "industry": "机械基件",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-09",
+          "close": 78.86,
+          "pct_chg": -1.92,
+          "ma6": 79.6,
+          "ma12": 80.54,
+          "dist_ma6_pct": -0.93,
+          "dist_ma12_pct": -2.09,
+          "circ_mv_yi": 119.94,
+          "turnover_rate": 13.37,
+          "support_anchor": "贴近MA6(-0.9%) / 贴近MA12(-2.1%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-0.9%)",
+            "贴近MA12(-2.1%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600396",
+          "name": "华电辽能",
+          "industry": "火力发电",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-18",
+          "close": 61.85,
+          "pct_chg": -4.94,
+          "ma6": 62.56,
+          "ma12": null,
+          "dist_ma6_pct": -1.14,
+          "dist_ma12_pct": null,
+          "circ_mv_yi": 138.73,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-1.1%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-1.1%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000978",
+          "name": "桂林旅游",
+          "industry": "旅游景点",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-11",
+          "close": 19.42,
+          "pct_chg": -3.88,
+          "ma6": 19.66,
+          "ma12": 20.12,
+          "dist_ma6_pct": -1.22,
+          "dist_ma12_pct": -3.44,
+          "circ_mv_yi": 29.02,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-1.2%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-1.2%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002868",
+          "name": "绿康生化",
+          "industry": "农业综合",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-10",
+          "close": 29.53,
+          "pct_chg": -3.02,
+          "ma6": 29.92,
+          "ma12": 29.55,
+          "dist_ma6_pct": -1.31,
+          "dist_ma12_pct": -0.07,
+          "circ_mv_yi": 23.1,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-1.3%) / 贴近MA12(-0.1%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-1.3%)",
+            "贴近MA12(-0.1%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "001230",
+          "name": "劲旅环境",
+          "industry": "环境保护",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-14",
+          "close": 25.77,
+          "pct_chg": -2.97,
+          "ma6": 26.14,
+          "ma12": null,
+          "dist_ma6_pct": -1.41,
+          "dist_ma12_pct": null,
+          "circ_mv_yi": 15.9,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-1.4%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-1.4%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603273",
+          "name": "天元智能",
+          "industry": "专用机械",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-08",
+          "close": 13.69,
+          "pct_chg": -2.31,
+          "ma6": 13.92,
+          "ma12": 14.25,
+          "dist_ma6_pct": -1.63,
+          "dist_ma12_pct": -3.91,
+          "circ_mv_yi": 28.95,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-1.6%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-1.6%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603112",
+          "name": "华翔股份",
+          "industry": "机械基件",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-11",
+          "close": 27.62,
+          "pct_chg": -1.76,
+          "ma6": 27.13,
+          "ma12": 25.16,
+          "dist_ma6_pct": 1.82,
+          "dist_ma12_pct": 9.8,
+          "circ_mv_yi": 128.63,
+          "turnover_rate": 6.15,
+          "support_anchor": "贴近MA6(+1.8%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(+1.8%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600658",
+          "name": "电子城",
+          "industry": "园区开发",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-18",
+          "close": 27.71,
+          "pct_chg": -8.37,
+          "ma6": 28.31,
+          "ma12": null,
+          "dist_ma6_pct": -2.1,
+          "dist_ma12_pct": null,
+          "circ_mv_yi": 45.3,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-2.1%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-2.1%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000030",
+          "name": "富奥股份",
+          "industry": "汽车配件",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-11",
+          "close": 16.47,
+          "pct_chg": -2.34,
+          "ma6": 16.85,
+          "ma12": null,
+          "dist_ma6_pct": -2.26,
+          "dist_ma12_pct": null,
+          "circ_mv_yi": 62.66,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(-2.3%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(-2.3%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000812",
+          "name": "陕西金叶",
+          "industry": "广告包装",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-11",
+          "close": 28.17,
+          "pct_chg": -3.08,
+          "ma6": 29.01,
+          "ma12": 28.25,
+          "dist_ma6_pct": -2.88,
+          "dist_ma12_pct": -0.26,
+          "circ_mv_yi": 28.51,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA12(-0.3%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA12(-0.3%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603728",
+          "name": "鸣志电器",
+          "industry": "电气设备",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-17",
+          "close": 84.69,
+          "pct_chg": 0.46,
+          "ma6": 82.18,
+          "ma12": 75.45,
+          "dist_ma6_pct": 3.05,
+          "dist_ma12_pct": 12.24,
+          "circ_mv_yi": 267.67,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA6(+3.1%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA6(+3.1%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "605011",
+          "name": "杭州热电",
+          "industry": "供气供热",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-14",
+          "close": 17.66,
+          "pct_chg": -5.75,
+          "ma6": 18.47,
+          "ma12": 17.17,
+          "dist_ma6_pct": -4.37,
+          "dist_ma12_pct": 2.85,
+          "circ_mv_yi": 67.58,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA12(+2.9%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA12(+2.9%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603203",
+          "name": "快克智能",
+          "industry": "专用机械",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-15",
+          "close": 159.81,
+          "pct_chg": -5.41,
+          "ma6": 167.12,
+          "ma12": 161.83,
+          "dist_ma6_pct": -4.37,
+          "dist_ma12_pct": -1.24,
+          "circ_mv_yi": 124.39,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA12(-1.2%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA12(-1.2%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "605366",
+          "name": "宏柏新材",
+          "industry": "化工原料",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-10",
+          "close": 14.51,
+          "pct_chg": -3.22,
+          "ma6": 15.18,
+          "ma12": 14.54,
+          "dist_ma6_pct": -4.41,
+          "dist_ma12_pct": -0.2,
+          "circ_mv_yi": 58.12,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA12(-0.2%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA12(-0.2%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "001212",
+          "name": "中旗新材",
+          "industry": "其他建材",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-15",
+          "close": 52.51,
+          "pct_chg": -5.5,
+          "ma6": 55.61,
+          "ma12": 51.14,
+          "dist_ma6_pct": -5.57,
+          "dist_ma12_pct": 2.69,
+          "circ_mv_yi": 50.9,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA12(+2.7%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA12(+2.7%)"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002133",
+          "name": "广宇集团",
+          "industry": "全国地产",
+          "max_boards": 2,
+          "last_zt_date": "2026-12-16",
+          "close": 7.8,
+          "pct_chg": -7.81,
+          "ma6": 8.56,
+          "ma12": 7.98,
+          "dist_ma6_pct": -8.82,
+          "dist_ma12_pct": -2.24,
+          "circ_mv_yi": 18.17,
+          "turnover_rate": null,
+          "support_anchor": "贴近MA12(-2.2%)",
+          "tags": [
+            "#128 最高2板样本",
+            "贴近MA12(-2.2%)"
+          ],
+          "risks": []
+        }
+      ]
+    },
+    "pool_rubbing_breakout": {
+      "pool_key": "pool_rubbing_breakout",
+      "title": "🌀 长影线组合与突破回踩池（#169 / #139 / #172）",
+      "rule_ids": [
+        "169",
+        "139",
+        "172",
+        "087"
+      ],
+      "methodology_note": "依据 #169 提取前日长上影、今日长下影的形态组合；形态本身不说明资金属性或后续方向。依据 #139/#172 提取新高或高 RPS 股回踩 MA6/MA12 的观察条件；本站尚未验证与突破日买入的盈亏比差异。",
+      "next_day_anchor": "次日记录长影线组合能否站回前日上影线区间，以及突破回踩标的在 MA6/MA12 附近的成交与收盘位置。",
+      "count": 104,
+      "items": [
+        {
+          "code": "003033",
+          "name": "征和工业",
+          "industry": "汽车配件",
+          "pattern": "#172 突破回踩（RPS50=93.6）",
+          "close": 95.56,
+          "pct_chg": 2.18,
+          "ma6": 95.57,
+          "ma12": 91.99,
+          "dist_ma6_pct": -0.01,
+          "dist_ma12_pct": 3.88,
+          "circ_mv_yi": 71.2,
+          "turnover_rate": 5.49,
+          "tags": [
+            "#172 突破回踩MA6(-0.0%)",
+            "RPS50=93.6"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000415",
+          "name": "渤海租赁",
+          "industry": "多元金融",
+          "pattern": "#172 突破回踩（RPS50=95.32）",
+          "close": 4.83,
+          "pct_chg": 0.84,
+          "ma6": 4.83,
+          "ma12": 4.78,
+          "dist_ma6_pct": 0.03,
+          "dist_ma12_pct": 1.03,
+          "circ_mv_yi": 260.48,
+          "turnover_rate": 1.0,
+          "tags": [
+            "#172 突破回踩MA6(+0.0%)",
+            "RPS50=95.32"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600267",
+          "name": "海正药业",
+          "industry": "化学制药",
+          "pattern": "#172 突破回踩（RPS50=91.48）",
+          "close": 92.65,
+          "pct_chg": 0.24,
+          "ma6": 92.59,
+          "ma12": 92.72,
+          "dist_ma6_pct": 0.07,
+          "dist_ma12_pct": -0.07,
+          "circ_mv_yi": 148.95,
+          "turnover_rate": 1.43,
+          "tags": [
+            "#172 突破回踩MA6(+0.1%)",
+            "RPS50=91.48"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601169",
+          "name": "北京银行",
+          "industry": "银行",
+          "pattern": "#172 突破回踩（RPS50=90.96）",
+          "close": 31.85,
+          "pct_chg": 0.83,
+          "ma6": 31.83,
+          "ma12": 32.08,
+          "dist_ma6_pct": 0.08,
+          "dist_ma12_pct": -0.7,
+          "circ_mv_yi": 1291.84,
+          "turnover_rate": 0.74,
+          "tags": [
+            "#172 突破回踩MA6(+0.1%)",
+            "RPS50=90.96"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600025",
+          "name": "华能水电",
+          "industry": "水力发电",
+          "pattern": "#172 突破回踩（RPS50=94.16）",
+          "close": 14.58,
+          "pct_chg": 2.3,
+          "ma6": 14.59,
+          "ma12": 14.61,
+          "dist_ma6_pct": -0.09,
+          "dist_ma12_pct": -0.24,
+          "circ_mv_yi": 2155.62,
+          "turnover_rate": 0.14,
+          "tags": [
+            "#172 突破回踩MA6(-0.1%)",
+            "RPS50=94.16"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002832",
+          "name": "比音勒芬",
+          "industry": "服饰",
+          "pattern": "#172 突破回踩（RPS50=96.09）",
+          "close": 191.42,
+          "pct_chg": -0.84,
+          "ma6": 191.62,
+          "ma12": 188.13,
+          "dist_ma6_pct": -0.1,
+          "dist_ma12_pct": 1.74,
+          "circ_mv_yi": 123.16,
+          "turnover_rate": 2.0,
+          "tags": [
+            "#172 突破回踩MA6(-0.1%)",
+            "RPS50=96.09"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600583",
+          "name": "海油工程",
+          "industry": "石油开采",
+          "pattern": "#172 突破回踩（RPS50=93.77）",
+          "close": 169.63,
+          "pct_chg": -1.74,
+          "ma6": 169.82,
+          "ma12": 166.74,
+          "dist_ma6_pct": -0.11,
+          "dist_ma12_pct": 1.73,
+          "circ_mv_yi": 324.09,
+          "turnover_rate": 0.97,
+          "tags": [
+            "#172 突破回踩MA6(-0.1%)",
+            "RPS50=93.77"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601000",
+          "name": "唐山港",
+          "industry": "港口",
+          "pattern": "#172 突破回踩（RPS50=89.57）",
+          "close": 38.97,
+          "pct_chg": 0.39,
+          "ma6": 39.03,
+          "ma12": 39.01,
+          "dist_ma6_pct": -0.16,
+          "dist_ma12_pct": -0.11,
+          "circ_mv_yi": 306.37,
+          "turnover_rate": 0.53,
+          "tags": [
+            "#172 突破回踩MA6(-0.2%)",
+            "RPS50=89.57"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600919",
+          "name": "江苏银行",
+          "industry": "银行",
+          "pattern": "#172 突破回踩（RPS50=90.22）",
+          "close": 22.88,
+          "pct_chg": 1.59,
+          "ma6": 22.92,
+          "ma12": 23.1,
+          "dist_ma6_pct": -0.16,
+          "dist_ma12_pct": -0.94,
+          "circ_mv_yi": 2459.08,
+          "turnover_rate": 0.49,
+          "tags": [
+            "#172 突破回踩MA6(-0.2%)",
+            "RPS50=90.22"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600887",
+          "name": "伊利股份",
+          "industry": "乳制品",
+          "pattern": "#172 突破回踩（RPS50=96.87）",
+          "close": 3236.83,
+          "pct_chg": 0.83,
+          "ma6": 3230.8,
+          "ma12": 3246.56,
+          "dist_ma6_pct": 0.19,
+          "dist_ma12_pct": -0.3,
+          "circ_mv_yi": 2138.05,
+          "turnover_rate": 0.72,
+          "tags": [
+            "#172 突破回踩MA6(+0.2%)",
+            "RPS50=96.87"
+          ],
+          "risks": []
+        },
+        {
+          "code": "300012",
+          "name": "华测检测",
+          "industry": "电器仪表",
+          "pattern": "#172 突破回踩（RPS50=94.34）",
+          "close": 332.75,
+          "pct_chg": 0.24,
+          "ma6": 333.42,
+          "ma12": 331.49,
+          "dist_ma6_pct": -0.2,
+          "dist_ma12_pct": 0.38,
+          "circ_mv_yi": 236.41,
+          "turnover_rate": 1.28,
+          "tags": [
+            "#172 突破回踩MA6(-0.2%)",
+            "RPS50=94.34"
+          ],
+          "risks": []
+        },
+        {
+          "code": "688696",
+          "name": "极米科技",
+          "industry": "家用电器",
+          "pattern": "#172 突破回踩（RPS50=98.96）",
+          "close": 176.25,
+          "pct_chg": 2.08,
+          "ma6": 175.85,
+          "ma12": 174.76,
+          "dist_ma6_pct": 0.22,
+          "dist_ma12_pct": 0.85,
+          "circ_mv_yi": 84.52,
+          "turnover_rate": 2.11,
+          "tags": [
+            "#172 突破回踩MA6(+0.2%)",
+            "RPS50=98.96"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002293",
+          "name": "罗莱生活",
+          "industry": "纺织",
+          "pattern": "#172 突破回踩（RPS50=94.94）",
+          "close": 139.26,
+          "pct_chg": 0.89,
+          "ma6": 139.59,
+          "ma12": 138.31,
+          "dist_ma6_pct": -0.23,
+          "dist_ma12_pct": 0.69,
+          "circ_mv_yi": 112.38,
+          "turnover_rate": 1.38,
+          "tags": [
+            "#172 突破回踩MA6(-0.2%)",
+            "RPS50=94.94"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002727",
+          "name": "一心堂",
+          "industry": "医药商业",
+          "pattern": "#172 突破回踩（RPS50=96.0）",
+          "close": 33.96,
+          "pct_chg": 1.22,
+          "ma6": 33.88,
+          "ma12": 33.63,
+          "dist_ma6_pct": 0.25,
+          "dist_ma12_pct": 0.99,
+          "circ_mv_yi": 56.12,
+          "turnover_rate": 2.81,
+          "tags": [
+            "#172 突破回踩MA6(+0.2%)",
+            "RPS50=96.0"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600018",
+          "name": "上港集团",
+          "industry": "港口",
+          "pattern": "#172 突破回踩（RPS50=90.51）",
+          "close": 10.43,
+          "pct_chg": 0.85,
+          "ma6": 10.4,
+          "ma12": 10.42,
+          "dist_ma6_pct": 0.25,
+          "dist_ma12_pct": 0.13,
+          "circ_mv_yi": 1385.06,
+          "turnover_rate": 0.16,
+          "tags": [
+            "#172 突破回踩MA6(+0.3%)",
+            "RPS50=90.51"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603233",
+          "name": "大参林",
+          "industry": "医药商业",
+          "pattern": "#172 突破回踩（RPS50=97.48）",
+          "close": 78.02,
+          "pct_chg": 1.42,
+          "ma6": 77.82,
+          "ma12": 77.5,
+          "dist_ma6_pct": 0.26,
+          "dist_ma12_pct": 0.67,
+          "circ_mv_yi": 278.31,
+          "turnover_rate": 0.77,
+          "tags": [
+            "#172 突破回踩MA6(+0.3%)",
+            "RPS50=97.48"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601398",
+          "name": "工商银行",
+          "industry": "银行",
+          "pattern": "#172 突破回踩（RPS50=87.01）",
+          "close": 22.7,
+          "pct_chg": 1.28,
+          "ma6": 22.63,
+          "ma12": 22.88,
+          "dist_ma6_pct": 0.29,
+          "dist_ma12_pct": -0.81,
+          "circ_mv_yi": 23537.15,
+          "turnover_rate": 0.13,
+          "tags": [
+            "#172 突破回踩MA6(+0.3%)",
+            "RPS50=87.01"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600900",
+          "name": "长江电力",
+          "industry": "水力发电",
+          "pattern": "#172 突破回踩（RPS50=87.16）",
+          "close": 119.12,
+          "pct_chg": 1.56,
+          "ma6": 118.77,
+          "ma12": 119.06,
+          "dist_ma6_pct": 0.29,
+          "dist_ma12_pct": 0.05,
+          "circ_mv_yi": 7472.59,
+          "turnover_rate": 0.51,
+          "tags": [
+            "#172 突破回踩MA6(+0.3%)",
+            "RPS50=87.16"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600710",
+          "name": "苏美达",
+          "industry": "商贸代理",
+          "pattern": "#172 突破回踩（RPS50=91.73）",
+          "close": 95.38,
+          "pct_chg": 1.0,
+          "ma6": 95.67,
+          "ma12": 94.7,
+          "dist_ma6_pct": -0.3,
+          "dist_ma12_pct": 0.71,
+          "circ_mv_yi": 158.77,
+          "turnover_rate": 0.4,
+          "tags": [
+            "#172 突破回踩MA6(-0.3%)",
+            "RPS50=91.73"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600642",
+          "name": "申能股份",
+          "industry": "火力发电",
+          "pattern": "#172 突破回踩（RPS50=90.09）",
+          "close": 119.49,
+          "pct_chg": 0.3,
+          "ma6": 119.87,
+          "ma12": 119.17,
+          "dist_ma6_pct": -0.32,
+          "dist_ma12_pct": 0.27,
+          "circ_mv_yi": 484.51,
+          "turnover_rate": 0.23,
+          "tags": [
+            "#172 突破回踩MA6(-0.3%)",
+            "RPS50=90.09"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600968",
+          "name": "海油发展",
+          "industry": "石油开采",
+          "pattern": "#172 突破回踩（RPS50=94.43）",
+          "close": 5.37,
+          "pct_chg": 0.67,
+          "ma6": 5.36,
+          "ma12": 5.38,
+          "dist_ma6_pct": 0.33,
+          "dist_ma12_pct": -0.07,
+          "circ_mv_yi": 458.45,
+          "turnover_rate": 0.19,
+          "tags": [
+            "#172 突破回踩MA6(+0.3%)",
+            "RPS50=94.43"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601900",
+          "name": "南方传媒",
+          "industry": "出版业",
+          "pattern": "#172 突破回踩（RPS50=95.95）",
+          "close": 22.13,
+          "pct_chg": -0.06,
+          "ma6": 22.06,
+          "ma12": 21.52,
+          "dist_ma6_pct": 0.33,
+          "dist_ma12_pct": 2.86,
+          "circ_mv_yi": 140.94,
+          "turnover_rate": 0.88,
+          "tags": [
+            "#172 突破回踩MA6(+0.3%)",
+            "RPS50=95.95"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603868",
+          "name": "飞科电器",
+          "industry": "家用电器",
+          "pattern": "#172 突破回踩（RPS50=95.8）",
+          "close": 50.35,
+          "pct_chg": 0.21,
+          "ma6": 50.52,
+          "ma12": 50.2,
+          "dist_ma6_pct": -0.35,
+          "dist_ma12_pct": 0.29,
+          "circ_mv_yi": 165.44,
+          "turnover_rate": 0.21,
+          "tags": [
+            "#172 突破回踩MA6(-0.3%)",
+            "RPS50=95.8"
+          ],
+          "risks": []
+        },
+        {
+          "code": "300977",
+          "name": "深圳瑞捷",
+          "industry": "建筑工程",
+          "pattern": "#172 突破回踩（RPS50=94.4）",
+          "close": 78.37,
+          "pct_chg": -1.3,
+          "ma6": 78.64,
+          "ma12": 71.67,
+          "dist_ma6_pct": -0.35,
+          "dist_ma12_pct": 9.34,
+          "circ_mv_yi": 21.06,
+          "turnover_rate": 6.99,
+          "tags": [
+            "#172 突破回踩MA6(-0.3%)",
+            "RPS50=94.4"
+          ],
+          "risks": []
+        },
+        {
+          "code": "605488",
+          "name": "福莱新材",
+          "industry": "塑料",
+          "pattern": "#172 突破回踩（RPS50=99.93）",
+          "close": 118.64,
+          "pct_chg": -1.82,
+          "ma6": 118.22,
+          "ma12": 112.58,
+          "dist_ma6_pct": 0.36,
+          "dist_ma12_pct": 5.38,
+          "circ_mv_yi": 161.06,
+          "turnover_rate": 14.34,
+          "tags": [
+            "#172 突破回踩MA6(+0.4%)",
+            "RPS50=99.93"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002003",
+          "name": "伟星股份",
+          "industry": "服饰",
+          "pattern": "#172 突破回踩（RPS50=94.11）",
+          "close": 358.06,
+          "pct_chg": 0.77,
+          "ma6": 359.37,
+          "ma12": 361.26,
+          "dist_ma6_pct": -0.37,
+          "dist_ma12_pct": -0.89,
+          "circ_mv_yi": 135.84,
+          "turnover_rate": 1.06,
+          "tags": [
+            "#172 突破回踩MA6(-0.4%)",
+            "RPS50=94.11"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600872",
+          "name": "中炬高新",
+          "industry": "食品",
+          "pattern": "#172 突破回踩（RPS50=93.91）",
+          "close": 242.95,
+          "pct_chg": 1.36,
+          "ma6": 243.85,
+          "ma12": 244.23,
+          "dist_ma6_pct": -0.37,
+          "dist_ma12_pct": -0.53,
+          "circ_mv_yi": 155.51,
+          "turnover_rate": 1.12,
+          "tags": [
+            "#172 突破回踩MA6(-0.4%)",
+            "RPS50=93.91"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603889",
+          "name": "新澳股份",
+          "industry": "纺织",
+          "pattern": "#172 突破回踩（RPS50=95.37）",
+          "close": 76.8,
+          "pct_chg": -0.81,
+          "ma6": 77.1,
+          "ma12": 74.47,
+          "dist_ma6_pct": -0.38,
+          "dist_ma12_pct": 3.14,
+          "circ_mv_yi": 69.95,
+          "turnover_rate": 0.83,
+          "tags": [
+            "#172 突破回踩MA6(-0.4%)",
+            "RPS50=95.37"
+          ],
+          "risks": []
+        },
+        {
+          "code": "003032",
+          "name": "传智教育",
+          "industry": "文教休闲",
+          "pattern": "#172 突破回踩（RPS50=91.42）",
+          "close": 9.75,
+          "pct_chg": -3.77,
+          "ma6": 9.79,
+          "ma12": 9.48,
+          "dist_ma6_pct": -0.41,
+          "dist_ma12_pct": 2.89,
+          "circ_mv_yi": 27.62,
+          "turnover_rate": 9.15,
+          "tags": [
+            "#172 突破回踩MA6(-0.4%)",
+            "RPS50=91.42"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002867",
+          "name": "周大生",
+          "industry": "服饰",
+          "pattern": "#172 突破回踩（RPS50=97.98）",
+          "close": 45.17,
+          "pct_chg": 1.06,
+          "ma6": 44.99,
+          "ma12": 44.99,
+          "dist_ma6_pct": 0.42,
+          "dist_ma12_pct": 0.42,
+          "circ_mv_yi": 143.53,
+          "turnover_rate": 0.73,
+          "tags": [
+            "#172 突破回踩MA6(+0.4%)",
+            "RPS50=97.98"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601838",
+          "name": "成都银行",
+          "industry": "银行",
+          "pattern": "#172 突破回踩（RPS50=90.31）",
+          "close": 31.84,
+          "pct_chg": 1.36,
+          "ma6": 31.7,
+          "ma12": 32.0,
+          "dist_ma6_pct": 0.43,
+          "dist_ma12_pct": -0.49,
+          "circ_mv_yi": 882.87,
+          "turnover_rate": 0.46,
+          "tags": [
+            "#172 突破回踩MA6(+0.4%)",
+            "RPS50=90.31"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600233",
+          "name": "圆通速递",
+          "industry": "仓储物流",
+          "pattern": "#172 突破回踩（RPS50=87.73）",
+          "close": 107.45,
+          "pct_chg": 1.76,
+          "ma6": 107.92,
+          "ma12": 108.89,
+          "dist_ma6_pct": -0.44,
+          "dist_ma12_pct": -1.32,
+          "circ_mv_yi": 651.82,
+          "turnover_rate": 0.36,
+          "tags": [
+            "#172 突破回踩MA6(-0.4%)",
+            "RPS50=87.73"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600060",
+          "name": "海信视像",
+          "industry": "家用电器",
+          "pattern": "#172 突破回踩（RPS50=91.12）",
+          "close": 206.94,
+          "pct_chg": 2.55,
+          "ma6": 206.04,
+          "ma12": 205.7,
+          "dist_ma6_pct": 0.44,
+          "dist_ma12_pct": 0.6,
+          "circ_mv_yi": 387.71,
+          "turnover_rate": 0.97,
+          "tags": [
+            "#172 突破回踩MA6(+0.4%)",
+            "RPS50=91.12"
+          ],
+          "risks": []
+        },
+        {
+          "code": "688018",
+          "name": "乐鑫科技",
+          "industry": "半导体",
+          "pattern": "#172 突破回踩（RPS50=99.44）",
+          "close": 478.55,
+          "pct_chg": -2.02,
+          "ma6": 476.38,
+          "ma12": 454.68,
+          "dist_ma6_pct": 0.45,
+          "dist_ma12_pct": 5.25,
+          "circ_mv_yi": 397.28,
+          "turnover_rate": 2.82,
+          "tags": [
+            "#172 突破回踩MA6(+0.5%)",
+            "RPS50=99.44"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603317",
+          "name": "天味食品",
+          "industry": "食品",
+          "pattern": "#172 突破回踩（RPS50=97.1）",
+          "close": 44.19,
+          "pct_chg": 1.88,
+          "ma6": 43.98,
+          "ma12": 43.47,
+          "dist_ma6_pct": 0.48,
+          "dist_ma12_pct": 1.64,
+          "circ_mv_yi": 166.64,
+          "turnover_rate": 0.65,
+          "tags": [
+            "#172 突破回踩MA6(+0.5%)",
+            "RPS50=97.1"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002322",
+          "name": "理工能科",
+          "industry": "软件服务",
+          "pattern": "#172 突破回踩（RPS50=88.43）",
+          "close": 85.66,
+          "pct_chg": 0.51,
+          "ma6": 85.2,
+          "ma12": 83.83,
+          "dist_ma6_pct": 0.54,
+          "dist_ma12_pct": 2.18,
+          "circ_mv_yi": 48.67,
+          "turnover_rate": 2.21,
+          "tags": [
+            "#172 突破回踩MA6(+0.5%)",
+            "RPS50=88.43"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603587",
+          "name": "地素时尚",
+          "industry": "服饰",
+          "pattern": "#172 突破回踩（RPS50=97.51）",
+          "close": 15.77,
+          "pct_chg": -0.32,
+          "ma6": 15.86,
+          "ma12": 15.84,
+          "dist_ma6_pct": -0.55,
+          "dist_ma12_pct": -0.41,
+          "circ_mv_yi": 74.55,
+          "turnover_rate": 0.51,
+          "tags": [
+            "#172 突破回踩MA6(-0.5%)",
+            "RPS50=97.51"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603129",
+          "name": "春风动力",
+          "industry": "摩托车",
+          "pattern": "#172 突破回踩（RPS50=96.78）",
+          "close": 378.81,
+          "pct_chg": 0.44,
+          "ma6": 376.72,
+          "ma12": 363.53,
+          "dist_ma6_pct": 0.55,
+          "dist_ma12_pct": 4.2,
+          "circ_mv_yi": 520.64,
+          "turnover_rate": 0.62,
+          "tags": [
+            "#172 突破回踩MA6(+0.6%)",
+            "RPS50=96.78"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603337",
+          "name": "杰克科技",
+          "industry": "纺织机械",
+          "pattern": "#172 突破回踩（RPS50=97.17）",
+          "close": 108.12,
+          "pct_chg": -1.02,
+          "ma6": 107.52,
+          "ma12": 101.68,
+          "dist_ma6_pct": 0.56,
+          "dist_ma12_pct": 6.33,
+          "circ_mv_yi": 204.78,
+          "turnover_rate": 2.18,
+          "tags": [
+            "#172 突破回踩MA6(+0.6%)",
+            "RPS50=97.17"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000333",
+          "name": "美的集团",
+          "industry": "家用电器",
+          "pattern": "#172 突破回踩（RPS50=93.8）",
+          "close": 93.7,
+          "pct_chg": 1.74,
+          "ma6": 93.16,
+          "ma12": 93.2,
+          "dist_ma6_pct": 0.59,
+          "dist_ma12_pct": 0.54,
+          "circ_mv_yi": 6314.3,
+          "turnover_rate": 0.32,
+          "tags": [
+            "#172 突破回踩MA6(+0.6%)",
+            "RPS50=93.8"
+          ],
+          "risks": []
+        },
+        {
+          "code": "300504",
+          "name": "天邑股份",
+          "industry": "通信设备",
+          "pattern": "#172 突破回踩（RPS50=93.32）",
+          "close": 19.5,
+          "pct_chg": -2.73,
+          "ma6": 19.62,
+          "ma12": 19.12,
+          "dist_ma6_pct": -0.59,
+          "dist_ma12_pct": 1.98,
+          "circ_mv_yi": 39.99,
+          "turnover_rate": 5.76,
+          "tags": [
+            "#172 突破回踩MA6(-0.6%)",
+            "RPS50=93.32"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601156",
+          "name": "东航物流",
+          "industry": "仓储物流",
+          "pattern": "#172 突破回踩（RPS50=94.29）",
+          "close": 24.22,
+          "pct_chg": 0.33,
+          "ma6": 24.37,
+          "ma12": 24.13,
+          "dist_ma6_pct": -0.61,
+          "dist_ma12_pct": 0.36,
+          "circ_mv_yi": 198.08,
+          "turnover_rate": 0.67,
+          "tags": [
+            "#172 突破回踩MA6(-0.6%)",
+            "RPS50=94.29"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600901",
+          "name": "江苏金租",
+          "industry": "多元金融",
+          "pattern": "#172 突破回踩（RPS50=92.15）",
+          "close": 17.21,
+          "pct_chg": 1.68,
+          "ma6": 17.31,
+          "ma12": 17.31,
+          "dist_ma6_pct": -0.61,
+          "dist_ma12_pct": -0.59,
+          "circ_mv_yi": 456.87,
+          "turnover_rate": 0.76,
+          "tags": [
+            "#172 突破回踩MA6(-0.6%)",
+            "RPS50=92.15"
+          ],
+          "risks": []
+        },
+        {
+          "code": "688057",
+          "name": "金达莱",
+          "industry": "环境保护",
+          "pattern": "#172 突破回踩（RPS50=96.83）",
+          "close": 26.53,
+          "pct_chg": -2.39,
+          "ma6": 26.36,
+          "ma12": 25.52,
+          "dist_ma6_pct": 0.62,
+          "dist_ma12_pct": 3.93,
+          "circ_mv_yi": 57.57,
+          "turnover_rate": 1.67,
+          "tags": [
+            "#172 突破回踩MA6(+0.6%)",
+            "RPS50=96.83"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603893",
+          "name": "瑞芯微",
+          "industry": "半导体",
+          "pattern": "#172 突破回踩（RPS50=95.68）",
+          "close": 242.89,
+          "pct_chg": -3.14,
+          "ma6": 241.32,
+          "ma12": 235.39,
+          "dist_ma6_pct": 0.65,
+          "dist_ma12_pct": 3.19,
+          "circ_mv_yi": 990.64,
+          "turnover_rate": 4.1,
+          "tags": [
+            "#172 突破回踩MA6(+0.7%)",
+            "RPS50=95.68"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002014",
+          "name": "永新股份",
+          "industry": "塑料",
+          "pattern": "#172 突破回踩（RPS50=94.72）",
+          "close": 12.95,
+          "pct_chg": -1.45,
+          "ma6": 13.04,
+          "ma12": 12.77,
+          "dist_ma6_pct": -0.66,
+          "dist_ma12_pct": 1.4,
+          "circ_mv_yi": 79.06,
+          "turnover_rate": 0.66,
+          "tags": [
+            "#172 突破回踩MA6(-0.7%)",
+            "RPS50=94.72"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002708",
+          "name": "光洋股份",
+          "industry": "汽车配件",
+          "pattern": "#172 突破回踩（RPS50=99.84）",
+          "close": 91.31,
+          "pct_chg": 1.08,
+          "ma6": 91.93,
+          "ma12": 91.99,
+          "dist_ma6_pct": -0.67,
+          "dist_ma12_pct": -0.74,
+          "circ_mv_yi": 148.2,
+          "turnover_rate": 11.44,
+          "tags": [
+            "#172 突破回踩MA6(-0.7%)",
+            "RPS50=99.84"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000598",
+          "name": "兴蓉环境",
+          "industry": "水务",
+          "pattern": "#172 突破回踩（RPS50=90.7）",
+          "close": 224.46,
+          "pct_chg": 1.05,
+          "ma6": 222.96,
+          "ma12": 219.5,
+          "dist_ma6_pct": 0.67,
+          "dist_ma12_pct": 2.26,
+          "circ_mv_yi": 230.32,
+          "turnover_rate": 0.61,
+          "tags": [
+            "#172 突破回踩MA6(+0.7%)",
+            "RPS50=90.7"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600312",
+          "name": "平高电气",
+          "industry": "电气设备",
+          "pattern": "#172 突破回踩（RPS50=95.59）",
+          "close": 170.33,
+          "pct_chg": 0.84,
+          "ma6": 171.52,
+          "ma12": 171.02,
+          "dist_ma6_pct": -0.69,
+          "dist_ma12_pct": -0.4,
+          "circ_mv_yi": 327.56,
+          "turnover_rate": 1.06,
+          "tags": [
+            "#172 突破回踩MA6(-0.7%)",
+            "RPS50=95.59"
+          ],
+          "risks": []
+        },
+        {
+          "code": "300761",
+          "name": "立华股份",
+          "industry": "农业综合",
+          "pattern": "#172 突破回踩（RPS50=93.55）",
+          "close": 46.06,
+          "pct_chg": 0.9,
+          "ma6": 46.39,
+          "ma12": 46.38,
+          "dist_ma6_pct": -0.7,
+          "dist_ma12_pct": -0.69,
+          "circ_mv_yi": 145.07,
+          "turnover_rate": 0.54,
+          "tags": [
+            "#172 突破回踩MA6(-0.7%)",
+            "RPS50=93.55"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002623",
+          "name": "亚玛顿",
+          "industry": "玻璃",
+          "pattern": "#172 突破回踩（RPS50=90.06）",
+          "close": 23.16,
+          "pct_chg": -1.98,
+          "ma6": 23.33,
+          "ma12": 22.28,
+          "dist_ma6_pct": -0.71,
+          "dist_ma12_pct": 3.95,
+          "circ_mv_yi": 39.97,
+          "turnover_rate": 3.32,
+          "tags": [
+            "#172 突破回踩MA6(-0.7%)",
+            "RPS50=90.06"
+          ],
+          "risks": []
+        },
+        {
+          "code": "688617",
+          "name": "惠泰医疗",
+          "industry": "医疗保健",
+          "pattern": "#172 突破回踩（RPS50=95.82）",
+          "close": 648.91,
+          "pct_chg": 0.04,
+          "ma6": 653.58,
+          "ma12": 651.55,
+          "dist_ma6_pct": -0.71,
+          "dist_ma12_pct": -0.4,
+          "circ_mv_yi": 427.06,
+          "turnover_rate": 0.7,
+          "tags": [
+            "#172 突破回踩MA6(-0.7%)",
+            "RPS50=95.82"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601033",
+          "name": "永兴股份",
+          "industry": "环境保护",
+          "pattern": "#172 突破回踩（RPS50=92.18）",
+          "close": 18.31,
+          "pct_chg": -0.18,
+          "ma6": 18.45,
+          "ma12": 18.04,
+          "dist_ma6_pct": -0.75,
+          "dist_ma12_pct": 1.49,
+          "circ_mv_yi": 39.24,
+          "turnover_rate": 2.39,
+          "tags": [
+            "#172 突破回踩MA6(-0.7%)",
+            "RPS50=92.18"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600863",
+          "name": "华能蒙电",
+          "industry": "火力发电",
+          "pattern": "#172 突破回踩（RPS50=88.02）",
+          "close": 129.23,
+          "pct_chg": 0.37,
+          "ma6": 130.27,
+          "ma12": 129.57,
+          "dist_ma6_pct": -0.8,
+          "dist_ma12_pct": -0.26,
+          "circ_mv_yi": 380.01,
+          "turnover_rate": 0.67,
+          "tags": [
+            "#172 突破回踩MA6(-0.8%)",
+            "RPS50=88.02"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600012",
+          "name": "皖通高速",
+          "industry": "路桥",
+          "pattern": "#172 突破回踩（RPS50=87.98）",
+          "close": 55.14,
+          "pct_chg": 1.08,
+          "ma6": 55.59,
+          "ma12": 55.46,
+          "dist_ma6_pct": -0.82,
+          "dist_ma12_pct": -0.58,
+          "circ_mv_yi": 206.43,
+          "turnover_rate": 0.34,
+          "tags": [
+            "#172 突破回踩MA6(-0.8%)",
+            "RPS50=87.98"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601225",
+          "name": "陕西煤业",
+          "industry": "煤炭开采",
+          "pattern": "#172 突破回踩（RPS50=89.3）",
+          "close": 53.31,
+          "pct_chg": 1.77,
+          "ma6": 52.87,
+          "ma12": 52.73,
+          "dist_ma6_pct": 0.83,
+          "dist_ma12_pct": 1.1,
+          "circ_mv_yi": 2840.64,
+          "turnover_rate": 0.24,
+          "tags": [
+            "#172 突破回踩MA6(+0.8%)",
+            "RPS50=89.3"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002687",
+          "name": "乔治白",
+          "industry": "服饰",
+          "pattern": "#172 突破回踩（RPS50=93.24）",
+          "close": 7.19,
+          "pct_chg": -2.84,
+          "ma6": 7.13,
+          "ma12": 6.97,
+          "dist_ma6_pct": 0.84,
+          "dist_ma12_pct": 3.17,
+          "circ_mv_yi": 29.74,
+          "turnover_rate": 4.13,
+          "tags": [
+            "#172 突破回踩MA6(+0.8%)",
+            "RPS50=93.24"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601298",
+          "name": "青岛港",
+          "industry": "港口",
+          "pattern": "#172 突破回踩（RPS50=93.12）",
+          "close": 15.05,
+          "pct_chg": 1.22,
+          "ma6": 14.92,
+          "ma12": 14.69,
+          "dist_ma6_pct": 0.87,
+          "dist_ma12_pct": 2.46,
+          "circ_mv_yi": 582.88,
+          "turnover_rate": 0.21,
+          "tags": [
+            "#172 突破回踩MA6(+0.9%)",
+            "RPS50=93.12"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002032",
+          "name": "苏 泊 尔",
+          "industry": "家用电器",
+          "pattern": "#172 突破回踩（RPS50=98.23）",
+          "close": 629.21,
+          "pct_chg": 1.48,
+          "ma6": 634.8,
+          "ma12": 624.13,
+          "dist_ma6_pct": -0.88,
+          "dist_ma12_pct": 0.81,
+          "circ_mv_yi": 447.07,
+          "turnover_rate": 0.54,
+          "tags": [
+            "#172 突破回踩MA6(-0.9%)",
+            "RPS50=98.23"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600483",
+          "name": "福能股份",
+          "industry": "新型电力",
+          "pattern": "#172 突破回踩（RPS50=88.99）",
+          "close": 46.83,
+          "pct_chg": 0.0,
+          "ma6": 47.26,
+          "ma12": 47.11,
+          "dist_ma6_pct": -0.9,
+          "dist_ma12_pct": -0.59,
+          "circ_mv_yi": 320.55,
+          "turnover_rate": 0.32,
+          "tags": [
+            "#172 突破回踩MA6(-0.9%)",
+            "RPS50=88.99"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600295",
+          "name": "鄂尔多斯",
+          "industry": "特种钢",
+          "pattern": "#172 突破回踩（RPS50=88.61）",
+          "close": 138.57,
+          "pct_chg": 1.63,
+          "ma6": 137.32,
+          "ma12": 136.5,
+          "dist_ma6_pct": 0.91,
+          "dist_ma12_pct": 1.51,
+          "circ_mv_yi": 296.34,
+          "turnover_rate": 0.33,
+          "tags": [
+            "#172 突破回踩MA6(+0.9%)",
+            "RPS50=88.61"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000423",
+          "name": "东阿阿胶",
+          "industry": "中成药",
+          "pattern": "#172 突破回踩（RPS50=94.38）",
+          "close": 673.67,
+          "pct_chg": 1.94,
+          "ma6": 667.47,
+          "ma12": 668.55,
+          "dist_ma6_pct": 0.93,
+          "dist_ma12_pct": 0.77,
+          "circ_mv_yi": 345.73,
+          "turnover_rate": 0.87,
+          "tags": [
+            "#172 突破回踩MA6(+0.9%)",
+            "RPS50=94.38"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000039",
+          "name": "中集集团",
+          "industry": "运输设备",
+          "pattern": "#172 突破回踩（RPS50=97.33）",
+          "close": 10.41,
+          "pct_chg": 1.26,
+          "ma6": 10.31,
+          "ma12": 10.08,
+          "dist_ma6_pct": 0.95,
+          "dist_ma12_pct": 3.25,
+          "circ_mv_yi": 237.01,
+          "turnover_rate": 0.91,
+          "tags": [
+            "#172 突破回踩MA6(+1.0%)",
+            "RPS50=97.33"
+          ],
+          "risks": []
+        },
+        {
+          "code": "001872",
+          "name": "招商港口",
+          "industry": "港口",
+          "pattern": "#172 突破回踩（RPS50=90.15）",
+          "close": 142.34,
+          "pct_chg": 0.59,
+          "ma6": 143.73,
+          "ma12": 143.05,
+          "dist_ma6_pct": -0.97,
+          "dist_ma12_pct": -0.5,
+          "circ_mv_yi": 627.59,
+          "turnover_rate": 0.26,
+          "tags": [
+            "#172 突破回踩MA6(-1.0%)",
+            "RPS50=90.15"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603766",
+          "name": "隆鑫通用",
+          "industry": "摩托车",
+          "pattern": "#172 突破回踩（RPS50=97.21）",
+          "close": 63.15,
+          "pct_chg": 0.11,
+          "ma6": 62.54,
+          "ma12": 61.37,
+          "dist_ma6_pct": 0.98,
+          "dist_ma12_pct": 2.9,
+          "circ_mv_yi": 368.61,
+          "turnover_rate": 0.75,
+          "tags": [
+            "#172 突破回踩MA6(+1.0%)",
+            "RPS50=97.21"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601598",
+          "name": "中国外运",
+          "industry": "仓储物流",
+          "pattern": "#172 突破回踩（RPS50=89.25）",
+          "close": 10.32,
+          "pct_chg": 0.99,
+          "ma6": 10.43,
+          "ma12": 10.45,
+          "dist_ma6_pct": -1.01,
+          "dist_ma12_pct": -1.21,
+          "circ_mv_yi": 369.79,
+          "turnover_rate": 0.26,
+          "tags": [
+            "#172 突破回踩MA6(-1.0%)",
+            "RPS50=89.25"
+          ],
+          "risks": []
+        },
+        {
+          "code": "605599",
+          "name": "菜百股份",
+          "industry": "服饰",
+          "pattern": "#172 突破回踩（RPS50=96.58）",
+          "close": 21.05,
+          "pct_chg": 1.43,
+          "ma6": 21.29,
+          "ma12": 20.89,
+          "dist_ma6_pct": -1.12,
+          "dist_ma12_pct": 0.77,
+          "circ_mv_yi": 132.46,
+          "turnover_rate": 0.47,
+          "tags": [
+            "#172 突破回踩MA6(-1.1%)",
+            "RPS50=96.58"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603009",
+          "name": "北特科技",
+          "industry": "汽车配件",
+          "pattern": "#172 突破回踩（RPS50=99.68）",
+          "close": 191.33,
+          "pct_chg": -1.09,
+          "ma6": 193.56,
+          "ma12": 187.12,
+          "dist_ma6_pct": -1.15,
+          "dist_ma12_pct": 2.25,
+          "circ_mv_yi": 251.48,
+          "turnover_rate": 6.42,
+          "tags": [
+            "#172 突破回踩MA6(-1.2%)",
+            "RPS50=99.68"
+          ],
+          "risks": []
+        },
+        {
+          "code": "301381",
+          "name": "赛维时代",
+          "industry": "互联网",
+          "pattern": "#172 突破回踩（RPS50=93.57）",
+          "close": 26.9,
+          "pct_chg": -0.55,
+          "ma6": 26.59,
+          "ma12": 26.36,
+          "dist_ma6_pct": 1.18,
+          "dist_ma12_pct": 2.05,
+          "circ_mv_yi": 102.38,
+          "turnover_rate": 0.95,
+          "tags": [
+            "#172 突破回踩MA6(+1.2%)",
+            "RPS50=93.57"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600079",
+          "name": "ST人福",
+          "industry": "化学制药",
+          "pattern": "#172 突破回踩（RPS50=93.06）",
+          "close": 324.09,
+          "pct_chg": -0.9,
+          "ma6": 328.03,
+          "ma12": 328.03,
+          "dist_ma6_pct": -1.2,
+          "dist_ma12_pct": -1.2,
+          "circ_mv_yi": 340.43,
+          "turnover_rate": 1.09,
+          "tags": [
+            "#172 突破回踩MA6(-1.2%)",
+            "RPS50=93.06"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601088",
+          "name": "中国神华",
+          "industry": "煤炭开采",
+          "pattern": "#172 突破回踩（RPS50=87.79）",
+          "close": 143.4,
+          "pct_chg": 1.85,
+          "ma6": 141.63,
+          "ma12": 140.71,
+          "dist_ma6_pct": 1.25,
+          "dist_ma12_pct": 1.91,
+          "circ_mv_yi": 8657.4,
+          "turnover_rate": 0.17,
+          "tags": [
+            "#172 突破回踩MA6(+1.3%)",
+            "RPS50=87.79"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600323",
+          "name": "瀚蓝环境",
+          "industry": "环境保护",
+          "pattern": "#172 突破回踩（RPS50=94.45 + 🏆 创一年(250日)新高）",
+          "close": 144.66,
+          "pct_chg": 1.66,
+          "ma6": 142.84,
+          "ma12": 140.45,
+          "dist_ma6_pct": 1.27,
+          "dist_ma12_pct": 3.0,
+          "circ_mv_yi": 279.66,
+          "turnover_rate": 0.51,
+          "tags": [
+            "#172 突破回踩MA6(+1.3%)",
+            "RPS50=94.45 + 🏆 创一年(250日)新高"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603565",
+          "name": "中谷物流",
+          "industry": "水运",
+          "pattern": "#172 突破回踩（RPS50=88.67）",
+          "close": 54.64,
+          "pct_chg": 1.78,
+          "ma6": 53.94,
+          "ma12": 53.54,
+          "dist_ma6_pct": 1.31,
+          "dist_ma12_pct": 2.06,
+          "circ_mv_yi": 275.53,
+          "turnover_rate": 0.72,
+          "tags": [
+            "#172 突破回踩MA6(+1.3%)",
+            "RPS50=88.67"
+          ],
+          "risks": []
+        },
+        {
+          "code": "301550",
+          "name": "斯菱智驱",
+          "industry": "汽车配件",
+          "pattern": "#172 突破回踩（RPS50=96.67）",
+          "close": 380.14,
+          "pct_chg": -1.62,
+          "ma6": 385.22,
+          "ma12": 384.06,
+          "dist_ma6_pct": -1.32,
+          "dist_ma12_pct": -1.02,
+          "circ_mv_yi": 251.98,
+          "turnover_rate": 3.5,
+          "tags": [
+            "#172 突破回踩MA6(-1.3%)",
+            "RPS50=96.67"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603626",
+          "name": "科森科技",
+          "industry": "元器件",
+          "pattern": "#172 突破回踩（RPS50=97.82）",
+          "close": 64.05,
+          "pct_chg": -2.43,
+          "ma6": 64.91,
+          "ma12": 64.13,
+          "dist_ma6_pct": -1.32,
+          "dist_ma12_pct": -0.13,
+          "circ_mv_yi": 169.02,
+          "turnover_rate": 5.35,
+          "tags": [
+            "#172 突破回踩MA6(-1.3%)",
+            "RPS50=97.82"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601216",
+          "name": "君正集团",
+          "industry": "化工原料",
+          "pattern": "#172 突破回踩（RPS50=88.79）",
+          "close": 99.36,
+          "pct_chg": -0.2,
+          "ma6": 98.02,
+          "ma12": 98.02,
+          "dist_ma6_pct": 1.37,
+          "dist_ma12_pct": 1.37,
+          "circ_mv_yi": 426.96,
+          "turnover_rate": 0.6,
+          "tags": [
+            "#172 突破回踩MA6(+1.4%)",
+            "RPS50=88.79"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603658",
+          "name": "安图生物",
+          "industry": "医疗保健",
+          "pattern": "#172 突破回踩（RPS50=97.35）",
+          "close": 63.8,
+          "pct_chg": 1.06,
+          "ma6": 62.93,
+          "ma12": 62.72,
+          "dist_ma6_pct": 1.39,
+          "dist_ma12_pct": 1.72,
+          "circ_mv_yi": 234.0,
+          "turnover_rate": 0.49,
+          "tags": [
+            "#172 突破回踩MA6(+1.4%)",
+            "RPS50=97.35"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600674",
+          "name": "川投能源",
+          "industry": "水力发电",
+          "pattern": "#172 突破回踩（RPS50=88.63）",
+          "close": 426.45,
+          "pct_chg": 0.83,
+          "ma6": 432.61,
+          "ma12": 431.6,
+          "dist_ma6_pct": -1.42,
+          "dist_ma12_pct": -1.19,
+          "circ_mv_yi": 888.64,
+          "turnover_rate": 0.45,
+          "tags": [
+            "#172 突破回踩MA6(-1.4%)",
+            "RPS50=88.63"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601083",
+          "name": "锦江航运",
+          "industry": "水运",
+          "pattern": "#172 突破回踩（RPS50=94.06）",
+          "close": 17.8,
+          "pct_chg": 0.33,
+          "ma6": 17.54,
+          "ma12": 17.39,
+          "dist_ma6_pct": 1.46,
+          "dist_ma12_pct": 2.34,
+          "circ_mv_yi": 29.66,
+          "turnover_rate": 3.14,
+          "tags": [
+            "#172 突破回踩MA6(+1.5%)",
+            "RPS50=94.06"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601825",
+          "name": "沪农商行",
+          "industry": "银行",
+          "pattern": "#172 突破回踩（RPS50=94.65 + 🏆 创一年(250日)新高）",
+          "close": 13.89,
+          "pct_chg": 2.26,
+          "ma6": 13.69,
+          "ma12": 13.65,
+          "dist_ma6_pct": 1.48,
+          "dist_ma12_pct": 1.75,
+          "circ_mv_yi": 937.57,
+          "turnover_rate": 0.17,
+          "tags": [
+            "#172 突破回踩MA6(+1.5%)",
+            "RPS50=94.65 + 🏆 创一年(250日)新高"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603236",
+          "name": "移远通信",
+          "industry": "通信设备",
+          "pattern": "#172 突破回踩（RPS50=95.41）",
+          "close": 348.08,
+          "pct_chg": -1.1,
+          "ma6": 353.34,
+          "ma12": 347.96,
+          "dist_ma6_pct": -1.49,
+          "dist_ma12_pct": 0.03,
+          "circ_mv_yi": 337.36,
+          "turnover_rate": 7.8,
+          "tags": [
+            "#172 突破回踩MA6(-1.5%)",
+            "RPS50=95.41"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603939",
+          "name": "益丰药房",
+          "industry": "医药商业",
+          "pattern": "#172 突破回踩（RPS50=94.27 + 🏆 创一年(250日)新高）",
+          "close": 201.58,
+          "pct_chg": 2.92,
+          "ma6": 198.62,
+          "ma12": 197.41,
+          "dist_ma6_pct": 1.49,
+          "dist_ma12_pct": 2.11,
+          "circ_mv_yi": 348.37,
+          "turnover_rate": 0.86,
+          "tags": [
+            "#172 突破回踩MA6(+1.5%)",
+            "RPS50=94.27 + 🏆 创一年(250日)新高"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603883",
+          "name": "XD老百姓",
+          "industry": "医药商业",
+          "pattern": "#172 突破回踩（RPS50=95.62）",
+          "close": 48.35,
+          "pct_chg": 3.37,
+          "ma6": 47.62,
+          "ma12": 46.96,
+          "dist_ma6_pct": 1.53,
+          "dist_ma12_pct": 2.95,
+          "circ_mv_yi": 127.87,
+          "turnover_rate": 2.02,
+          "tags": [
+            "#172 突破回踩MA6(+1.5%)",
+            "RPS50=95.62"
+          ],
+          "risks": []
+        },
+        {
+          "code": "300628",
+          "name": "亿联网络",
+          "industry": "通信设备",
+          "pattern": "#172 突破回踩（RPS50=95.23）",
+          "close": 951.01,
+          "pct_chg": -0.09,
+          "ma6": 935.89,
+          "ma12": 920.4,
+          "dist_ma6_pct": 1.62,
+          "dist_ma12_pct": 3.33,
+          "circ_mv_yi": 324.9,
+          "turnover_rate": 1.11,
+          "tags": [
+            "#172 突破回踩MA6(+1.6%)",
+            "RPS50=95.23"
+          ],
+          "risks": []
+        },
+        {
+          "code": "688585",
+          "name": "上纬新材",
+          "industry": "化工原料",
+          "pattern": "#172 突破回踩（RPS50=99.41）",
+          "close": 182.17,
+          "pct_chg": 0.01,
+          "ma6": 185.3,
+          "ma12": 183.02,
+          "dist_ma6_pct": -1.69,
+          "dist_ma12_pct": -0.46,
+          "circ_mv_yi": 717.66,
+          "turnover_rate": 1.76,
+          "tags": [
+            "#172 突破回踩MA6(-1.7%)",
+            "RPS50=99.41"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603088",
+          "name": "宁波精达",
+          "industry": "机床制造",
+          "pattern": "#172 突破回踩（RPS50=95.89）",
+          "close": 78.12,
+          "pct_chg": 0.18,
+          "ma6": 76.77,
+          "ma12": 76.77,
+          "dist_ma6_pct": 1.75,
+          "dist_ma12_pct": 1.75,
+          "circ_mv_yi": 49.57,
+          "turnover_rate": 2.64,
+          "tags": [
+            "#172 突破回踩MA6(+1.8%)",
+            "RPS50=95.89"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601328",
+          "name": "交通银行",
+          "industry": "银行",
+          "pattern": "#172 突破回踩（RPS50=92.36）",
+          "close": 24.72,
+          "pct_chg": 1.88,
+          "ma6": 24.29,
+          "ma12": 24.4,
+          "dist_ma6_pct": 1.76,
+          "dist_ma12_pct": 1.31,
+          "circ_mv_yi": 2263.09,
+          "turnover_rate": 0.52,
+          "tags": [
+            "#172 突破回踩MA6(+1.8%)",
+            "RPS50=92.36"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600519",
+          "name": "贵州茅台",
+          "industry": "白酒",
+          "pattern": "#172 突破回踩（RPS50=96.56）",
+          "close": 13457.57,
+          "pct_chg": 1.94,
+          "ma6": 13225.0,
+          "ma12": 13216.71,
+          "dist_ma6_pct": 1.76,
+          "dist_ma12_pct": 1.82,
+          "circ_mv_yi": 19126.25,
+          "turnover_rate": 0.3,
+          "tags": [
+            "#172 突破回踩MA6(+1.8%)",
+            "RPS50=96.56"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603112",
+          "name": "华翔股份",
+          "industry": "机械基件",
+          "pattern": "#172 突破回踩（RPS50=99.26）",
+          "close": 27.62,
+          "pct_chg": -1.76,
+          "ma6": 27.13,
+          "ma12": 25.16,
+          "dist_ma6_pct": 1.82,
+          "dist_ma12_pct": 9.8,
+          "circ_mv_yi": 128.63,
+          "turnover_rate": 6.15,
+          "tags": [
+            "#172 突破回踩MA6(+1.8%)",
+            "RPS50=99.26"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601886",
+          "name": "江河集团",
+          "industry": "装修装饰",
+          "pattern": "#172 突破回踩（RPS50=96.05）",
+          "close": 48.79,
+          "pct_chg": -0.83,
+          "ma6": 49.77,
+          "ma12": 47.78,
+          "dist_ma6_pct": -1.96,
+          "dist_ma12_pct": 2.11,
+          "circ_mv_yi": 175.73,
+          "turnover_rate": 1.02,
+          "tags": [
+            "#172 突破回踩MA6(-2.0%)",
+            "RPS50=96.05"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002483",
+          "name": "润邦股份",
+          "industry": "专用机械",
+          "pattern": "#172 突破回踩（⚡ 创60日新高）",
+          "close": 22.57,
+          "pct_chg": 2.25,
+          "ma6": 22.13,
+          "ma12": 21.01,
+          "dist_ma6_pct": 2.0,
+          "dist_ma12_pct": 7.43,
+          "circ_mv_yi": 56.39,
+          "turnover_rate": 1.43,
+          "tags": [
+            "#172 突破回踩MA6(+2.0%)",
+            "⚡ 创60日新高"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002872",
+          "name": "天圣制药",
+          "industry": "医药商业",
+          "pattern": "#172 突破回踩（RPS50=96.45）",
+          "close": 10.78,
+          "pct_chg": -2.61,
+          "ma6": 10.57,
+          "ma12": 10.75,
+          "dist_ma6_pct": 2.01,
+          "dist_ma12_pct": 0.33,
+          "circ_mv_yi": 15.24,
+          "turnover_rate": 13.11,
+          "tags": [
+            "#172 突破回踩MA6(+2.0%)",
+            "RPS50=96.45"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002568",
+          "name": "百润股份",
+          "industry": "红黄酒",
+          "pattern": "#172 突破回踩（⚡ 创60日新高）",
+          "close": 186.63,
+          "pct_chg": 1.92,
+          "ma6": 182.8,
+          "ma12": 182.8,
+          "dist_ma6_pct": 2.1,
+          "dist_ma12_pct": 2.1,
+          "circ_mv_yi": 152.88,
+          "turnover_rate": 1.46,
+          "tags": [
+            "#172 突破回踩MA6(+2.1%)",
+            "⚡ 创60日新高"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600801",
+          "name": "华新建材",
+          "industry": "水泥",
+          "pattern": "#172 突破回踩（RPS50=98.16 + 🏆 创一年(250日)新高）",
+          "close": 356.6,
+          "pct_chg": 2.45,
+          "ma6": 349.02,
+          "ma12": 344.56,
+          "dist_ma6_pct": 2.17,
+          "dist_ma12_pct": 3.49,
+          "circ_mv_yi": 375.54,
+          "turnover_rate": 0.61,
+          "tags": [
+            "#172 突破回踩MA6(+2.2%)",
+            "RPS50=98.16 + 🏆 创一年(250日)新高"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601998",
+          "name": "中信银行",
+          "industry": "银行",
+          "pattern": "#172 突破回踩（RPS50=87.23）",
+          "close": 20.3,
+          "pct_chg": 3.28,
+          "ma6": 19.85,
+          "ma12": 19.88,
+          "dist_ma6_pct": 2.28,
+          "dist_ma12_pct": 2.14,
+          "circ_mv_yi": 3848.03,
+          "turnover_rate": 0.12,
+          "tags": [
+            "#172 突破回踩MA6(+2.3%)",
+            "RPS50=87.23"
+          ],
+          "risks": []
+        },
+        {
+          "code": "301606",
+          "name": "绿联科技",
+          "industry": "元器件",
+          "pattern": "#172 突破回踩（RPS50=99.14）",
+          "close": 70.63,
+          "pct_chg": 2.35,
+          "ma6": 69.02,
+          "ma12": 68.56,
+          "dist_ma6_pct": 2.33,
+          "dist_ma12_pct": 3.02,
+          "circ_mv_yi": 113.06,
+          "turnover_rate": 2.47,
+          "tags": [
+            "#172 突破回踩MA6(+2.3%)",
+            "RPS50=99.14"
+          ],
+          "risks": []
+        },
+        {
+          "code": "601919",
+          "name": "中远海控",
+          "industry": "水运",
+          "pattern": "#172 突破回踩（RPS50=90.25）",
+          "close": 45.81,
+          "pct_chg": 2.44,
+          "ma6": 44.62,
+          "ma12": 44.84,
+          "dist_ma6_pct": 2.68,
+          "dist_ma12_pct": 2.17,
+          "circ_mv_yi": 2256.22,
+          "turnover_rate": 0.62,
+          "tags": [
+            "#172 突破回踩MA6(+2.7%)",
+            "RPS50=90.25"
+          ],
+          "risks": []
+        },
+        {
+          "code": "300829",
+          "name": "金丹科技",
+          "industry": "食品",
+          "pattern": "#172 突破回踩（RPS50=95.91）",
+          "close": 56.75,
+          "pct_chg": 0.87,
+          "ma6": 55.27,
+          "ma12": 55.2,
+          "dist_ma6_pct": 2.68,
+          "dist_ma12_pct": 2.81,
+          "circ_mv_yi": 58.17,
+          "turnover_rate": 14.53,
+          "tags": [
+            "#172 突破回踩MA6(+2.7%)",
+            "RPS50=95.91"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000026",
+          "name": "飞亚达",
+          "industry": "服饰",
+          "pattern": "#172 突破回踩（RPS50=99.59）",
+          "close": 257.3,
+          "pct_chg": -1.83,
+          "ma6": 250.51,
+          "ma12": 242.2,
+          "dist_ma6_pct": 2.71,
+          "dist_ma12_pct": 6.23,
+          "circ_mv_yi": 103.76,
+          "turnover_rate": 9.56,
+          "tags": [
+            "#172 突破回踩MA6(+2.7%)",
+            "RPS50=99.59"
+          ],
+          "risks": []
+        },
+        {
+          "code": "600256",
+          "name": "广汇能源",
+          "industry": "石油开采",
+          "pattern": "#172 突破回踩（RPS50=92.02 + 🏆 创一年(250日)新高）",
+          "close": 496.88,
+          "pct_chg": 2.28,
+          "ma6": 482.51,
+          "ma12": 461.94,
+          "dist_ma6_pct": 2.98,
+          "dist_ma12_pct": 7.56,
+          "circ_mv_yi": 515.83,
+          "turnover_rate": 1.59,
+          "tags": [
+            "#172 突破回踩MA6(+3.0%)",
+            "RPS50=92.02 + 🏆 创一年(250日)新高"
+          ],
+          "risks": []
+        },
+        {
+          "code": "301252",
+          "name": "同星科技",
+          "industry": "机械基件",
+          "pattern": "#172 突破回踩（RPS50=99.91）",
+          "close": 62.58,
+          "pct_chg": -1.79,
+          "ma6": 60.73,
+          "ma12": 54.4,
+          "dist_ma6_pct": 3.05,
+          "dist_ma12_pct": 15.03,
+          "circ_mv_yi": 85.47,
+          "turnover_rate": 8.56,
+          "tags": [
+            "#172 突破回踩MA6(+3.0%)",
+            "RPS50=99.91"
+          ],
+          "risks": [
+            "⚠️ 近5日 2 次长上影（#176）"
+          ]
+        },
+        {
+          "code": "301376",
+          "name": "致欧科技",
+          "industry": "家居用品",
+          "pattern": "#172 突破回踩（RPS50=91.68）",
+          "close": 24.98,
+          "pct_chg": 0.85,
+          "ma6": 24.24,
+          "ma12": 24.11,
+          "dist_ma6_pct": 3.07,
+          "dist_ma12_pct": 3.6,
+          "circ_mv_yi": 57.7,
+          "turnover_rate": 1.87,
+          "tags": [
+            "#172 突破回踩MA6(+3.1%)",
+            "RPS50=91.68"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603305",
+          "name": "旭升集团",
+          "industry": "汽车配件",
+          "pattern": "#172 突破回踩（🔥 创半年(120日)新高）",
+          "close": 28.67,
+          "pct_chg": 1.99,
+          "ma6": 27.72,
+          "ma12": 26.85,
+          "dist_ma6_pct": 3.42,
+          "dist_ma12_pct": 6.78,
+          "circ_mv_yi": 154.29,
+          "turnover_rate": 4.06,
+          "tags": [
+            "#172 突破回踩MA6(+3.4%)",
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603173",
+          "name": "福斯达",
+          "industry": "机械基件",
+          "pattern": "#172 突破回踩（⚡ 创60日新高）",
+          "close": 38.11,
+          "pct_chg": 2.68,
+          "ma6": 36.84,
+          "ma12": 36.27,
+          "dist_ma6_pct": 3.43,
+          "dist_ma12_pct": 5.07,
+          "circ_mv_yi": 57.57,
+          "turnover_rate": 1.25,
+          "tags": [
+            "#172 突破回踩MA6(+3.4%)",
+            "⚡ 创60日新高"
+          ],
+          "risks": []
+        }
+      ]
+    },
+    "pool_trend_catchup": {
+      "pool_key": "pool_trend_catchup",
+      "title": "🚀 强行业中的低位首板池（#077 × #103）",
+      "rule_ids": [
+        "077",
+        "103",
+        "030"
+      ],
+      "methodology_note": "依据 #077/#103：先找出行业内多只进入阶段新高或高 RPS 的股票，再列出同日首板的较小市值标的。行业强度与首板仅是两组并列事实，尚不能据此判断机构、游资意图或后续连板概率。",
+      "next_day_anchor": "次日观察同板块趋势大票是否维持红盘强势（板块不倒），并逐只核对前一日首板是否晋级。",
+      "count": 17,
+      "strong_sector_count": 36,
+      "items": [
+        {
+          "code": "603352",
+          "name": "至信股份",
+          "industry": "汽车配件",
+          "first_time": "09:53:07",
+          "close": 22.87,
+          "circ_mv_yi": 10.37,
+          "seal_yi": 0.22,
+          "zbc": 0,
+          "turnover_rate": null,
+          "trend_anchor_count": 10,
+          "trend_anchors": "远东传动(创60日新高)、圣龙股份(创60日新高)、模塑科技(创一年(250日)新高)",
+          "tags": [
+            "#103 强趋势行业(10只趋势锚)",
+            "#125 10点前首板",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603178",
+          "name": "圣龙股份",
+          "industry": "汽车配件",
+          "first_time": "09:32:26",
+          "close": 16.62,
+          "circ_mv_yi": 39.29,
+          "seal_yi": 0.61,
+          "zbc": 0,
+          "turnover_rate": 3.64,
+          "trend_anchor_count": 10,
+          "trend_anchors": "远东传动(创60日新高)、圣龙股份(创60日新高)、模塑科技(创一年(250日)新高)",
+          "tags": [
+            "#103 强趋势行业(10只趋势锚)",
+            "#125 10点前首板",
+            "#030 小市值弹性"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ]
+        },
+        {
+          "code": "002662",
+          "name": "峰璟股份",
+          "industry": "汽车配件",
+          "first_time": "09:42:27",
+          "close": 2.77,
+          "circ_mv_yi": 41.55,
+          "seal_yi": 0.12,
+          "zbc": 1,
+          "turnover_rate": null,
+          "trend_anchor_count": 10,
+          "trend_anchors": "远东传动(创60日新高)、圣龙股份(创60日新高)、模塑科技(创一年(250日)新高)",
+          "tags": [
+            "#103 强趋势行业(10只趋势锚)",
+            "#125 10点前首板",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002101",
+          "name": "广东鸿图",
+          "industry": "汽车配件",
+          "first_time": "09:41:18",
+          "close": 8.01,
+          "circ_mv_yi": 53.04,
+          "seal_yi": 0.41,
+          "zbc": 0,
+          "turnover_rate": null,
+          "trend_anchor_count": 10,
+          "trend_anchors": "远东传动(创60日新高)、圣龙股份(创60日新高)、模塑科技(创一年(250日)新高)",
+          "tags": [
+            "#103 强趋势行业(10只趋势锚)",
+            "#125 10点前首板",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603677",
+          "name": "奇精机械",
+          "industry": "家用电器",
+          "first_time": "09:33:24",
+          "close": 15.4,
+          "circ_mv_yi": 29.66,
+          "seal_yi": 0.46,
+          "zbc": 1,
+          "turnover_rate": null,
+          "trend_anchor_count": 6,
+          "trend_anchors": "金海高科(创60日新高)、美的集团(RPS94)、苏 泊 尔(RPS98)",
+          "tags": [
+            "#103 强趋势行业(6只趋势锚)",
+            "#125 10点前首板",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "301268",
+          "name": "铭利达",
+          "industry": "机械基件",
+          "first_time": "09:33:21",
+          "close": 11.04,
+          "circ_mv_yi": 40.02,
+          "seal_yi": 0.28,
+          "zbc": 0,
+          "turnover_rate": null,
+          "trend_anchor_count": 6,
+          "trend_anchors": "丰立智能(创60日新高)、昆船智能(创一年(250日)新高)、恒锋工具(创60日新高)",
+          "tags": [
+            "#103 强趋势行业(6只趋势锚)",
+            "#125 10点前首板",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "003026",
+          "name": "中晶科技",
+          "industry": "半导体",
+          "first_time": "09:36:48",
+          "close": 29.02,
+          "circ_mv_yi": 41.84,
+          "seal_yi": 0.04,
+          "zbc": 4,
+          "turnover_rate": null,
+          "trend_anchor_count": 3,
+          "trend_anchors": "峰岹科技(创60日新高)、瑞芯微(RPS96)、乐鑫科技(RPS99)",
+          "tags": [
+            "#103 强趋势行业(3只趋势锚)",
+            "#125 10点前首板",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000985",
+          "name": "大庆华科",
+          "industry": "化工原料",
+          "first_time": "09:41:30",
+          "close": 16.47,
+          "circ_mv_yi": 21.35,
+          "seal_yi": 0.9,
+          "zbc": 1,
+          "turnover_rate": null,
+          "trend_anchor_count": 2,
+          "trend_anchors": "仁信新材(RPS99)、上纬新材(RPS99)",
+          "tags": [
+            "#103 强趋势行业(2只趋势锚)",
+            "#125 10点前首板",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000908",
+          "name": "石药景峰",
+          "industry": "化学制药",
+          "first_time": "09:31:27",
+          "close": 4.94,
+          "circ_mv_yi": 43.46,
+          "seal_yi": 0.44,
+          "zbc": 0,
+          "turnover_rate": null,
+          "trend_anchor_count": 2,
+          "trend_anchors": "康龙化成(RPS96)、ST人福(RPS93)",
+          "tags": [
+            "#103 强趋势行业(2只趋势锚)",
+            "#125 10点前首板",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002406",
+          "name": "远东传动",
+          "industry": "汽车配件",
+          "first_time": "13:30:57",
+          "close": 7.11,
+          "circ_mv_yi": 39.97,
+          "seal_yi": 0.65,
+          "zbc": 0,
+          "turnover_rate": 14.61,
+          "trend_anchor_count": 10,
+          "trend_anchors": "远东传动(创60日新高)、圣龙股份(创60日新高)、模塑科技(创一年(250日)新高)",
+          "tags": [
+            "#103 强趋势行业(10只趋势锚)",
+            "日内首板补涨",
+            "#030 小市值弹性"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ]
+        },
+        {
+          "code": "603755",
+          "name": "日辰股份",
+          "industry": "食品",
+          "first_time": "13:52:19",
+          "close": 28.4,
+          "circ_mv_yi": 28.01,
+          "seal_yi": 0.04,
+          "zbc": 4,
+          "turnover_rate": null,
+          "trend_anchor_count": 6,
+          "trend_anchors": "良品铺子(创半年(120日)新高)、甘源食品(创60日新高)、青岛食品(RPS98)",
+          "tags": [
+            "#103 强趋势行业(6只趋势锚)",
+            "日内首板补涨",
+            "#030 小市值弹性"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ]
+        },
+        {
+          "code": "603696",
+          "name": "安记食品",
+          "industry": "食品",
+          "first_time": "10:53:49",
+          "close": 13.76,
+          "circ_mv_yi": 32.36,
+          "seal_yi": 0.35,
+          "zbc": 0,
+          "turnover_rate": null,
+          "trend_anchor_count": 6,
+          "trend_anchors": "良品铺子(创半年(120日)新高)、甘源食品(创60日新高)、青岛食品(RPS98)",
+          "tags": [
+            "#103 强趋势行业(6只趋势锚)",
+            "日内首板补涨",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603196",
+          "name": "璞源材料",
+          "industry": "服饰",
+          "first_time": "14:14:22",
+          "close": 16.39,
+          "circ_mv_yi": 38.84,
+          "seal_yi": 0.24,
+          "zbc": 0,
+          "turnover_rate": null,
+          "trend_anchor_count": 6,
+          "trend_anchors": "乔治白(RPS93)、地素时尚(RPS98)、飞亚达(RPS100)",
+          "tags": [
+            "#103 强趋势行业(6只趋势锚)",
+            "日内首板补涨",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "603719",
+          "name": "良品铺子",
+          "industry": "食品",
+          "first_time": "10:02:57",
+          "close": 10.13,
+          "circ_mv_yi": 40.32,
+          "seal_yi": 0.4,
+          "zbc": 0,
+          "turnover_rate": 2.91,
+          "trend_anchor_count": 6,
+          "trend_anchors": "良品铺子(创半年(120日)新高)、甘源食品(创60日新高)、青岛食品(RPS98)",
+          "tags": [
+            "#103 强趋势行业(6只趋势锚)",
+            "日内首板补涨",
+            "#030 小市值弹性"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002642",
+          "name": "荣联科技",
+          "industry": "软件服务",
+          "first_time": "13:17:15",
+          "close": 12.93,
+          "circ_mv_yi": 85.54,
+          "seal_yi": 0.47,
+          "zbc": 3,
+          "turnover_rate": 45.13,
+          "trend_anchor_count": 6,
+          "trend_anchors": "英方软件(创60日新高)、太极股份(创半年(120日)新高)、网宿科技(创半年(120日)新高)",
+          "tags": [
+            "#103 强趋势行业(6只趋势锚)",
+            "日内首板补涨"
+          ],
+          "risks": []
+        },
+        {
+          "code": "002366",
+          "name": "融发核电",
+          "industry": "专用机械",
+          "first_time": "10:27:03",
+          "close": 5.47,
+          "circ_mv_yi": 101.22,
+          "seal_yi": 0.21,
+          "zbc": 1,
+          "turnover_rate": null,
+          "trend_anchor_count": 6,
+          "trend_anchors": "高测股份(创60日新高)、博众精工(创60日新高)、振华重工(创半年(120日)新高)",
+          "tags": [
+            "#103 强趋势行业(6只趋势锚)",
+            "日内首板补涨"
+          ],
+          "risks": []
+        },
+        {
+          "code": "000795",
+          "name": "英洛华",
+          "industry": "矿物制品",
+          "first_time": "10:17:36",
+          "close": 9.17,
+          "circ_mv_yi": 102.36,
+          "seal_yi": 0.47,
+          "zbc": 3,
+          "turnover_rate": 7.67,
+          "trend_anchor_count": 2,
+          "trend_anchors": "英洛华(创60日新高)、正海磁材(创半年(120日)新高)",
+          "tags": [
+            "#103 强趋势行业(2只趋势锚)",
+            "日内首板补涨"
+          ],
+          "risks": []
+        }
+      ]
+    }
+  },
+  "pool_scorecard": {
+    "status": "ok",
+    "date_from": "20260810",
+    "date_to": "20261222",
+    "trade_days": 88,
+    "strategies": {
+      "pre_10am_first": {
+        "label": "#125 10:00前首板（1进2）",
+        "base": 1748,
+        "promoted": 381,
+        "promo_rate": 0.21796338672768878,
+        "benchmark_label": "10:00后普通首板（1进2）",
+        "benchmark_base": 2779,
+        "benchmark_promoted": 418,
+        "benchmark_rate": 0.15041381792011516,
+        "edge_pct": 6.75
+      },
+      "turnover_2b": {
+        "label": "#033/#071 换手二板（2进3）",
+        "base": 651,
+        "promoted": 154,
+        "promo_rate": 0.23655913978494625,
+        "benchmark_label": "09:25 一字二板（2进3）",
+        "benchmark_base": 163,
+        "benchmark_promoted": 83,
+        "benchmark_rate": 0.50920245398773,
+        "edge_pct": -27.26
+      }
+    },
+    "by_phase": [
+      {
+        "phase": "发酵期",
+        "trade_days": 14,
+        "pre10_1to2_rate": 0.4034334763948498,
+        "pre10_sample": "94/233",
+        "turnover_2to3_rate": 0.30666666666666664,
+        "turnover_2to3_sample": "23/75"
+      },
+      {
+        "phase": "分歧期",
+        "trade_days": 18,
+        "pre10_1to2_rate": 0.29573170731707316,
+        "pre10_sample": "97/328",
+        "turnover_2to3_rate": 0.28695652173913044,
+        "turnover_2to3_sample": "33/115"
+      },
+      {
+        "phase": "退潮期",
+        "trade_days": 31,
+        "pre10_1to2_rate": 0.20616883116883117,
+        "pre10_sample": "127/616",
+        "turnover_2to3_rate": 0.24867724867724866,
+        "turnover_2to3_sample": "47/189"
+      },
+      {
+        "phase": "冰点期",
+        "trade_days": 24,
+        "pre10_1to2_rate": 0.11033274956217162,
+        "pre10_sample": "63/571",
+        "turnover_2to3_rate": 0.1875,
+        "turnover_2to3_sample": "51/272"
+      }
+    ],
+    "note": "基于站内真实涨停历史归档逐日回验（不构成未来收益承诺）。"
+  },
+  "intraday_timeline": [
+    {
+      "time_window": "09:15 - 09:25",
+      "node_name": "集合竞价记录（#049 同身位 × #080 回封样本）",
+      "core_task": "① 记录 09:20 可撤单时点前后的封单变化；② 分身高、中、低记录同身位组的开盘涨幅、换手和随后表现；③ 记录昨日多次炸板回封样本今日相对前收的开盘变化。",
+      "watch_targets": "同身位组：3板同台(凯撒旅业,百傲化学) ｜ 炸板回封样本：新疆火炬、力鼎光电、元创股份、七一二",
+      "red_line": "若高位股批量一字跌停或目标样本大幅低开，记录为原观察条件未成立，并分别核对能否修复。"
+    },
+    {
+      "time_window": "09:30 - 10:00",
+      "node_name": "开盘 30 分钟（#125 首板时间 × #033 换手二板）",
+      "core_task": "① 记录昨日首板与二板在今日何时首次封板、炸板几次；② 对高开、平开和低开样本分别核对成交变化与后续涨停结果。",
+      "watch_targets": "1进2锚点：至信股份、大庆华科、奇精机械、圣龙股份 ｜ 连板锚点：粤宏远Ａ、凯撒旅业、百傲化学、力鼎光电",
+      "red_line": "若早盘快速缩量封板且同方向缺少其他涨停样本，继续记录开板次数和收盘位置（#069）。"
+    },
+    {
+      "time_window": "10:00 - 11:30",
+      "node_name": "均线位置与成交变化（#128 MA6/MA12）",
+      "core_task": "① 10:00 后可继续记录连板股表现，以及前期人气股回踩 MA6 / MA12 时的量价变化；② 观察早盘涨停股封单是否稳定、炸板率是否飙升。",
+      "watch_targets": "MA6/MA12观察：会稽山、华新精科、银宝山新、新坐标",
+      "red_line": "作者方法不把下跌通道中的左侧潜伏作为条件（#025）；放量跌破 MA12 后不能重新站回时，原观察假设未成立。"
+    },
+    {
+      "time_window": "13:00 - 14:30",
+      "node_name": "午后封板过程（#032）",
+      "core_task": "① 记录午后首次封板、反复炸板和无同方向涨停配合的样本；② 单独核对这批样本的次日开盘、换手和收盘表现。",
+      "watch_targets": "午后新封板样本与同方向强度。",
+      "red_line": "作者方法不在午后市场回落时观察频繁开板的后排跟风股（#032）。"
+    },
+    {
+      "time_window": "14:30 - 15:00",
+      "node_name": "收盘前记录（#169 长影线 × #035 触板回落）",
+      "core_task": "① 记录 14:45 后仍保留长下影、突破回踩等形态的样本，并保留分时与成交条件；② 记录触板后回落仍收红的样本，不推断炸板原因。",
+      "watch_targets": "长影线组合/突破回踩：征和工业、渤海租赁、海正药业、北京银行",
+      "red_line": "尾盘快速拉升但全天成交稀疏的异常形态单列为 #154 样本，核对次日是否延续。"
+    }
+  ],
+  "disclaimer": "本模块基于公开历史行情与客观规则做结构化分类与复盘辅助，所有战法池、均线距离与风险标签仅供盘面观察，不构成任何投资建议或交易依据。"
+}
