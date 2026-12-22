@@ -428,9 +428,27 @@ export function ToolboxPage() {
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
                   {(conv?.classes?.[convClass] || []).slice(0, 50).map((r: any) => (
-                    <tr key={r.code} onClick={() => r.stock_code && openStock(r.stock_code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
-                      <td className="py-2 font-semibold">{r.name} <span className="font-mono text-[10px] text-[var(--text-muted)]">{r.code}</span></td>
-                      <td className="py-2 text-[var(--text-secondary)]">{r.stock_name || r.stock_code}</td>
+                    <tr key={r.code} onClick={() => r.code && openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
+                      <td className="py-2 font-semibold text-[var(--text-primary)] hover:text-[var(--accent)]">
+                        {r.name} <span className="font-mono text-[10px] text-[var(--text-muted)]">{r.code}</span>
+                      </td>
+                      <td className="py-2 text-[var(--text-secondary)]">
+                        {r.stock_code ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openStock(r.stock_code)
+                            }}
+                            className="hover:text-[var(--accent)] hover:underline text-left"
+                            title="点击查看正股走势"
+                          >
+                            {r.stock_name || r.stock_code}
+                          </button>
+                        ) : (
+                          r.stock_name || '—'
+                        )}
+                      </td>
                       <td className="py-2 text-right">{fmtNum(r.price, 2)}</td>
                       <td className={`py-2 text-right font-semibold ${pctColorClass(r.pct_chg)}`}>{fmtPct(r.pct_chg)}</td>
                       <td className={`py-2 text-right ${pctColorClass(r.stock_pct)}`}>{fmtPct(r.stock_pct)}</td>
