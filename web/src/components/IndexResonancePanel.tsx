@@ -21,6 +21,7 @@ import {
   type IntradayChartPayload,
   type PulseAnnotation,
 } from './IntradayPulseChart'
+import { HorseRaceArena } from './HorseRaceArena'
 
 export interface WatchlistQuickItem {
   code: string
@@ -119,6 +120,7 @@ export function IndexResonancePanel({
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null)
   const [carrierTab, setCarrierTab] = useState<'top' | 'sealed' | 'resilient'>('top')
   const [showMethod, setShowMethod] = useState(false)
+  const [chartBranch, setChartBranch] = useState<'broad' | 'race' | 'custom'>('broad')
 
   // Intraday chart state: default to 深证成指 (399001.SZ) when no pulse has triggered
   const [chartSymbol, setChartSymbol] = useState<string>(DEFAULT_CHART_SYMBOL)
@@ -486,6 +488,48 @@ export function IndexResonancePanel({
 
       {/* Live Intraday / Small K-line Chart Monitor (Always visible, auto-switches & annotates on pulse) */}
       <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2.5">
+        {/* Top-level Trading Screen Branch Switcher: 宽基走势 / 个股跑马场 / 自定义同屏 */}
+        {mode === 'intraday' && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
+            <div className="inline-flex items-center gap-1 p-0.5 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs">
+              {([
+                ['broad', '宽基走势'],
+                ['race', '个股跑马场'],
+                ['custom', '自定义同屏(5股)'],
+              ] as const).map(([key, lbl]) => (
+                <button
+                  key={key}
+                  onClick={() => setChartBranch(key)}
+                  className={`px-3 py-1 rounded-lg font-semibold transition-colors ${
+                    chartBranch === key
+                      ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] text-[var(--text-muted)]">
+              {chartBranch === 'broad'
+                ? '宽基指数分时脉冲与共振监测'
+                : chartBranch === 'race'
+                ? '同屏涨跌幅归一化对比 · 一眼看清领涨卡位与跷跷板关系'
+                : '自由叠加最多 5 只自选/关注个股分时走势'}
+            </span>
+          </div>
+        )}
+
+        {mode === 'intraday' && chartBranch !== 'broad' ? (
+          <HorseRaceArena
+            mode={chartBranch === 'race' ? 'race' : 'custom'}
+            isLive={isLive}
+            autoRefresh={autoRefresh}
+            compact={compact}
+            watchlistItems={watchlistOptions}
+          />
+        ) : (
+        <>
         {/* Chart Target Selector Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1 flex-wrap">
@@ -621,6 +665,22 @@ export function IndexResonancePanel({
                   {activeEvent.event_id === latestEvent?.event_id ? '最新脉冲' : '历史脉冲'} ·{' '}
                   {activeEvent.t_start}–{activeEvent.t_end} ({fmtPct(activeEvent.lead_wave_pct)})
                 </span>
+                {activeEvent.lead_etf_code && (
+                  <button
+                    onClick={() => {
+                      setChartSymbol(activeEvent.lead_etf_code)
+                      setManualOverride(true)
+                    }}
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
+                      chartSymbol === activeEvent.lead_etf_code
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                        : 'border-[var(--accent)]/40 bg-[var(--accent-soft)]/30 text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white'
+                    }`}
+                    title="直接查看触发放量的核心宽基 ETF 分时与成交量柱"
+                  >
+                    看 {activeEvent.lead_etf_name || activeEvent.lead_etf_code} 分时
+                  </button>
+                )}
                 {(activeEvent.indexes || []).length > 1 && (
                   <div className="inline-flex items-center gap-1">
                     {(activeEvent.indexes || []).map((p: any) => (
@@ -668,6 +728,8 @@ export function IndexResonancePanel({
             if (found) handleSelectEvent(found)
           }}
         />
+        </>
+        )}
       </div>
 
       {/* Below Chart: Pulse History Entries + Constituent Carrier Table */}
@@ -739,6 +801,19 @@ export function IndexResonancePanel({
                         均量 {ev.avg_vol_ratio}x · {ev.avg_price_z}σ
                       </span>
                     </div>
+
+                    {Array.isArray(ev.etf_triggers) && ev.etf_triggers.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {ev.etf_triggers.slice(0, 3).map((lbl: string) => (
+                          <span
+                            key={lbl}
+                            className="px-1.5 py-0.5 rounded text-[10px] font-semibold badge-signal"
+                          >
+                            {lbl}
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
                     <div className="flex flex-wrap gap-1 tabular-nums">
                       {(ev.indexes || []).map((p: any) => (

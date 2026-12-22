@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Flame, TrendingUp, Layers, AlertTriangle, Activity, Star, Search, Zap, Filter } from 'lucide-react'
+import { Flame, TrendingUp, Layers, AlertTriangle, Activity, Star, Search, Zap, Filter, Newspaper } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
@@ -9,6 +9,8 @@ import { StockAiPanel } from '../components/StockAiPanel'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { StockScreener } from '../components/StockScreener'
 import { StockSymbolInput } from '../components/StockSymbolInput'
+import { AbnormalBypassModal, type BypassStockTarget } from '../components/AbnormalBypassModal'
+import { StockNewsModal } from '../components/StockNewsModal'
 import { matchesQuery } from '../lib/pinyinMatch'
 import {
   loadChartPrefs,
@@ -56,6 +58,9 @@ export function StocksPage() {
   const [poolSort, setPoolSort] = useState<'auto' | 'default' | 'live_pct' | 'first_time' | 'circ_mv' | 'seal_yi' | 'dist_ma6'>('auto')
   const [abnSubTab, setAbnSubTab] = useState<'severe' | 'hot'>('severe')
   const [recentRuleFilter, setRecentRuleFilter] = useState<'all' | '10d' | '30d' | 'same'>('all')
+  const [bypassWaitPct, setBypassWaitPct] = useState<0 | -2 | -4>(0)
+  const [bypassTarget, setBypassTarget] = useState<BypassStockTarget | null>(null)
+  const [newsModalTarget, setNewsModalTarget] = useState<{ symbol: string; name?: string } | null>(null)
 
   // Full Tech Analysis state
   const [techSymbol, setTechSymbol] = useState(params.get('symbol') || '600519.SH')
@@ -805,6 +810,33 @@ export function StocksPage() {
                   </button>
                 </div>
               </div>
+
+              {/* Bypass / Press-down expectation mode switcher */}
+              <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-semibold text-[var(--text-secondary)]">绕异动预期口径：</span>
+                  {([
+                    [0, '平盘绕 (0%/日)'],
+                    [-2, '小跌压 (-2%/日)'],
+                    [-4, '中阴压 (-4%/日)'],
+                  ] as const).map(([v, lbl]) => (
+                    <button
+                      key={v}
+                      onClick={() => setBypassWaitPct(v)}
+                      className={`px-2.5 py-1 rounded-lg font-semibold border transition-colors ${
+                        bypassWaitPct === v
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-[var(--accent)]/40'
+                          : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  点击任意标的的「绕异动预期」标签可查看 0~5 日完整阶梯并自定义压盘幅度
+                </span>
+              </div>
             </div>
 
             {abnSubTab === 'severe' ? (
@@ -833,6 +865,7 @@ export function StocksPage() {
                               <th className="py-2 text-right font-medium">最新收盘 / 当日涨幅</th>
                               <th className="py-2 text-right font-medium">明日触发涨幅 / 触发价</th>
                               <th className="py-2 text-right font-medium">次日触发空间 / 规则</th>
+                              <th className="py-2 text-right font-medium">绕异动预期（点击推演）</th>
                               <th className="py-2 text-right font-medium">当前 10日 / 30日偏离</th>
                               <th className="py-2 text-right font-medium">自选</th>
                             </tr>
@@ -840,6 +873,8 @@ export function StocksPage() {
                           <tbody className="divide-y divide-[var(--border-subtle)]">
                             {tomorrowList.map((r: any) => {
                               const watched = isWatched(r.code)
+                              const bpKey = bypassWaitPct === 0 ? '0' : String(bypassWaitPct)
+                              const bp = r.bypass?.[bpKey]
                               return (
                                 <tr key={r.code} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
                                   <td className="py-2.5 pr-2 whitespace-nowrap">
@@ -870,6 +905,22 @@ export function StocksPage() {
                                       {fmtPct(r.room_pct, 2, false)}
                                     </div>
                                     <div className="text-[11px] text-[var(--text-muted)]">{r.rule}</div>
+                                  </td>
+                                  <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setBypassTarget(r)
+                                      }}
+                                      className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                        bp?.improved
+                                          ? 'badge-accent border-[var(--accent)]/35 hover:bg-[var(--accent)] hover:text-white'
+                                          : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]/40 hover:text-[var(--accent)]'
+                                      }`}
+                                      title="点击展开 0~5 日绕异动 / 压异动阶梯推演"
+                                    >
+                                      {bp?.summary || '推演绕异动 →'}
+                                    </button>
                                   </td>
                                   <td className="py-2.5 pr-2 text-right whitespace-nowrap">
                                     <div className="font-semibold text-up">{fmtPct(r.dev_10d, 1, false)}</div>
@@ -919,6 +970,7 @@ export function StocksPage() {
                             <th className="py-2 text-right font-medium">{abn.is_live ? '盘中涨幅 / 现价' : '今日涨幅 / 收盘'}</th>
                             <th className="py-2 text-right font-medium">触发异动涨幅 / 价位</th>
                             <th className="py-2 text-right font-medium">当日触发偏离空间</th>
+                            <th className="py-2 text-right font-medium">绕异动预期</th>
                             <th className="py-2 text-right font-medium">状态</th>
                             <th className="py-2 text-right font-medium">自选</th>
                           </tr>
@@ -931,6 +983,8 @@ export function StocksPage() {
                             const room = abn.is_live && r.live_room_pct !== undefined && r.live_room_pct !== null ? r.live_room_pct : r.room_pct
                             const triggered = Boolean(r.triggered_today || r.triggered_live || (room !== null && room <= 0))
                             const pinLine = !triggered && room !== null && room <= 1.5
+                            const bpKey = bypassWaitPct === 0 ? '0' : String(bypassWaitPct)
+                            const bp = r.bypass?.[bpKey]
                             return (
                               <tr key={r.code} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
                                 <td className="py-2.5 pr-2 whitespace-nowrap">
@@ -958,6 +1012,22 @@ export function StocksPage() {
                                     {fmtPct(room, 2, false)}
                                   </div>
                                   <div className="text-[11px] text-[var(--text-muted)]">{r.rule}</div>
+                                </td>
+                                <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                  <button
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      setBypassTarget(r)
+                                    }}
+                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                      bp?.improved
+                                        ? 'badge-accent border-[var(--accent)]/35 hover:bg-[var(--accent)] hover:text-white'
+                                        : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]/40 hover:text-[var(--accent)]'
+                                    }`}
+                                    title="点击展开 0~5 日绕异动 / 压异动阶梯推演"
+                                  >
+                                    {bp?.summary || '推演绕异动 →'}
+                                  </button>
                                 </td>
                                 <td className="py-2.5 pr-2 text-right whitespace-nowrap">
                                   {triggered ? (
@@ -1093,12 +1163,15 @@ export function StocksPage() {
                           <th className="py-2 text-right font-medium">30日最大偏离</th>
                           <th className="py-2 text-right font-medium">10日同向异动</th>
                           <th className="py-2 text-right font-medium">明日触发价 / 所需涨幅</th>
+                          <th className="py-2 text-right font-medium">绕异动预期</th>
                           <th className="py-2 text-right font-medium">自选</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[var(--border-subtle)]">
                         {hotList.map((r: any) => {
                           const watched = isWatched(r.code)
+                          const bpKey = bypassWaitPct === 0 ? '0' : String(bypassWaitPct)
+                          const bp = r.bypass?.[bpKey]
                           return (
                             <tr key={r.code} onClick={() => openStock(r.code)} className="hover:bg-[var(--bg-subtle)] cursor-pointer">
                               <td className="py-2.5 pr-2 whitespace-nowrap">
@@ -1137,6 +1210,22 @@ export function StocksPage() {
                                 <div className="text-xs text-[var(--text-muted)]">
                                   {r.next_trigger_price != null ? `${fmtNum(r.next_trigger_price, 2)} (${r.next_rule})` : '—'}
                                 </div>
+                              </td>
+                              <td className="py-2.5 pr-2 text-right whitespace-nowrap">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setBypassTarget(r)
+                                  }}
+                                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                    bp?.improved
+                                      ? 'badge-accent border-[var(--accent)]/35 hover:bg-[var(--accent)] hover:text-white'
+                                      : 'bg-[var(--bg-subtle)] text-[var(--text-secondary)] border-[var(--border-subtle)] hover:border-[var(--accent)]/40 hover:text-[var(--accent)]'
+                                  }`}
+                                  title="点击展开 0~5 日绕异动 / 压异动阶梯推演"
+                                >
+                                  {bp?.summary || '推演绕异动 →'}
+                                </button>
                               </td>
                               <td className="py-2.5 text-right">
                                 <button onClick={(e) => { e.stopPropagation(); toggleWatchlist(r.code) }} className="p-1">
@@ -1229,14 +1318,23 @@ export function StocksPage() {
                   const symName = techData?.name || techSymbol
                   const task = getStockAi(symCode)
                   return (
-                    <button
-                      onClick={() => runStockAi(symCode, symName)}
-                      disabled={Boolean(task?.loading)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors"
-                    >
-                      <Zap className="w-3.5 h-3.5" />
-                      {task?.loading ? 'AI 后台拆解中…' : task?.result?.analysis ? '已生成 AI 拆解' : 'AI 龙头与扩散'}
-                    </button>
+                    <>
+                      <button
+                        onClick={() => setNewsModalTarget({ symbol: symCode, name: symName })}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:border-[var(--accent)] hover:text-[var(--accent)] transition-colors"
+                      >
+                        <Newspaper className="w-3.5 h-3.5" />
+                        公告与新闻扩散
+                      </button>
+                      <button
+                        onClick={() => runStockAi(symCode, symName)}
+                        disabled={Boolean(task?.loading)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[var(--accent)] hover:text-white transition-colors"
+                      >
+                        <Zap className="w-3.5 h-3.5" />
+                        {task?.loading ? 'AI 后台拆解中…' : task?.result?.analysis ? '已生成 AI 拆解' : 'AI 龙头与扩散'}
+                      </button>
+                    </>
                   )
                 })()}
                 <div className="flex gap-1 p-0.5 rounded-lg bg-[var(--bg-muted)]">
@@ -1433,6 +1531,18 @@ export function StocksPage() {
           </div>
         </div>
       )}
+
+      <AbnormalBypassModal
+        stock={bypassTarget}
+        initialWaitPct={bypassWaitPct}
+        onClose={() => setBypassTarget(null)}
+      />
+
+      <StockNewsModal
+        symbol={newsModalTarget?.symbol || null}
+        stockName={newsModalTarget?.name}
+        onClose={() => setNewsModalTarget(null)}
+      />
     </div>
   )
 }

@@ -30,55 +30,73 @@ RESONANCE_INDEXES: list[dict[str, Any]] = [
     {
         "ts_code": "000016.SH",
         "tx_code": "sh000016",
+        "etf_code": "510050.SH",
+        "etf_name": "上证50ETF",
         "name": "上证50",
         "short": "上证50",
         "cap_group": "large",
-        "min_wave_pct": 0.25,
+        "min_wave_pct": 0.22,
+        "etf_min_wave_pct": 0.14,
         "default_sigma_1m": 0.055,
     },
     {
         "ts_code": "000300.SH",
         "tx_code": "sh000300",
+        "etf_code": "510300.SH",
+        "etf_name": "沪深300ETF",
         "name": "沪深300",
         "short": "沪深300",
         "cap_group": "large",
-        "min_wave_pct": 0.25,
+        "min_wave_pct": 0.22,
+        "etf_min_wave_pct": 0.14,
         "default_sigma_1m": 0.060,
     },
     {
         "ts_code": "000905.SH",
         "tx_code": "sh000905",
+        "etf_code": "510500.SH",
+        "etf_name": "中证500ETF",
         "name": "中证500",
         "short": "中证500",
         "cap_group": "mid",
-        "min_wave_pct": 0.38,
+        "min_wave_pct": 0.34,
+        "etf_min_wave_pct": 0.20,
         "default_sigma_1m": 0.085,
     },
     {
         "ts_code": "000852.SH",
         "tx_code": "sh000852",
+        "etf_code": "512100.SH",
+        "etf_name": "中证1000ETF",
         "name": "中证1000",
         "short": "中证1000",
         "cap_group": "small",
-        "min_wave_pct": 0.42,
+        "min_wave_pct": 0.38,
+        "etf_min_wave_pct": 0.22,
         "default_sigma_1m": 0.105,
     },
     {
         "ts_code": "399006.SZ",
         "tx_code": "sz399006",
+        "etf_code": "159915.SZ",
+        "etf_name": "创业板ETF",
         "name": "创业板指",
         "short": "创业板指",
         "cap_group": "growth",
-        "min_wave_pct": 0.45,
+        "min_wave_pct": 0.40,
+        "etf_min_wave_pct": 0.22,
         "default_sigma_1m": 0.125,
     },
     {
         "ts_code": "000688.SH",
         "tx_code": "sh000688",
+        "etf_code": "588000.SH",
+        "etf_name": "科创50ETF",
         "name": "科创50",
         "short": "科创50",
         "cap_group": "growth",
-        "min_wave_pct": 0.48,
+        "min_wave_pct": 0.42,
+        "etf_min_wave_pct": 0.24,
         "default_sigma_1m": 0.135,
     },
 ]
@@ -598,23 +616,23 @@ def detect_index_pulses(
         is_opening = first_s["is_opening"]
 
         floor_req = min_floor * (1.35 if is_opening else 1.0)
-        vol_req_avg = 2.0 if is_opening else 1.6
-        vol_req_peak = 2.2 if is_opening else 1.8
+        vol_req_avg = 1.85 if is_opening else 1.45
+        vol_req_peak = 2.05 if is_opening else 1.65
 
         confirmed = False
         if k >= 2:
             confirmed = (
                 abs_ret >= floor_req
-                and z_price >= 2.2
+                and z_price >= 1.9
                 and avg_vol_ratio >= vol_req_avg
-                and (peak_vol_ratio >= vol_req_peak or peak_vol_z >= 2.2)
+                and (peak_vol_ratio >= vol_req_peak or peak_vol_z >= 2.0)
             )
         elif k == 1:
             # Single-minute extreme shock
             confirmed = (
-                abs_ret >= floor_req * 1.5
-                and z_price >= 3.0
-                and peak_vol_ratio >= 2.5
+                abs_ret >= floor_req * 1.45
+                and z_price >= 2.7
+                and peak_vol_ratio >= 2.3
             )
 
         if confirmed and (sign * wave_ret > 0):
@@ -645,6 +663,245 @@ def detect_index_pulses(
             i += 1
 
     return pulses
+
+
+_etf_live_lock = threading.Lock()
+_etf_live_cache: tuple[float, dict[str, Any]] | None = None
+
+
+def detect_etf_volume_pulses(
+    points: list[dict[str, Any]],
+    spec: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """针对核心宽基 ETF 的 1 分钟分时检测主力/机构放量扫货或放量砸盘脉冲。
+
+    解决「没人能直接买指数，机构/国家队都是扫货宽基 ETF」导致指数层成交额被成分股稀释、
+    脉冲长期为 0 的痛点。
+    """
+    if len(points) < 8:
+        return []
+
+    steps: list[dict[str, Any]] = []
+    for i in range(1, len(points)):
+        prev_p = points[i - 1]
+        cur_p = points[i]
+        t_prev = str(prev_p.get("t") or "")
+        t_cur = str(cur_p.get("t") or "")
+        m_prev = _minute_to_int(t_prev)
+        m_cur = _minute_to_int(t_cur)
+        gap = m_cur - m_prev
+        is_break = gap <= 0 or gap > 10
+        p0 = float(prev_p.get("price") or 0.0)
+        p1 = float(cur_p.get("price") or 0.0)
+        if p0 <= 0 or p1 <= 0:
+            continue
+        vol = float(cur_p.get("vol") or 0.0)
+        amt = float(cur_p.get("amount") or 0.0)
+        metric_vol = amt if amt > 0 else vol
+        ret = (p1 / p0 - 1.0) * 100.0
+        steps.append({
+            "t": t_cur,
+            "t_prev": t_prev,
+            "price": p1,
+            "prev_price": p0,
+            "pct_chg": float(cur_p.get("pct_chg") or 0.0),
+            "ret": ret,
+            "vol": metric_vol,
+            "session_break": is_break,
+            "is_opening": t_cur < "09:36",
+        })
+
+    if len(steps) < 6:
+        return []
+
+    # Robust rolling 20-minute median volume baseline (skip opening 5 minutes for normal session)
+    for idx, s in enumerate(steps):
+        if s["session_break"] or s["vol"] <= 0:
+            s["vol_ratio"] = 0.0
+            s["vol_z"] = 0.0
+            continue
+        lb: list[float] = []
+        j = idx - 1
+        while j >= 0 and len(lb) < 20:
+            if not steps[j]["session_break"] and steps[j]["vol"] > 0:
+                if s["is_opening"] or not steps[j]["is_opening"]:
+                    lb.append(steps[j]["vol"])
+            j -= 1
+        if len(lb) < 4:
+            lb = [x["vol"] for x in steps[:idx] if x["vol"] > 0][-10:]
+        if not lb:
+            s["vol_ratio"] = 1.0
+            s["vol_z"] = 0.0
+        else:
+            med = _median(lb)
+            mad = max(_mad_sigma(lb), 0.25 * med, 1e-6)
+            s["vol_ratio"] = s["vol"] / max(med, 1e-6)
+            s["vol_z"] = (s["vol"] - med) / mad
+
+    etf_min_wave = float(spec.get("etf_min_wave_pct") or 0.18)
+    sigma_prior = float(spec.get("default_sigma_1m") or 0.08)
+    pulses: list[dict[str, Any]] = []
+    n = len(steps)
+    i = 0
+    while i < n:
+        s = steps[i]
+        if s["session_break"] or s["is_opening"]:
+            i += 1
+            continue
+        # Seed: significant ETF volume surge (>= 2.6x rolling median)
+        if s["vol_ratio"] < 2.6:
+            i += 1
+            continue
+
+        wave = [i]
+        j = i + 1
+        while j < n and len(wave) < 6:
+            nxt = steps[j]
+            if nxt["session_break"]:
+                break
+            if nxt["vol_ratio"] >= 1.8:
+                wave.append(j)
+                j += 1
+            else:
+                break
+
+        first_s = steps[wave[0]]
+        last_s = steps[wave[-1]]
+        k = len(wave)
+        wave_ret = (last_s["price"] / first_s["prev_price"] - 1.0) * 100.0
+        max_up_ret = max(steps[idx]["ret"] for idx in wave)
+        max_dn_ret = min(steps[idx]["ret"] for idx in wave)
+        avg_vr = sum(steps[idx]["vol_ratio"] for idx in wave) / k
+        peak_vr = max(steps[idx]["vol_ratio"] for idx in wave)
+        peak_vz = max(steps[idx]["vol_z"] for idx in wave)
+
+        # Two confirmation modes:
+        # (A) Massive institutional ETF sweep / support absorption (peak >= 3.5x)
+        # (B) Clear volume-backed directional move (peak >= 2.6x and |wave_ret| >= etf_min_wave)
+        is_massive_sweep = peak_vr >= 3.5
+        is_dir_surge = peak_vr >= 2.6 and abs(wave_ret) >= etf_min_wave
+        if not (is_massive_sweep or is_dir_surge):
+            i = wave[-1] + 1
+            continue
+
+        # Determine buy vs sell direction (for flat/absorption sweeps, check net ret or strongest tick)
+        if wave_ret >= 0.02:
+            direction = "up"
+        elif wave_ret <= -0.08:
+            direction = "down"
+        else:
+            direction = "up" if abs(max_up_ret) >= abs(max_dn_ret) else "down"
+
+        etf_name = spec.get("etf_name") or spec["name"]
+        etf_code = spec.get("etf_code") or spec["ts_code"]
+        action_txt = "放量买入" if direction == "up" else "放量砸盘"
+        if is_massive_sweep and direction == "up" and wave_ret < etf_min_wave:
+            action_txt = "巨量扫货托底"
+        trigger_label = f"{etf_name} {peak_vr:.1f}x {action_txt}"
+
+        # Cooldown merge if within 2 minutes of previous same-direction pulse
+        if (
+            pulses
+            and pulses[-1]["direction"] == direction
+            and _minute_to_int(first_s["t"]) - _minute_to_int(pulses[-1]["t_end"]) <= 2
+        ):
+            prev_p = pulses[-1]
+            prev_p["t_end"] = last_s["t"]
+            prev_p["duration_min"] = max(1, _minute_to_int(prev_p["t_end"]) - _minute_to_int(prev_p["t_start"]) + 1)
+            prev_p["end_price"] = round(last_s["price"], 3)
+            prev_p["wave_pct"] = round((last_s["price"] / prev_p["start_price"] - 1.0) * 100.0, 2)
+            prev_p["peak_vol_ratio"] = round(max(prev_p["peak_vol_ratio"], peak_vr), 2)
+            prev_p["avg_vol_ratio"] = round(max(prev_p["avg_vol_ratio"], avg_vr), 2)
+            prev_p["trigger_label"] = f"{etf_name} {prev_p['peak_vol_ratio']:.1f}x {action_txt}"
+            i = wave[-1] + 1
+            continue
+
+        z_price = abs(wave_ret) / (sigma_prior * math.sqrt(max(k, 1)))
+        pulses.append({
+            "index_code": spec["ts_code"],
+            "tx_code": spec["tx_code"],
+            "index_name": spec["name"],
+            "etf_code": etf_code,
+            "etf_name": etf_name,
+            "source_type": "etf_volume",
+            "trigger_label": trigger_label,
+            "cap_group": spec["cap_group"],
+            "direction": direction,
+            "t_base": first_s["t_prev"],
+            "t_start": first_s["t"],
+            "t_end": last_s["t"],
+            "duration_min": k,
+            "start_price": round(first_s["prev_price"], 3),
+            "end_price": round(last_s["price"], 3),
+            "wave_pct": round(wave_ret, 2),
+            "end_day_pct": round(last_s["pct_chg"], 2),
+            "avg_vol_ratio": round(avg_vr, 2),
+            "peak_vol_ratio": round(peak_vr, 2),
+            "peak_vol_z": round(peak_vz, 2),
+            "price_z": round(max(z_price, min(4.0, peak_vr / 2.0)), 2),
+            "sigma_1m": round(sigma_prior, 4),
+            "wave_amount_yi": 0.0,
+            "is_opening": False,
+        })
+        i = wave[-1] + 1
+
+    return pulses
+
+
+def _fetch_live_etf_pulses(force: bool = False) -> dict[str, Any]:
+    """Concurrently fetch 1-min intraday charts for the 6 core broad-base ETFs and detect volume pulses."""
+    global _etf_live_cache
+    now = time.monotonic()
+    if not force:
+        with _etf_live_lock:
+            if _etf_live_cache and now - _etf_live_cache[0] < 25.0:
+                return _etf_live_cache[1]
+
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from api import resilient_feeds
+
+    pulses: list[dict[str, Any]] = []
+    etf_quotes: dict[str, dict[str, Any]] = {}
+    latest_td = ""
+    latest_min = ""
+    max_pts = 0
+
+    def _one(spec: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+        ch = resilient_feeds.fetch_intraday_chart(spec["etf_code"], period="min", force=force)
+        return spec, ch
+
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        futs = [ex.submit(_one, s) for s in RESONANCE_INDEXES]
+        for fut in as_completed(futs):
+            try:
+                spec, ch = fut.result()
+                pts = ch.get("points") or []
+                if len(pts) > max_pts:
+                    max_pts = len(pts)
+                if ch.get("trade_date") and not latest_td:
+                    latest_td = str(ch["trade_date"])
+                if pts and pts[-1].get("t") and pts[-1]["t"] > latest_min:
+                    latest_min = str(pts[-1]["t"])
+                etf_quotes[spec["ts_code"]] = {
+                    "etf_code": spec["etf_code"],
+                    "etf_name": spec["etf_name"],
+                    "price": ch.get("price"),
+                    "pct_chg": ch.get("pct_chg"),
+                }
+                pulses.extend(detect_etf_volume_pulses(pts, spec))
+            except Exception:
+                continue
+
+    out = {
+        "trade_date": latest_td,
+        "latest_minute": latest_min,
+        "points_count": max_pts,
+        "pulses": pulses,
+        "etf_quotes": etf_quotes,
+    }
+    with _etf_live_lock:
+        _etf_live_cache = (now, out)
+    return out
 
 
 def _style_tag_for_indexes(index_pulses: list[dict[str, Any]]) -> str:
@@ -718,6 +975,11 @@ def merge_resonance_events(single_pulses: list[dict[str, Any]]) -> list[dict[str
                 score = max(42, score - 6)
 
             eid = f"{direction}_{t_start.replace(':', '')}_{t_end.replace(':', '')}_{cnt}"
+            etf_triggers = [
+                x["trigger_label"]
+                for x in grp
+                if x.get("trigger_label")
+            ]
             events.append({
                 "event_id": eid,
                 "direction": direction,
@@ -732,6 +994,9 @@ def merge_resonance_events(single_pulses: list[dict[str, Any]]) -> list[dict[str
                 "is_opening": all(x.get("is_opening") for x in grp),
                 "lead_index": grp[0]["index_name"],
                 "lead_index_code": grp[0]["index_code"],
+                "lead_etf_code": grp[0].get("etf_code"),
+                "lead_etf_name": grp[0].get("etf_name"),
+                "etf_triggers": etf_triggers,
                 "lead_wave_pct": grp[0]["wave_pct"],
                 "avg_vol_ratio": round(avg_vol, 2),
                 "avg_price_z": round(avg_pz, 2),
@@ -1091,6 +1356,95 @@ def get_resonance_payload(
                 "confidence_rule": "L1 单指数脉冲 | L2 2 指数同向重叠共振 | L3 ≥3 指数强共振（跨大小盘额外加权）",
             },
         }
+
+    # Overlay live 6-core-ETF volume pulses for today's session (dual-track: ETF sweep + index resonance)
+    today_str = dt.datetime.now(CST).strftime("%Y-%m-%d")
+    is_today_view = (not trade_date) or (trade_date == today_str)
+    if is_today_view:
+        try:
+            etf_live = _fetch_live_etf_pulses(force=False)
+            etf_pulses = etf_live.get("pulses") or []
+            if etf_pulses:
+                # Combine existing index pulses + live ETF volume pulses (dedupe same index within +-2 min)
+                existing_single: list[dict[str, Any]] = []
+                for ev in target_data.get("events") or []:
+                    for p in ev.get("indexes") or []:
+                        if p.get("source_type") != "etf_volume":
+                            existing_single.append(dict(p))
+
+                merged_single = list(existing_single)
+                for ep in etf_pulses:
+                    es = _minute_to_int(ep["t_start"])
+                    ee = _minute_to_int(ep["t_end"])
+                    matched = None
+                    for ex_p in merged_single:
+                        if ex_p.get("index_code") == ep["index_code"] and ex_p.get("direction") == ep["direction"]:
+                            if _minute_to_int(ex_p["t_start"]) <= ee + 2 and _minute_to_int(ex_p["t_end"]) >= es - 2:
+                                matched = ex_p
+                                break
+                    if matched is not None:
+                        matched["etf_code"] = ep["etf_code"]
+                        matched["etf_name"] = ep["etf_name"]
+                        matched["trigger_label"] = ep["trigger_label"]
+                        matched["peak_vol_ratio"] = max(float(matched.get("peak_vol_ratio") or 0), float(ep["peak_vol_ratio"]))
+                    else:
+                        merged_single.append(ep)
+
+                rebuilt_events = merge_resonance_events(merged_single)
+                # Extract carriers from today's tape if available
+                td_for_tape = str(target_data.get("trade_date") or etf_live.get("trade_date") or today_str)
+                frames, stock_meta = load_minute_tape(td_for_tape, cache_dir=cdir)
+                frames_by_min = {f["t"]: f for f in frames if f.get("t")}
+                latest_frame = frames[-1] if frames else {}
+                cmap = (load_index_constituents(force_refresh=False, allow_network=False).get("constituents") or {})
+                for ev in rebuilt_events:
+                    ev.update(
+                        extract_event_carriers(
+                            event=ev,
+                            frames_by_min=frames_by_min,
+                            latest_frame=latest_frame,
+                            constituents_map=cmap,
+                            stock_meta=stock_meta,
+                            top_n=10,
+                        )
+                    )
+
+                # Update summary & per-index counts
+                idx_cards = [dict(x) for x in (target_data.get("indexes") or [])]
+                etf_q = etf_live.get("etf_quotes") or {}
+                for card in idx_cards:
+                    tc = card.get("ts_code")
+                    spec_m = INDEX_BY_TS.get(tc)
+                    if spec_m:
+                        card["etf_code"] = spec_m.get("etf_code")
+                        card["etf_name"] = spec_m.get("etf_name")
+                    if tc in etf_q:
+                        card["etf_pct_chg"] = etf_q[tc].get("pct_chg")
+                    card["up_pulses"] = sum(1 for p in merged_single if p.get("index_code") == tc and p.get("direction") == "up")
+                    card["down_pulses"] = sum(1 for p in merged_single if p.get("index_code") == tc and p.get("direction") == "down")
+
+                target_data = {
+                    **target_data,
+                    "trade_date": target_data.get("trade_date") or etf_live.get("trade_date") or today_str,
+                    "tape_minutes": max(int(target_data.get("tape_minutes") or 0), int(etf_live.get("points_count") or 0)),
+                    "latest_minute": target_data.get("latest_minute") or etf_live.get("latest_minute"),
+                    "indexes": idx_cards,
+                    "events": rebuilt_events,
+                    "summary": {
+                        "total_events": len(rebuilt_events),
+                        "up_events": sum(1 for e in rebuilt_events if e["direction"] == "up"),
+                        "down_events": sum(1 for e in rebuilt_events if e["direction"] == "down"),
+                        "l3_events": sum(1 for e in rebuilt_events if e["confidence_level"] == "L3"),
+                        "l2_events": sum(1 for e in rebuilt_events if e["confidence_level"] == "L2"),
+                        "total_sealed_carriers": sum(len(e.get("sealed_carriers") or []) for e in rebuilt_events),
+                    },
+                    "methodology": {
+                        **(target_data.get("methodology") or {}),
+                        "volume_rule": "双轨监测：6 大核心宽基 ETF（510050/510300/510500/512100/159915/588000）1 分钟放量 ≥ 2.6x~3.5x 扫货/托底脉冲 + 宽基指数放量动量共振",
+                    },
+                }
+        except Exception:
+            pass
 
     # Filter copy
     result = dict(target_data)

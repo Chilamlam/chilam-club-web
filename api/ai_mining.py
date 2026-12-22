@@ -24,9 +24,11 @@ import requests
 from api import services, store
 from api.prompts import (
     NEWS_PROMPT_VERSION,
+    STOCK_NEWS_DIFFUSION_VERSION,
     STOCK_PROMPT_VERSION,
     build_news_mining_prompt,
     build_stock_diffusion_prompt,
+    build_stock_news_diffusion_prompt,
 )
 from api.resilient_feeds import fetch_batch_quotes, fetch_kline_and_tech, fetch_live_quote
 from data_freshness import norm_date
@@ -654,6 +656,174 @@ def mine_news_catalyst(
         "quota_charged": quota_charged,
         "quota": quota,
         "disclaimer": "AI 催化拆解与盘面关联基于公开快讯与站内统计快照，仅供研究参考，不构成投资建议。",
+    }), 200
+
+
+def _search_related_fast_clips(stock_name: str, title: str, limit: int = 6) -> list[str]:
+    """Pull up to `limit` related snippets from local 7-day fast news archive to enrich LLM context."""
+    try:
+        from api import industry_drill
+        archive = industry_drill.load_7d_fast_archive()
+    except Exception:
+        archive = []
+    if not archive:
+        return []
+    # Extract 2+ char Chinese/alphanumeric tokens from title + stock_name
+    tokens = [t for t in re.findall(r"[\u4e00-\u9fff]{2,}|[A-Za-z0-9]{2,}", f"{stock_name} {title}") if len(t) >= 2]
+    scored: list[tuple[int, str]] = []
+    seen: set[str] = set()
+    for item in archive:
+        t_str = str(item.get("title") or "").strip()
+        if not t_str or t_str in seen:
+            continue
+        score = sum(2 if tok == stock_name else 1 for tok in tokens if tok in t_str)
+        if score >= 2 or (stock_name and len(stock_name) >= 2 and stock_name in t_str):
+            seen.add(t_str)
+            tm = str(item.get("time") or "")
+            scored.append((score, f"[{tm}] {t_str}" if tm else t_str))
+    scored.sort(key=lambda x: -x[0])
+    return [s[1] for s in scored[:limit]]
+
+
+def _local_stock_news_fallback(
+    stock_name: str,
+    industry: str,
+    title: str,
+    content: str,
+    sw_names: list[str],
+    hot_concepts: list[str],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    base_ext, base_meta = _local_news_fallback(title, f"{stock_name} {industry} {content}", sw_names, hot_concepts)
+    return {
+        **base_ext,
+        "event_deep_dive": f"围绕「{title}」，当前未接入在线大模型，已基于本地关键词规则完成事件归纳与盘面接地匹配。",
+        "stock_connection": f"「{stock_name}」（{industry or '相关板块'}）与该事件关键词直接关联，建议结合下方站内真实同题材标的核对资金承接。",
+        "domestic_diffusion": [
+            {
+                "tier": "一阶核心受益",
+                "angle": industry or "同板块核心",
+                "logic": f"关注与「{stock_name}」同行业/同概念的站内涨停与强势标的联动情况",
+                "keywords": base_ext.get("stock_keywords") or [stock_name],
+            }
+        ],
+        "overseas_mapping": {
+            "overseas_benchmark": "本地离线降级模式暂不生成海外映射，配置 MiniMax/DeepSeek API Key 后自动输出国内外对照。",
+            "overseas_leaders": [],
+            "transmission_note": "请核对对应美股/港股核心映射标的隔夜表现与 A 股次日竞价反馈。",
+        },
+    }, base_meta
+
+
+def mine_stock_news_diffusion(
+    *,
+    symbol: str,
+    stock_name: str = "",
+    news_id: str = "",
+    title: str = "",
+    content: str = "",
+    publish_time: str = "",
+    model_tier: str = "flash",
+    user_profile: dict | None = None,
+    client_ip: str = "",
+) -> tuple[dict[str, Any], int]:
+    """Deep stock-news diffusion mining: event breakdown + domestic diffusion + overseas mapping + live market grounding."""
+    code = store.norm_symbol(symbol)
+    title = str(title or "").strip()
+    content = str(content or "").strip()
+    if len(title) < 2 and len(content) < 4:
+        return {"ok": False, "error": "请提供至少 2 个字的新闻标题或发酵事件描述。"}, 400
+    if not title:
+        title = content[:60]
+
+    stocks, hits = store.get_indexes()
+    local_info = next((s for s in stocks if s["code"] == code), None)
+    disp_name = str(stock_name or (local_info["name"] if local_info else "") or code).strip()
+    industry = str((local_info["industry"] if local_info else "") or "").strip()
+    hit_info = hits.get(code) or {}
+    themes_parts: list[str] = []
+    if hit_info.get("limit_times"):
+        themes_parts.append(f"近期{hit_info['limit_times']}连板")
+    for b in (hit_info.get("badges") or [])[:4]:
+        if isinstance(b, dict) and b.get("label"):
+            themes_parts.append(str(b["label"]))
+    themes_hint = " · ".join(themes_parts)
+
+    tier = _tier_for_user(user_profile)
+    if model_tier == "pro" and "pro" not in TIERS[tier]["models"]:
+        model_tier = "flash"
+
+    dedup_raw = (
+        f"{STOCK_NEWS_DIFFUSION_VERSION}:{model_tier}:{code}:"
+        f"{news_id or hashlib.sha256((title + '|' + content).encode('utf-8')).hexdigest()[:20]}"
+    )
+    cache_key = "stknews_" + hashlib.sha256(dedup_raw.encode("utf-8")).hexdigest()[:24]
+
+    allowed, already_unlocked, quota = _check_quota_available(user_profile, client_ip, "news", item_key=cache_key)
+    if not allowed:
+        return {
+            "ok": False,
+            "code": "QUOTA_EXCEEDED",
+            "error": f"今日「{quota['tier_label']}」快讯挖掘额度（{quota['news_limit']} 次）已用完，登录或升级会员可获得更多每日额度。",
+            "quota": quota,
+        }, 429
+
+    cache_hit = False
+    used_real_llm = False
+    with _inflight_lock_for(cache_key):
+        cached = _read_ai_cache(cache_key, max_age_sec=86400)
+        if cached and cached.get("extraction"):
+            extraction = cached["extraction"]
+            llm_meta = {**(cached.get("llm_meta") or {}), "cache_hit": True}
+            cache_hit = True
+            used_real_llm = True
+        else:
+            ind_sig = store.load_json("data/industry_signal/signal.json", {})
+            rotation = store.load_json("data/sector_rotation/analysis.json", {})
+            sw_names = [str(r.get("name")) for r in (ind_sig.get("rows") or ind_sig.get("industries") or []) if r.get("name")]
+            hot_concepts = [str(r.get("name")) for r in (rotation.get("top") or []) if r.get("name")]
+            cockpit_themes = [t["theme"] for t in (services.get_cockpit().get("short_term", {}).get("hot_limit_themes") or [])]
+            related_clips = _search_related_fast_clips(disp_name, title, limit=6)
+
+            sys_p, usr_p = build_stock_news_diffusion_prompt(
+                stock_code=code,
+                stock_name=disp_name,
+                industry=industry,
+                themes_hint=themes_hint,
+                title=title,
+                content=content,
+                publish_time=publish_time,
+                related_clips=related_clips,
+                sw_industries=sw_names,
+                hot_concepts=hot_concepts,
+                hot_themes=cockpit_themes,
+            )
+            try:
+                extraction, llm_meta = _call_llm(sys_p, usr_p, model_tier=model_tier)
+                llm_meta["cache_hit"] = False
+                used_real_llm = True
+                _write_ai_cache(cache_key, {"extraction": extraction, "llm_meta": llm_meta})
+            except Exception:
+                extraction, llm_meta = _local_stock_news_fallback(disp_name, industry, title, content, sw_names, hot_concepts)
+                llm_meta["cache_hit"] = False
+
+    quota_charged = False
+    if used_real_llm and not already_unlocked:
+        quota = _commit_quota(user_profile, client_ip, "news", item_key=cache_key)
+        quota_charged = True
+
+    grounded = ground_catalyst_to_market(extraction)
+
+    return store.sanitize({
+        "ok": True,
+        "stock": {"code": code, "name": disp_name, "industry": industry},
+        "news": {"id": news_id, "title": title, "time": publish_time},
+        "extraction": extraction,
+        "grounded": grounded,
+        "llm": llm_meta,
+        "cache_hit": cache_hit,
+        "quota_charged": quota_charged,
+        "quota": quota,
+        "disclaimer": "AI 新闻扩散与国内外映射基于公开信息与站内真实行情快照，仅供复盘研究参考，不构成投资建议。",
     }), 200
 
 

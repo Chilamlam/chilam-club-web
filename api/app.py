@@ -30,7 +30,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, index_resonance, industry_drill, institution_radar, portal, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
+from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, hot_rank, index_resonance, industry_drill, institution_radar, portal, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -183,6 +183,121 @@ async def api_intraday_chart(request: Request) -> JSONResponse:
         force,
     )
     return _json(data, cache_max_age=0 if force else 5)
+
+
+async def api_intraday_chart_batch(request: Request) -> JSONResponse:
+    raw = (request.query_params.get("symbols") or "").strip()
+    symbols = [s.strip() for s in raw.split(",") if s.strip()][:6]
+    period = (request.query_params.get("period") or "min").strip().lower()
+    force = request.query_params.get("refresh") == "1"
+    data = await asyncio.to_thread(
+        hot_rank.fetch_batch_intraday_charts,
+        symbols,
+        period,
+        force,
+    )
+    return _json(data, cache_max_age=0 if force else 5)
+
+
+async def api_cockpit_horse_race(request: Request) -> JSONResponse:
+    force = request.query_params.get("refresh") == "1"
+    data = await asyncio.to_thread(hot_rank.get_horse_race_payload, force)
+    return _json(data, cache_max_age=0 if force else 15)
+
+
+def _sanitize_desk_stock_list(raw: Any, max_len: int = 5) -> list[dict[str, str]]:
+    if not isinstance(raw, list):
+        return []
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in raw:
+        if isinstance(item, str):
+            code = item.strip().upper()
+            name = code
+        elif isinstance(item, dict):
+            code = str(item.get("code") or "").strip().upper()
+            name = str(item.get("name") or code).strip()[:20]
+        else:
+            continue
+        if not code or len(code) > 16 or code in seen:
+            continue
+        seen.add(code)
+        out.append({"code": code, "name": name or code})
+        if len(out) >= max_len:
+            break
+    return out
+
+
+def _is_vip_profile(profile: dict | None) -> bool:
+    return bool(profile and profile.get("logged_in") and (profile.get("is_vip") or profile.get("is_admin")))
+
+
+async def api_desk_prefs_get(request: Request) -> JSONResponse:
+    profile = _optional_profile(request)
+    if not _is_vip_profile(profile):
+        return _json({
+            "ok": True,
+            "logged_in": bool(profile and profile.get("logged_in")),
+            "cloud_sync_enabled": False,
+            "first_to_second_picks": [],
+            "custom_compare": [],
+        }, cache_max_age=0)
+    uid = int(profile["user_id"])
+    raw_val = ""
+    if auth_web.is_supabase_configured():
+        try:
+            raw_val = await asyncio.to_thread(database.get_site_setting, f"user_desk_prefs:{uid}", "")
+        except Exception:
+            raw_val = ""
+    parsed = {}
+    if raw_val:
+        try:
+            parsed = json.loads(raw_val) if isinstance(raw_val, str) else {}
+        except ValueError:
+            parsed = {}
+    return _json({
+        "ok": True,
+        "logged_in": True,
+        "cloud_sync_enabled": True,
+        "first_to_second_picks": _sanitize_desk_stock_list(parsed.get("first_to_second_picks"), 5),
+        "custom_compare": _sanitize_desk_stock_list(parsed.get("custom_compare"), 5),
+        "updated_at": parsed.get("updated_at") or "",
+    }, cache_max_age=0)
+
+
+async def api_desk_prefs_save(request: Request) -> JSONResponse:
+    profile = _optional_profile(request)
+    if not profile or not profile.get("logged_in"):
+        return _json({"ok": False, "error": "请先登录会员账号后再云端同步。", "vip_required": True}, status_code=401)
+    if not _is_vip_profile(profile):
+        return _json({
+            "ok": False,
+            "vip_required": True,
+            "error": "副屏个股跑马场与自定义同屏云端同步为付费会员专属权益，免费用户将自动保存在当前浏览器本地。",
+        }, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    payload = {
+        "first_to_second_picks": _sanitize_desk_stock_list(body.get("first_to_second_picks"), 5),
+        "custom_compare": _sanitize_desk_stock_list(body.get("custom_compare"), 5),
+        "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
+    if not auth_web.is_supabase_configured():
+        return _json({"ok": True, "synced": False, "cloud_sync_enabled": True, **payload}, cache_max_age=0)
+    uid = int(profile["user_id"])
+    ok, derr = await asyncio.to_thread(
+        database.set_site_setting,
+        f"user_desk_prefs:{uid}",
+        json.dumps(payload, ensure_ascii=False),
+        f"user:{uid}",
+    )
+    if not ok:
+        return _json({"ok": False, "error": f"云端保存失败：{derr}"}, status_code=500)
+    return _json({"ok": True, "synced": True, "cloud_sync_enabled": True, **payload}, cache_max_age=0)
 
 
 async def api_options_chain(request: Request) -> JSONResponse:
@@ -424,6 +539,34 @@ def api_stock_news_7d(request: Request) -> Response:
         lambda: industry_drill.get_stock_7d_news_hub(symbol),
         cache_max_age=30,
     )
+
+
+async def api_stock_abnormal_bypass(request: Request) -> JSONResponse:
+    symbol = request.path_params["symbol"]
+    try:
+        wait_pct = float(request.query_params.get("wait_pct", "0"))
+    except (TypeError, ValueError):
+        wait_pct = 0.0
+    try:
+        index_pct = float(request.query_params.get("index_pct", "0"))
+    except (TypeError, ValueError):
+        index_pct = 0.0
+    try:
+        max_wait = int(request.query_params.get("max_wait", "5"))
+    except (TypeError, ValueError):
+        max_wait = 5
+    name = (request.query_params.get("name") or "").strip()
+
+    import abnormal_scanner
+    data = await asyncio.to_thread(
+        abnormal_scanner.simulate_symbol_bypass,
+        symbol,
+        wait_pct,
+        index_pct,
+        max_wait,
+        name,
+    )
+    return _json(data, cache_max_age=30)
 
 
 def api_stocks(request: Request) -> Response:
@@ -828,6 +971,23 @@ async def api_ai_mine_news(request: Request) -> JSONResponse:
     body = await request.json()
     res, code = await asyncio.to_thread(
         ai_mining.mine_news_catalyst,
+        news_id=str(body.get("news_id") or ""),
+        title=str(body.get("title") or ""),
+        content=str(body.get("content") or ""),
+        publish_time=str(body.get("time") or ""),
+        model_tier=str(body.get("model_tier") or "flash"),
+        user_profile=_optional_profile(request),
+        client_ip=_client_ip(request),
+    )
+    return _json(res, status_code=code)
+
+
+async def api_ai_mine_stock_news(request: Request) -> JSONResponse:
+    body = await request.json()
+    res, code = await asyncio.to_thread(
+        ai_mining.mine_stock_news_diffusion,
+        symbol=str(body.get("symbol") or ""),
+        stock_name=str(body.get("stock_name") or ""),
         news_id=str(body.get("news_id") or ""),
         title=str(body.get("title") or ""),
         content=str(body.get("content") or ""),
@@ -1265,6 +1425,10 @@ routes = [
     Route("/api/v2/resonance", api_resonance, methods=["GET"]),
     Route("/api/v2/resonance/refresh-constituents", api_resonance_refresh_constituents, methods=["POST"]),
     Route("/api/v2/intraday-chart", api_intraday_chart, methods=["GET"]),
+    Route("/api/v2/intraday-chart/batch", api_intraday_chart_batch, methods=["GET"]),
+    Route("/api/v2/cockpit/horse-race", api_cockpit_horse_race, methods=["GET"]),
+    Route("/api/v2/desk/prefs", api_desk_prefs_get, methods=["GET"]),
+    Route("/api/v2/desk/prefs", api_desk_prefs_save, methods=["PUT"]),
     Route("/api/v2/options/chain", api_options_chain, methods=["GET"]),
     Route("/api/v2/radar/institution", api_institution_radar, methods=["GET"]),
     Route("/api/v2/toolbox/rebalance-impact", api_rebalance_impact, methods=["GET", "POST"]),
@@ -1279,6 +1443,7 @@ routes = [
     Route("/api/v2/screener/presets", api_screener_presets_get, methods=["GET"]),
     Route("/api/v2/screener/presets", api_screener_presets_save, methods=["PUT"]),
     Route("/api/v2/stocks/{symbol:str}/news", api_stock_news_7d, methods=["GET"]),
+    Route("/api/v2/stocks/{symbol:str}/abnormal-bypass", api_stock_abnormal_bypass, methods=["GET"]),
     Route("/api/v2/stocks/{symbol:str}", api_stock_detail, methods=["GET"]),
     Route("/api/v2/review", api_review, methods=["GET"]),
     Route("/api/v2/review/plans", api_review_plans_get, methods=["GET"]),
@@ -1298,6 +1463,7 @@ routes = [
     Route("/api/v2/watchlist", api_watchlist_save, methods=["PUT"]),
     Route("/api/v2/ai/quota", api_ai_quota, methods=["GET"]),
     Route("/api/v2/ai/mine-news", api_ai_mine_news, methods=["POST"]),
+    Route("/api/v2/ai/mine-stock-news", api_ai_mine_stock_news, methods=["POST"]),
     Route("/api/v2/ai/mine-stock", api_ai_mine_stock, methods=["POST"]),
     Route("/api/v2/ai/stock-cache/{symbol:str}", api_ai_stock_cache, methods=["GET"]),
     Route("/api/v2/feedback", api_feedback_submit, methods=["POST"]),
