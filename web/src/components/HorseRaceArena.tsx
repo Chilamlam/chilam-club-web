@@ -206,7 +206,18 @@ export function HorseRaceArena({
         const sp = new URLSearchParams({ symbols: symbolKey, period: 'min' })
         if (force) sp.set('refresh', '1')
         const res = await apiGet<any>(`/api/v2/intraday-chart/batch?${sp.toString()}`)
-        setBatchItems(res?.items || [])
+        const incoming: any[] = res?.items || []
+        setBatchItems((prev) => {
+          const prevMap = new Map(prev.map((x: any) => [String(x.symbol || '').toUpperCase(), x]))
+          return incoming.map((it: any) => {
+            const sym = String(it.symbol || '').toUpperCase()
+            const old = prevMap.get(sym)
+            if ((!it.points || it.points.length === 0) && old?.points?.length > 0) {
+              return { ...it, points: old.points, prev_close: it.prev_close ?? old.prev_close, name: old.name || it.name }
+            }
+            return it
+          })
+        })
       } catch {
         // Keep previous
       } finally {
@@ -230,9 +241,13 @@ export function HorseRaceArena({
     const bySym = new Map(batchItems.map((b: any) => [String(b.symbol || '').toUpperCase(), b]))
     return activeTargets.map((t) => {
       const b = bySym.get(t.code.toUpperCase()) || {}
+      const resolvedName =
+        b.name && String(b.name).toUpperCase() !== t.code.toUpperCase()
+          ? b.name
+          : t.name || t.code
       return {
         symbol: t.code,
-        name: b.name || t.name || t.code,
+        name: resolvedName,
         tag: t.tag,
         subTag: t.subTag,
         price: b.price,

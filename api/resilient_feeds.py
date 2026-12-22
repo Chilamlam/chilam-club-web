@@ -1180,78 +1180,84 @@ def fetch_intraday_chart(
             em_secid = f"0.{tx[2:]}"
 
         if em_secid:
-            try:
-                em_url = (
-                    f"https://push2.eastmoney.com/api/qt/stock/trends2/get"
-                    f"?secid={em_secid}"
-                    f"&fields1=f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13"
-                    f"&fields2=f51,f52,f53,f54,f55,f56,f57,f58"
-                )
-                ed = json.loads(_http_get(em_url, _UA_EM, timeout=5.0))
-                enode = ed.get("data") or {}
-                trends = enode.get("trends") or []
-                prev_close = round_num(enode.get("preClose"), 3)
-                em_name = str(enode.get("name") or sym).strip() or sym
-                fmt_date = today_str
-                points: list[dict[str, Any]] = []
-                for row_s in trends:
-                    parts = str(row_s).split(",")
-                    if len(parts) < 7:
-                        continue
-                    dt_s = parts[0].strip()
-                    if len(dt_s) < 16:
-                        continue
-                    d_part = dt_s[:10]
-                    t_str = dt_s[11:16]
-                    if t_str < "09:30":
-                        continue
-                    fmt_date = d_part
-                    price = round_num(parts[2], 3)
-                    if price is None or price <= 0:
-                        continue
-                    vol_delta = max(0.0, float(parts[5] or 0.0))
-                    amt_yuan = max(0.0, float(parts[6] or 0.0))
-                    avg_p = round_num(parts[7], 3) if len(parts) > 7 and not is_index else None
-                    if avg_p is not None and (avg_p <= 0 or not (0.75 * price <= avg_p <= 1.25 * price)):
-                        avg_p = None
-                    pct_chg = (
-                        round((price / prev_close - 1.0) * 100.0, 2)
-                        if prev_close and prev_close > 0
-                        else None
+            em_hosts = (
+                "https://push2.eastmoney.com/api/qt/stock/trends2/get",
+                "https://push2.eastmoney.com/api/qt/stock/trends2/get",
+                "https://push2his.eastmoney.com/api/qt/stock/trends2/get",
+            )
+            for host_base in em_hosts:
+                try:
+                    em_url = (
+                        f"{host_base}"
+                        f"?secid={em_secid}"
+                        f"&fields1=f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13"
+                        f"&fields2=f51,f52,f53,f54,f55,f56,f57,f58"
                     )
-                    points.append({
-                        "t": t_str,
-                        "price": price,
-                        "avg_price": avg_p,
-                        "pct_chg": pct_chg,
-                        "vol": round(vol_delta, 2),
-                        "amount": round(amt_yuan / 1e8, 4) if amt_yuan > 0 else 0.0,
-                    })
-                if points:
-                    last_pt = points[-1]
-                    result = {
-                        "status": "ok",
-                        "source": "eastmoney_trends2",
-                        "symbol": sym,
-                        "tx_code": tx,
-                        "name": em_name,
-                        "is_index": is_index,
-                        "period": "min",
-                        "trade_date": fmt_date,
-                        "prev_close": prev_close,
-                        "price": last_pt["price"],
-                        "pct_chg": last_pt["pct_chg"],
-                        "quote_time": last_pt["t"],
-                        "points": points,
-                        "bars": [],
-                    }
-                    with _mem_lock:
-                        if len(_mem_cache) > 96:
-                            _mem_cache.clear()
-                        _mem_cache[cache_key] = (now, result)
-                    return result
-            except Exception:
-                pass
+                    ed = json.loads(_http_get(em_url, _UA_EM, timeout=4.0))
+                    enode = ed.get("data") or {}
+                    trends = enode.get("trends") or []
+                    prev_close = round_num(enode.get("preClose"), 3)
+                    em_name = str(enode.get("name") or sym).strip() or sym
+                    fmt_date = today_str
+                    points: list[dict[str, Any]] = []
+                    for row_s in trends:
+                        parts = str(row_s).split(",")
+                        if len(parts) < 7:
+                            continue
+                        dt_s = parts[0].strip()
+                        if len(dt_s) < 16:
+                            continue
+                        d_part = dt_s[:10]
+                        t_str = dt_s[11:16]
+                        if t_str < "09:30":
+                            continue
+                        fmt_date = d_part
+                        price = round_num(parts[2], 3)
+                        if price is None or price <= 0:
+                            continue
+                        vol_delta = max(0.0, float(parts[5] or 0.0))
+                        amt_yuan = max(0.0, float(parts[6] or 0.0))
+                        avg_p = round_num(parts[7], 3) if len(parts) > 7 and not is_index else None
+                        if avg_p is not None and (avg_p <= 0 or not (0.75 * price <= avg_p <= 1.25 * price)):
+                            avg_p = None
+                        pct_chg = (
+                            round((price / prev_close - 1.0) * 100.0, 2)
+                            if prev_close and prev_close > 0
+                            else None
+                        )
+                        points.append({
+                            "t": t_str,
+                            "price": price,
+                            "avg_price": avg_p,
+                            "pct_chg": pct_chg,
+                            "vol": round(vol_delta, 2),
+                            "amount": round(amt_yuan / 1e8, 4) if amt_yuan > 0 else 0.0,
+                        })
+                    if points:
+                        last_pt = points[-1]
+                        result = {
+                            "status": "ok",
+                            "source": "eastmoney_trends2",
+                            "symbol": sym,
+                            "tx_code": tx,
+                            "name": em_name,
+                            "is_index": is_index,
+                            "period": "min",
+                            "trade_date": fmt_date,
+                            "prev_close": prev_close,
+                            "price": last_pt["price"],
+                            "pct_chg": last_pt["pct_chg"],
+                            "quote_time": last_pt["t"],
+                            "points": points,
+                            "bars": [],
+                        }
+                        with _mem_lock:
+                            if len(_mem_cache) > 160:
+                                _mem_cache.clear()
+                            _mem_cache[cache_key] = (now, result)
+                        return result
+                except Exception:
+                    continue
 
         # 2) Fallback: Tencent minute query
         try:
