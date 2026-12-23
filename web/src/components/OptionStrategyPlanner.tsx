@@ -520,15 +520,19 @@ export function OptionStrategyPlanner({
       },
     ]
 
-    const spotIdx = strategyPlan.curve.reduce(
-      (best, p, i) => (Math.abs(p.spot - marketSignals.estSpot) < Math.abs(strategyPlan.curve[best].spot - marketSignals.estSpot) ? i : best),
-      0
-    )
-    markLines.push({
-      xAxis: xs[spotIdx],
-      lineStyle: { color: '#2563eb', type: 'dotted', width: 1.4 },
-      label: { formatter: `参考点位 ${fmtNum(marketSignals.estSpot, priceDecimals)}`, position: 'insideEndTop', color: '#2563eb', fontSize: 10 },
-    })
+    if (strategyPlan.curve.length > 0) {
+      const spotIdx = strategyPlan.curve.reduce(
+        (best, p, i) => (Math.abs(p.spot - marketSignals.estSpot) < Math.abs(strategyPlan.curve[best].spot - marketSignals.estSpot) ? i : best),
+        0
+      )
+      if (xs[spotIdx] !== undefined) {
+        markLines.push({
+          xAxis: xs[spotIdx],
+          lineStyle: { color: '#2563eb', type: 'dotted', width: 1.4 },
+          label: { formatter: `参考点位 ${fmtNum(marketSignals.estSpot, priceDecimals)}`, position: 'insideEndTop', color: '#2563eb', fontSize: 10 },
+        })
+      }
+    }
 
     return {
       animation: false,
@@ -542,7 +546,7 @@ export function OptionStrategyPlanner({
           return `<div>到期标的价格：<b>${item.axisValue}</b></div><div>理论到期盈亏：<b style="color:${col}">${v >= 0 ? '+' : ''}${fmtInt(v)} 元</b></div>`
         },
       },
-      grid: { left: 62, right: 20, top: 26, bottom: 30 },
+      grid: { left: 16, right: 20, top: 26, bottom: 24, containLabel: true },
       xAxis: {
         type: 'category',
         data: xs,

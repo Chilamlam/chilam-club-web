@@ -273,7 +273,7 @@ export function IndexOptionPanel() {
         top: 0,
         textStyle: { color: textColor, fontSize: 11 },
       },
-      grid: { left: 52, right: 16, top: 32, bottom: 32 },
+      grid: { left: 16, right: 16, top: 32, bottom: 24, containLabel: true },
       xAxis: {
         type: 'category',
         data: strikes,
@@ -360,6 +360,8 @@ export function IndexOptionPanel() {
             <button
               key={ex.code}
               onClick={() => {
+                if (exchange === ex.code) return
+                setRawResp(null)
                 setExchange(ex.code)
                 setSelectedProduct('')
                 setSelectedExpiry('')

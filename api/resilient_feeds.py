@@ -1492,10 +1492,10 @@ def _fetch_cffex_options_live() -> dict[str, Any] | None:
 
 
 def _fetch_sse_options_live(tushare_fallback: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
-    """Real-time SSE ETF options via official yunhq.sse.com.cn merged with Tushare metadata (strike/expiry/OI)."""
+    """Real-time SSE ETF options via official yunhq.sse.com.cn (including live open_interest)."""
     url = (
         "http://yunhq.sse.com.cn:32041/v1/sho/list/exchange/all"
-        "?begin=0&end=1000&select=code,name,last,chg_rate,volume,amount,presetpx,contractid"
+        "?begin=0&end=1000&select=code,name,last,chg_rate,volume,amount,presetpx,contractid,open_interest"
     )
     d = json.loads(_http_get(url, {**_UA, "Referer": "http://www.sse.com.cn/"}, timeout=6.0))
     rows = d.get("list") or []
@@ -1527,13 +1527,14 @@ def _fetch_sse_options_live(tushare_fallback: list[dict[str, Any]] | None = None
         amt = round_num(r[5], 2)
         amt_yi = round(amt / 1e8, 4) if amt is not None else 0.0
         cid = str(r[7] or "")
+        live_oi = round_num(r[8], 0) if len(r) > 8 else None
 
         meta = ts_map.get(code) or {}
         underlying = str(meta.get("underlying") or "")
         cp = str(meta.get("call_put") or "")
         expiry = str(meta.get("expiry") or "")
         strike = meta.get("strike")
-        oi = meta.get("oi") or 0.0
+        oi = live_oi if live_oi is not None else (meta.get("oi") or 0.0)
 
         # Parse contractid e.g. 510050C2612A02800 when metadata is missing
         m_cid = re.match(r"(\d{6})([CP])(\d{4})[A-Z](\d{5})", cid)
@@ -1569,7 +1570,143 @@ def _fetch_sse_options_live(tushare_fallback: list[dict[str, Any]] | None = None
         "exchange": "SSE",
         "trade_date": trade_date,
         "quote_time": quote_time,
-        "note": "盘中实时现价、涨跌幅与成交量/成交额（上交所官方行情）；持仓量参考最近日结快照。",
+        "note": "盘中实时现价、涨跌幅、成交量/持仓量（手）与成交额（亿元）（上交所官方行情）。",
+        "options": contracts,
+    }
+
+
+def _fetch_szse_option_codes_em() -> list[str]:
+    """Fallback list of active SZSE ETF option codes via Eastmoney push2."""
+    codes: list[str] = []
+    for pn in range(1, 9):
+        url = (
+            f"https://push2.eastmoney.com/api/qt/clist/get?pn={pn}&pz=100&po=1&np=1"
+            "&fltt=2&invt=2&fid=f12&fs=m:12&fields=f12"
+        )
+        try:
+            d = json.loads(_http_get(url, _UA_EM, timeout=6.0))
+        except Exception:
+            break
+        diff = (d.get("data") or {}).get("diff") or []
+        if not diff:
+            break
+        for item in diff:
+            c = str(item.get("f12") or "").strip()
+            if c.isdigit():
+                codes.append(c)
+        if len(diff) < 100:
+            break
+    return codes
+
+
+def _fetch_szse_options_live(tushare_fallback: list[dict[str, Any]] | None = None) -> dict[str, Any] | None:
+    """Real-time SZSE ETF options via Sina hq.sinajs.cn CON_OP_... (live price/vol/OI)."""
+    ts_map: dict[str, dict[str, Any]] = {}
+    codes: list[str] = []
+    seen: set[str] = set()
+    for item in tushare_fallback or []:
+        bare = str(item.get("ts_code") or "").split(".")[0].strip()
+        if bare and bare.isdigit():
+            ts_map[bare] = item
+            if bare not in seen:
+                seen.add(bare)
+                codes.append(bare)
+    if not codes:
+        for bare in _fetch_szse_option_codes_em():
+            if bare not in seen:
+                seen.add(bare)
+                codes.append(bare)
+    if not codes:
+        return None
+
+    chunks = [codes[i : i + 100] for i in range(0, len(codes), 100)]
+
+    def _fetch_chunk(chunk: list[str]) -> str:
+        qs = ",".join(f"CON_OP_{c}" for c in chunk)
+        return _http_get(f"https://hq.sinajs.cn/list={qs}", _UA_SINA, encoding="gbk", timeout=6.0)
+
+    texts: list[str] = []
+    with ThreadPoolExecutor(max_workers=min(6, len(chunks))) as pool:
+        futs = [pool.submit(_fetch_chunk, ch) for ch in chunks]
+        for fut in futs:
+            try:
+                texts.append(fut.result())
+            except Exception:
+                pass
+
+    contracts: list[dict[str, Any]] = []
+    latest_date = ""
+    latest_time = ""
+    for txt in texts:
+        for line in txt.splitlines():
+            m = re.match(r'^var\s+hq_str_CON_OP_(\d+)="(.*)";?\s*$', line.strip())
+            if not m:
+                continue
+            code = m.group(1)
+            raw = m.group(2)
+            if not raw:
+                continue
+            parts = raw.split(",")
+            if len(parts) < 47:
+                continue
+            meta = ts_map.get(code) or {}
+            bid1 = round_num(parts[1], 4)
+            last_p = round_num(parts[2], 4)
+            ask1 = round_num(parts[3], 4)
+            live_oi = round_num(parts[5], 0)
+            oi = live_oi if live_oi is not None else (meta.get("oi") or 0.0)
+            pct = round_num(parts[6], 2)
+            strike = round_num(parts[7], 4)
+            if strike is None:
+                strike = meta.get("strike")
+            pre_settle = round_num(parts[8], 4)
+            price = last_p if (last_p is not None and last_p > 0) else pre_settle
+
+            ts_str = parts[32].strip()
+            if len(ts_str) >= 19:
+                d_part, t_part = ts_str[:10], ts_str[11:19]
+                if d_part > latest_date:
+                    latest_date = d_part
+                if t_part > latest_time:
+                    latest_time = t_part
+
+            u_code = parts[36].strip()
+            underlying = f"OP{u_code}.SZ" if u_code.isdigit() else str(meta.get("underlying") or "SZSE_ETF")
+            name = parts[37].strip() or str(meta.get("name") or code)
+            vol = round_num(parts[41], 0) or 0.0
+            amt = round_num(parts[42], 2)
+            amt_yi = round(amt / 1e8, 4) if amt is not None else 0.0
+            cp = parts[45].strip().upper()
+            if cp not in ("C", "P"):
+                cp = str(meta.get("call_put") or ("C" if "购" in name else "P"))
+            expiry = parts[46].strip().replace("-", "") or str(meta.get("expiry") or "")
+
+            contracts.append({
+                "ts_code": f"{code}.SZ",
+                "name": name,
+                "underlying": underlying,
+                "expiry": expiry,
+                "call_put": cp,
+                "strike": strike,
+                "close": price,
+                "pct_chg": pct,
+                "volume": vol,
+                "oi": oi,
+                "amount_yi": amt_yi,
+                "bid1": bid1,
+                "ask1": ask1,
+            })
+
+    if not contracts:
+        return None
+    return {
+        "status": "ok",
+        "is_live": True,
+        "source": "新浪深交所实时期权",
+        "exchange": "SZSE",
+        "trade_date": latest_date or datetime.now(CST).strftime("%Y-%m-%d"),
+        "quote_time": latest_time or datetime.now(CST).strftime("%H:%M:%S"),
+        "note": "盘中实时现价、涨跌幅、成交量/持仓量（手）与成交额（亿元）（新浪实时行情）。",
         "options": contracts,
     }
 
@@ -1579,7 +1716,7 @@ def fetch_live_option_chain(
     force: bool = False,
     tushare_fallback_fn: Any = None,
 ) -> dict[str, Any]:
-    """Fetch real-time intraday option chain (CFFEX/SSE live; SZSE & fallback via Tushare daily)."""
+    """Fetch real-time intraday option chain (CFFEX/SSE/SZSE live; Tushare daily fallback)."""
     ex = str(exchange or "CFFEX").strip().upper()
     if ex not in ("CFFEX", "SSE", "SZSE"):
         ex = "CFFEX"
@@ -1596,7 +1733,7 @@ def fetch_live_option_chain(
     try:
         if ex == "CFFEX":
             result = _fetch_cffex_options_live()
-        elif ex == "SSE":
+        elif ex in ("SSE", "SZSE"):
             fb_rows: list[dict[str, Any]] | None = None
             if callable(tushare_fallback_fn):
                 try:
@@ -1604,7 +1741,7 @@ def fetch_live_option_chain(
                     fb_rows = ((fb or {}).get("data") or {}).get("options") or []
                 except Exception:
                     fb_rows = None
-            result = _fetch_sse_options_live(fb_rows)
+            result = _fetch_sse_options_live(fb_rows) if ex == "SSE" else _fetch_szse_options_live(fb_rows)
     except Exception:
         result = None
 
