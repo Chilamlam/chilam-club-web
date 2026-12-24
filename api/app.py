@@ -30,7 +30,7 @@ from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E4
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, hot_rank, index_resonance, industry_drill, institution_radar, portal, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
+from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, hot_rank, index_resonance, industry_drill, institution_radar, portal, portrait_service, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
@@ -325,6 +325,23 @@ def api_institution_radar(request: Request) -> Response:
         15.0,
         institution_radar.get_institution_radar_payload,
         cache_max_age=15,
+    )
+
+
+def api_portrait(request: Request) -> Response:
+    raw_wl = (request.query_params.get("watchlist") or "").strip()
+    wl = [s.strip() for s in raw_wl.split(",") if s.strip()][:80] if raw_wl else []
+    force = request.query_params.get("refresh") == "1"
+    if force or wl:
+        return _json(
+            portrait_service.get_market_portrait_payload(watchlist=wl, force_refresh=force),
+            cache_max_age=0,
+        )
+    return _cached_json_response(
+        "portrait:default",
+        30.0,
+        lambda: portrait_service.get_market_portrait_payload(watchlist=[], force_refresh=False),
+        cache_max_age=30,
     )
 
 
@@ -1418,6 +1435,7 @@ async def spa_fallback(request: Request) -> Response:
 routes = [
     Route("/healthz", healthz, methods=["GET"]),
     Route("/api/v2/cockpit", api_cockpit, methods=["GET"]),
+    Route("/api/v2/portrait", api_portrait, methods=["GET"]),
     Route("/api/v2/auction", api_auction, methods=["GET"]),
     Route("/api/v2/auction/industry/{industry_name:str}", api_auction_industry_stocks, methods=["GET"]),
     Route("/api/v2/search", api_search, methods=["GET"]),

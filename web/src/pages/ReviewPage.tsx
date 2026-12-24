@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { BookOpen, CalendarCheck2, FileEdit, Award, Crown, CheckCircle2, Trash2, RefreshCw, Plus, Activity } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { BookOpen, CalendarCheck2, FileEdit, Award, Crown, CheckCircle2, Trash2, RefreshCw, Plus, Activity, Compass } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, pctColorClass } from '../lib/format'
 import { IndexResonancePanel } from '../components/IndexResonancePanel'
+import { MarketPortraitView } from '../components/MarketPortraitView'
 
 const DRAFT_KEY = 'chilam_v2_review_draft'
 
@@ -98,7 +99,15 @@ function DigestMarkdown({ content }: { content: string }) {
 
 export function ReviewPage() {
   const { openStock, showToast, reviewPlans, addReviewPlan, updateReviewPlan, removeReviewPlan, refreshReviewPlans } = useApp()
-  const [tab, setTab] = useState<'digest' | 'resonance' | 'plan' | 'quiz' | 'scorecard'>('digest')
+  const [params, setParams] = useSearchParams()
+  const initTab = params.get('tab') || 'portrait'
+  const [tab, setTab] = useState<'portrait' | 'digest' | 'resonance' | 'plan' | 'quiz' | 'scorecard'>(
+    ['portrait', 'digest', 'resonance', 'plan', 'quiz', 'scorecard'].includes(initTab) ? (initTab as any) : 'portrait'
+  )
+  const switchTab = (next: typeof tab) => {
+    setTab(next)
+    setParams({ tab: next }, { replace: true })
+  }
   const [data, setData] = useState<any>(null)
   const [digestDate, setDigestDate] = useState('')
   const [loading, setLoading] = useState(true)
@@ -137,11 +146,12 @@ export function ReviewPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold tracking-tight">盘后复盘台</h1>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">每天 10 分钟标准化复盘：读收盘摘要 → 核对法则与次日池 → 填答卷留记录 → 回看策略透明战绩。</p>
+          <p className="text-xs text-[var(--text-muted)] mt-0.5">每天 10 分钟标准化复盘：先看市场形象定调 → 读收盘摘要 → 核对法则与次日池 → 填答卷留记录 → 回看策略透明战绩。</p>
         </div>
 
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
           {([
+            ['portrait', '市场形象定调', Compass],
             ['digest', '收盘摘要', BookOpen],
             ['resonance', '指数共振复盘', Activity],
             ['plan', '次日计划与法则', CalendarCheck2],
@@ -150,7 +160,7 @@ export function ReviewPage() {
           ] as const).map(([k, lbl, Icon]) => (
             <button
               key={k}
-              onClick={() => setTab(k)}
+              onClick={() => switchTab(k)}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 tab === k ? 'bg-[var(--bg-surface)] text-[var(--accent)] shadow-xs' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
@@ -162,7 +172,11 @@ export function ReviewPage() {
         </div>
       </div>
 
-      {loading && !data && <div className="h-72 card animate-pulse" />}
+      {tab === 'portrait' && (
+        <MarketPortraitView embedded />
+      )}
+
+      {loading && !data && tab !== 'portrait' && <div className="h-72 card animate-pulse" />}
 
       {/* TAB 1: Daily Closing Digest */}
       {tab === 'resonance' && (

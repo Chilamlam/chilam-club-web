@@ -73,6 +73,12 @@ STEPS: list[dict] = [
      "backfill": BACKFILL_NONE, "timeout": 600},
     {"key": "etf_flows", "script": "daily_etf_flows.py", "label": "宽基ETF份额申赎与融资结构",
      "backfill": BACKFILL_INLINE, "backfill_cap": 400, "timeout": 900},
+    {"key": "sector_etf_flows", "script": "daily_sector_etf_flows.py", "label": "核心行业ETF份额申赎",
+     "backfill": BACKFILL_INLINE, "backfill_cap": 180, "timeout": 600},
+    {"key": "lhb_actors", "script": "daily_lhb_actors.py", "label": "龙虎榜公开席位主体结构",
+     "backfill": BACKFILL_INLINE, "backfill_cap": 120, "timeout": 600},
+    {"key": "style_factors", "script": "daily_style_factors.py", "label": "三层市场风格与量化多空因子",
+     "backfill": BACKFILL_INLINE, "backfill_cap": 180, "timeout": 1200},
     {"key": "cta_positions", "script": "daily_cta_positions.py", "label": "CFTC基金持仓与发布日历",
      "backfill": BACKFILL_NONE, "timeout": 300},
     {"key": "expire_orders", "script": "daily_expire_orders.py", "label": "订单过期清理",
@@ -119,6 +125,10 @@ STEPS: list[dict] = [
      "backfill": BACKFILL_INLINE, "backfill_cap": 15, "timeout": 1800},
     {"key": "scorecard", "script": "daily_scorecard.py", "label": "战绩归档与绩效",
      "backfill": BACKFILL_EXTRA_PASS, "timeout": 2400},
+    # 市场形象派生引擎：汇总 screener / industry_signal / sentiment / scorecard / lhb_actors / sector_etf_flows，
+    # 纯本地派生（零外部网络依赖），必须在上述上游全部落地后执行。
+    {"key": "market_portrait", "script": "daily_market_portrait.py", "label": "市场形象与共识切换派生",
+     "backfill": BACKFILL_NONE, "timeout": 180},
     {"key": "evening_plan", "script": "daily_evening_plan.py", "label": "晚间战法池与次日计划",
      "backfill": BACKFILL_NONE, "timeout": 900},
     {"key": "candidate_archive", "script": "daily_candidate_archive.py", "label": "完整候选名单归档",
@@ -180,6 +190,16 @@ FRESHNESS: list[tuple[str, str]] = [
     ("晚间战法池", "import json;d=json.load(open('data/evening_plan/latest.json',encoding='utf-8'));"
                    "print(d['status'],d.get('date','—'),'| 战法候选',d.get('total_candidates',0),'只 | 法则',"
                    "len((d.get('cycle_and_laws') or {}).get('active_laws') or []),'条')"),
+    ("龙虎榜席位结构", "import json;d=json.load(open('data/portrait/lhb_actors_latest.json',encoding='utf-8'));"
+                       "a=((d.get('latest') or {}).get('actors') or {}).get('institution') or {};"
+                       "print(d.get('status'),d.get('date','—'),'| 归档',d.get('archive_days',0),'天 | 机构净买',a.get('net_yi','—'),'亿')"),
+    ("行业ETF申赎", "import json;d=json.load(open('data/portrait/sector_etf_flows.json',encoding='utf-8'));"
+                    "s=d.get('summary') or {};print(d.get('status'),s.get('date','—'),'| ETF',s.get('count',0),'只 | 观测',len(d.get('rows') or []),'条')"),
+    ("市场风格基因", "import json;d=json.load(open('data/portrait/style_latest.json',encoding='utf-8'));"
+                     "print(d.get('status'),d.get('date','—'),'| 坐标轴',len(d.get('style_axes') or []),'/6 |',d.get('style_headline','—'))"),
+    ("市场形象快照", "import json;d=json.load(open('data/portrait/latest.json',encoding='utf-8'));"
+                     "r=d.get('regime_summary') or {};p=(d.get('paradigms') or {}).get('dominant') or {};"
+                     "print(d.get('status'),d.get('date','—'),'| 形象',r.get('label','—'),'| 占优',p.get('label','—'),'| 缺失',len(d.get('missing') or []),'项')"),
 ]
 
 

@@ -29,12 +29,14 @@ SNAPSHOT_CSV = os.path.join("data", "market_snapshot.csv")
 INDUSTRY_SIGNAL_PATH = os.path.join("data", "industry_signal", "signal.json")
 EVENING_PLAN_PATH = os.path.join("data", "evening_plan", "latest.json")
 ABNORMAL_MONITOR_PATH = os.path.join("data", "speculation", "abnormal_monitor.json")
+PORTRAIT_PATH = os.path.join("data", "portrait", "latest.json")
 SENTIMENT_CSV = os.path.join("data", "market_sentiment.csv")
 SITE_URL = "https://chilam.club"
 
 DEFAULT_PUSH_PREFS = {
     "watchlist": True,
     "watchlist_notices": True,
+    "market_portrait": True,
     "relay_temp": True,
     "abnormal": True,
     "mainline": True,
@@ -460,6 +462,67 @@ def section_evening_plan(watchlist: list[str] | None = None) -> tuple[str, str |
     return ep.evening_plan_markdown(plan, watchlist=watchlist, include_disclaimer=False)
 
 
+def section_market_portrait(expected_date: str = "") -> tuple[str, str | None]:
+    """市场形象与三层风格坐标定调段（纯客观统计，同日对齐才展示，缺文件不阻塞旧流程）。"""
+    portrait = _load_json(PORTRAIT_PATH)
+    if not isinstance(portrait, dict) or portrait.get("status") != "ok":
+        return "", None
+    p_date = str(portrait.get("date") or "").replace("-", "")
+    exp = str(expected_date or "").replace("-", "")
+    if exp and p_date and p_date < exp:
+        # 遵守 REVIEW_CONTENT.md 跨日约束：旧日市场形象不混入新日摘要
+        return "", None
+
+    regime = portrait.get("regime_summary") or {}
+    label = str(regime.get("label") or "").strip()
+    if not label:
+        return "", None
+
+    lines = [f"### 🧭 市场形象与风格坐标：**{label}**", ""]
+
+    sg = portrait.get("style_genome") or {}
+    headline = str(sg.get("style_headline") or "").strip()
+    if headline:
+        lines.append(f"- **当前风格基因**：{headline}")
+    turns = sg.get("turning_signals") or []
+    if turns:
+        lines.append(f"- **风格边际拐点**：{'；'.join(str(x) for x in turns[:2])}")
+
+    cons = portrait.get("consensus_and_blindspots") or {}
+    conc = cons.get("concentration") or {}
+    crowded = [x.get("name") for x in (cons.get("crowded_consensus") or []) if x.get("name")][:3]
+    blinds = [x.get("name") for x in (cons.get("blindspots") or []) if x.get("name")][:3]
+    c_parts = []
+    if conc.get("cr5_amt_share") is not None and conc.get("cr5_pct_250") is not None:
+        c_parts.append(f"CR5 占比 **{conc['cr5_amt_share']}%**（近250日 {conc['cr5_pct_250']}% 分位）")
+    if crowded:
+        c_parts.append(f"高拥挤：{'、'.join(crowded)}")
+    if blinds:
+        c_parts.append(f"盲区异动：{'、'.join(blinds)}")
+    if c_parts:
+        lines.append(f"- **拥挤与盲区**：{' · '.join(c_parts)}")
+
+    anc = portrait.get("contextual_anchors") or {}
+    fals = [f"{x['name']}({x['pct_chg']:+.1f}%)" for x in (anc.get("falsification_anchors") or [])[:3] if x.get("name") and x.get("pct_chg") is not None]
+    ices = [f"{x['name']}({x['pct_chg']:+.1f}%)" for x in (anc.get("icebreaker_anchors") or [])[:3] if x.get("name") and x.get("pct_chg") is not None]
+    if fals or ices:
+        a_parts = []
+        if fals:
+            a_parts.append(f"松动锚 {'、'.join(fals)}")
+        if ices:
+            a_parts.append(f"破冰锚 {'、'.join(ices)}")
+        lines.append(f"- **语境锚定反馈**：{' · '.join(a_parts)}")
+
+    met = regime.get("met_count")
+    tot = regime.get("total_checks")
+    posture = str(regime.get("posture_note") or "").strip()
+    if met is not None and tot:
+        lines.append(f"- **观察边界核对**：满足 **{met}/{tot}** 项客观条件" + (f"（{posture}）" if posture else ""))
+
+    lines.append(f"- 👉 [进入首页查看完整 6 轴风格曲线与自选反身性自检]({SITE_URL}/)")
+    return "\n".join(lines), None
+
+
 def section_scorecard(perf: dict | None) -> tuple[str, str | None]:
     """
     战绩快报——把"我们过去说的话准不准"主动放进推送里。
@@ -563,6 +626,8 @@ def build_markdown(
                 include_notices=bool(cfg.get("watchlist_notices", True)),
             )
         )
+    if cfg.get("market_portrait", True):
+        ordered_sections.append(section_market_portrait(expected_date=date))
     if cfg.get("relay_temp", True):
         ordered_sections.append(section_relay_temperature(derived))
     if cfg.get("abnormal", True):

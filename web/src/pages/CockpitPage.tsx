@@ -14,6 +14,7 @@ import {
   Zap,
   Monitor,
   LayoutGrid,
+  Compass,
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
@@ -21,13 +22,14 @@ import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/
 import { useAutoRefresh } from '../lib/useAutoRefresh'
 import { IndexResonancePanel } from '../components/IndexResonancePanel'
 import { InstitutionRadarPanel } from '../components/InstitutionRadarPanel'
+import { MarketPortraitView } from '../components/MarketPortraitView'
 import {
   IntradayNewsFeedCard,
   IntradayNewsStrip,
   useIntradayNews,
 } from '../components/IntradayNewsWire'
 
-const COCKPIT_VIEW_KEY = 'chilam_v2_cockpit_view'
+const COCKPIT_VIEW_KEY = 'chilam_v2_cockpit_view_v2'
 
 export function CockpitPage() {
   const { watchlist, isWatched, toggleWatchlist, openStock, setSearchOpen } = useApp()
@@ -40,20 +42,61 @@ export function CockpitPage() {
   const [autoRefresh, setAutoRefresh] = useState(true)
   const [newsFeedExpanded, setNewsFeedExpanded] = useState(true)
   const newsFeedRef = useRef<HTMLDivElement | null>(null)
-  const [viewMode, setViewMode] = useState<'desk' | 'overview'>(() => {
+  const [viewMode, setViewMode] = useState<'portrait' | 'desk' | 'overview'>(() => {
     try {
       const saved = localStorage.getItem(COCKPIT_VIEW_KEY)
-      if (saved === 'desk' || saved === 'overview') return saved
+      if (saved === 'portrait' || saved === 'desk' || saved === 'overview') return saved
     } catch {}
-    return 'overview'
+    return 'portrait'
   })
 
-  const switchViewMode = (m: 'desk' | 'overview') => {
+  const switchViewMode = (m: 'portrait' | 'desk' | 'overview') => {
     setViewMode(m)
     try {
       localStorage.setItem(COCKPIT_VIEW_KEY, m)
     } catch {}
   }
+
+  const renderModeSwitcher = (active: 'portrait' | 'desk' | 'overview') => (
+    <div className="flex items-center p-0.5 rounded-lg bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs">
+      <button
+        onClick={() => switchViewMode('portrait')}
+        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
+          active === 'portrait'
+            ? 'bg-[var(--bg-surface)] text-[var(--accent)] font-semibold shadow-xs'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
+        }`}
+        title="市场形象与共识推演（默认首页：风格基因、拥挤盲区、语境锚定标的与反身性自检）"
+      >
+        <Compass className="w-3.5 h-3.5" />
+        市场形象
+      </button>
+      <button
+        onClick={() => switchViewMode('desk')}
+        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
+          active === 'desk'
+            ? 'bg-[var(--bg-surface)] text-[var(--accent)] font-semibold shadow-xs'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
+        }`}
+        title="一屏高密度盘中交易副屏（含宽基指数共振脉冲雷达与实时电报）"
+      >
+        <Monitor className="w-3.5 h-3.5" />
+        交易副屏
+      </button>
+      <button
+        onClick={() => switchViewMode('overview')}
+        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
+          active === 'overview'
+            ? 'bg-[var(--bg-surface)] text-[var(--accent)] font-semibold shadow-xs'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium'
+        }`}
+        title="全站指标卡片、连板天梯与趋势榜纵览"
+      >
+        <LayoutGrid className="w-3.5 h-3.5" />
+        全景纵览
+      </button>
+    </div>
+  )
 
   const load = async (forceRefresh = false, silent = false) => {
     if (!silent) setLoading(true)
@@ -68,11 +111,6 @@ export function CockpitPage() {
       if (!silent) {
         if (res?.thermometer?.is_live) {
           setLadderView('prev')
-          try {
-            if (!localStorage.getItem(COCKPIT_VIEW_KEY)) {
-              setViewMode('desk')
-            }
-          } catch {}
         } else if (res?.short_term?.today_leaders?.length) {
           setLadderView('today')
         }
@@ -97,6 +135,28 @@ export function CockpitPage() {
     [wlItems]
   )
   const newsWire = useIntradayNews(isLiveSession && viewMode === 'desk', autoRefresh)
+
+  if (viewMode === 'portrait') {
+    return (
+      <MarketPortraitView
+        session={data?.session}
+        thermometer={data?.thermometer}
+        aucBanner={data?.auction_banner}
+        isLiveSession={isLiveSession}
+        headerRight={
+          <>
+            {renderModeSwitcher('portrait')}
+            <Link
+              to="/auction"
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs font-medium text-[var(--accent)] hover:bg-[var(--accent-soft)]/30"
+            >
+              <Zap className="w-3.5 h-3.5" /> 竞价
+            </Link>
+          </>
+        }
+      />
+    )
+  }
 
   if (loading && !data) {
     return (
@@ -174,22 +234,7 @@ export function CockpitPage() {
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
-            <div className="flex items-center p-0.5 rounded-lg bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs">
-              <button
-                onClick={() => switchViewMode('desk')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--bg-surface)] text-[var(--accent)] font-semibold shadow-xs"
-              >
-                <Monitor className="w-3.5 h-3.5" />
-                交易副屏
-              </button>
-              <button
-                onClick={() => switchViewMode('overview')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                全景纵览
-              </button>
-            </div>
+            {renderModeSwitcher('desk')}
             {isLiveSession && (
               <button
                 onClick={() => setAutoRefresh((v) => !v)}
@@ -436,23 +481,7 @@ export function CockpitPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex items-center p-0.5 rounded-lg bg-[var(--bg-muted)] border border-[var(--border-subtle)] text-xs">
-              <button
-                onClick={() => switchViewMode('desk')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium"
-                title="切换到一屏高密度盘中交易副屏（含宽基指数共振脉冲雷达）"
-              >
-                <Monitor className="w-3.5 h-3.5" />
-                交易副屏
-              </button>
-              <button
-                onClick={() => switchViewMode('overview')}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[var(--bg-surface)] text-[var(--accent)] font-semibold shadow-xs"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                全景纵览
-              </button>
-            </div>
+            {renderModeSwitcher('overview')}
             {isLiveSession && (
               <button
                 onClick={() => setAutoRefresh((v) => !v)}

@@ -45,7 +45,7 @@ EXTRA_CORE = {
     "industry_history": ("industry_signal/history_hits.json", "json:last_date"),
 }
 CORE_OWNER = {"ladder": "market_monitor", "industry_history": "industry_signal"}
-DERIVED_STEPS = {"scorecard", "evening_plan", "candidate_archive", "digest"}
+DERIVED_STEPS = {"scorecard", "market_portrait", "evening_plan", "candidate_archive", "digest"}
 
 
 def delivery_allowed(expected, now=None):
