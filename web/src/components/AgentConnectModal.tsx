@@ -107,9 +107,9 @@ export function AgentConnectModal({ open, onClose }: { open: boolean; onClose: (
       return (
         `请帮我接入 Chilam Club A股复盘工具站，并做一次最新盘面复盘。\n` +
         `请先阅读接入说明书并自动选择最稳的方式接入（若自定义 MCP 需我点「信任」，请先用 CLI 或 Markdown 通道立刻完成本次复盘，别卡住）：${setupUrl}${keyClause}\n` +
-        `接通后优先调用一键复盘工作流（MCP 用 run_research_workflow: daily_review；CLI 用 workflow --type daily_review --format md），直接用大白话告诉我：\n` +
-        `1. 当前数据截止时间、市场体制与四维接力温度；\n` +
-        `2. 此刻/最新核心主线与高标异动红线；\n` +
+        `接通后优先调用一键复盘工作流（MCP 用 run_research_workflow: daily_review；CLI 用 workflow --type daily_review --format md，已内置市场形象与 6 轴风格基因），直接用大白话告诉我：\n` +
+        `1. 当前数据截止时间、市场形象定性、6 轴风格基因/拐点与四维接力温度；\n` +
+        `2. 高拥挤共识方向 vs 低拥挤盲区、语境松动/破冰锚定标的，以及高标异动红线；\n` +
         `3. 昨天盘后至今最影响盘面的 2~3 条重要催化（可补查 news --mode digest --hours 24 --format md）；\n` +
         `4. 按纪律给出 2 个值得观察的方向，并写明触发条件与失效条件（不喊单、不编造）。`
       )

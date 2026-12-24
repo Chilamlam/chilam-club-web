@@ -3359,6 +3359,35 @@ TOOL_SPECS: list[dict[str, Any]] = [
             tail=int(args.get("tail") or 30),
         ),
     },
+    {
+        "name": "get_market_portrait",
+        "description": (
+            "获取 A 股「市场形象与共识推演」全景数据包（18:37 收盘全量日更）："
+            "包含四档市场形象定性与观察边界核对清单、6 轴市场风格基因（大盘/小微盘、成长/价值、红利/进攻、动量/反转超跌、抱团/扩散、绩优/投机）"
+            "与国证六宫格、6 大零前视偏差多空量化因子、7 大赚钱范式衰减斜率、124 申万二级行业 CR5/CR10 拥挤度与盲区异动、"
+            "20 只行业 ETF 5日申赎与行业融资变动、龙虎榜公开席位推手（机构/沪深股通/营业部）、语境化松动/破冰锚定标的，"
+            "以及可选的用户自选池反身性拥挤暴露体检。"
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "watchlist": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "可选，用户自选股/持仓代码列表（如 ['600519.SH', '300750.SZ']），用于实时计算自选池在高拥挤行业/盲区/高位区的反身性暴露比例。",
+                },
+                "include_series": {
+                    "type": "boolean",
+                    "description": "是否附带 60 日风格走势序列与 25 日龙虎榜序列（默认 false，精简 Token）。",
+                    "default": False,
+                },
+            },
+        },
+        "handler": lambda args: get_market_portrait_tool(
+            watchlist=args.get("watchlist") if isinstance(args.get("watchlist"), list) else None,
+            include_series=bool(args.get("include_series", False)),
+        ),
+    },
 ]
 
 
@@ -3396,12 +3425,14 @@ def run_research_workflow(
     if wf == "daily_review":
         wl = [str(c).strip() for c in (watchlist or []) if str(c).strip()][:20]
         tasks = {
+            "market_portrait": lambda: dispatch_tool("get_market_portrait", {"watchlist": wl}),
             "market_regime": lambda: dispatch_tool("get_market_regime", {}),
             "themes_and_pools": lambda: dispatch_tool("get_theme_and_pools", {"limit": 10}),
             "abnormal_boundary": lambda: dispatch_tool("calc_abnormal_boundary", {}),
             "intraday_watch": lambda: dispatch_tool("get_intraday_watch", {"watchlist": wl}),
         }
         web_links = {
+            "portrait": "https://chilam.club/",
             "review": "https://chilam.club/review",
             "themes": "https://chilam.club/market?tab=themes",
             "watchlist": "https://chilam.club/watchlist",
@@ -3433,7 +3464,7 @@ def run_research_workflow(
     warnings: list[str] = []
     dates: list[str] = []
 
-    with ThreadPoolExecutor(max_workers=min(4, len(tasks))) as ex:
+    with ThreadPoolExecutor(max_workers=min(5, len(tasks))) as ex:
         futs = {k: ex.submit(fn) for k, fn in tasks.items()}
         for k, fut in futs.items():
             try:
@@ -4088,6 +4119,75 @@ def get_convertible_bonds(
 def _call_research(fn_name: str, **kwargs: Any) -> dict[str, Any]:
     from api import agent_research
     return getattr(agent_research, fn_name)(**kwargs)
+
+def get_market_portrait_tool(
+    watchlist: list[str] | None = None,
+    include_series: bool = False,
+) -> dict[str, Any]:
+    """Token-efficient Agent tool exposing the 5-stage Market Portrait & 3-layer Style Genome."""
+    from api import portrait_service
+
+    wl = [str(c).strip() for c in (watchlist or []) if str(c).strip()][:40]
+    raw = portrait_service.get_market_portrait_payload(watchlist=wl, force_refresh=False)
+    td = norm_date(raw.get("date"))
+    asof = _fmt_date(td) if td else ""
+
+    # Build compact LLM-friendly copy (omit long 60d curves unless explicitly requested)
+    sg_raw = raw.get("style_genome") if isinstance(raw.get("style_genome"), dict) else None
+    sg_out = None
+    if sg_raw:
+        axes_out = []
+        for ax in sg_raw.get("style_axes") or []:
+            item = {k: v for k, v in ax.items() if include_series or k != "series"}
+            axes_out.append(item)
+        qf_out = []
+        for q in sg_raw.get("quant_factors") or []:
+            qf_out.append({k: v for k, v in q.items() if include_series or k != "series"})
+        sg_out = {
+            "date": sg_raw.get("date"),
+            "style_headline": sg_raw.get("style_headline"),
+            "turning_signals": sg_raw.get("turning_signals") or [],
+            "style_axes": axes_out,
+            "style_box": sg_raw.get("style_box") or [],
+            "quant_factors": qf_out,
+            "huddle_crowding": sg_raw.get("huddle_crowding") or {},
+        }
+
+    lhb_raw = raw.get("lhb_actors") if isinstance(raw.get("lhb_actors"), dict) else None
+    lhb_out = None
+    if lhb_raw:
+        lhb_out = {k: v for k, v in lhb_raw.items() if include_series or k != "series"}
+
+    data = {
+        "date": raw.get("date"),
+        "source_dates": raw.get("source_dates") or {},
+        "update_cadence": "交易日 18:37 起全量更新（约 19:00 就绪）；行业 ETF 份额与融资明细按交易所次日披露",
+        "regime_summary": raw.get("regime_summary") or {},
+        "style_genome": sg_out,
+        "paradigms": raw.get("paradigms") or {},
+        "consensus_and_blindspots": raw.get("consensus_and_blindspots") or {},
+        "environment_deltas": raw.get("environment_deltas") or {},
+        "contextual_anchors": raw.get("contextual_anchors") or {},
+        "lhb_actors": lhb_out,
+        "watchlist_audit": raw.get("watchlist_audit") or {},
+    }
+
+    caveats: list[str] = []
+    for w in raw.get("date_warnings") or []:
+        caveats.append(f"cross_date:{w}")
+    for m in raw.get("missing") or []:
+        caveats.append(f"missing:{m}")
+
+    return _envelope(
+        data,
+        asof=asof,
+        trade_date=td,
+        provenance="portrait_service.get_market_portrait_payload",
+        caveats=caveats,
+        data_quality="complete" if not caveats else "partial",
+        is_live_data=False,
+    )
+
 
 TOOL_MAP: dict[str, dict[str, Any]] = {t["name"]: t for t in TOOL_SPECS}
 

@@ -50,6 +50,12 @@ MCP_RESOURCES: list[dict[str, Any]] = [
         "mimeType": "application/json",
     },
     {
+        "uri": "chilam://market/portrait",
+        "name": "市场形象与三层风格基因图谱",
+        "description": "四档市场形象定性、6轴风格基因、国证六宫格、6大量化多空因子、CR5/CR10拥挤与盲区、20只行业ETF申赎、龙虎榜公开席位推手与语境锚定标的。",
+        "mimeType": "application/json",
+    },
+    {
         "uri": "chilam://themes/latest",
         "name": "最新同花顺题材归因与六大战法池",
         "description": "最新收盘连板天梯、同花顺涨停题材归因与冻结的 6 大晚间战法池。",
@@ -163,6 +169,9 @@ def _read_mcp_resource(uri: str, base_url: str) -> dict[str, Any]:
     if uri == "chilam://market/today-regime":
         payload = agent_core.get_market_regime()
         return {"uri": uri, "mimeType": "application/json", "text": json.dumps(payload, ensure_ascii=False)}
+    if uri == "chilam://market/portrait":
+        payload = agent_core.get_market_portrait_tool()
+        return {"uri": uri, "mimeType": "application/json", "text": json.dumps(payload, ensure_ascii=False)}
     if uri == "chilam://themes/latest":
         payload = agent_core.get_theme_and_pools(limit=15)
         return {"uri": uri, "mimeType": "application/json", "text": json.dumps(payload, ensure_ascii=False)}
@@ -183,7 +192,7 @@ def _build_mcp_prompt(name: str, args: dict[str, Any]) -> dict[str, Any]:
         td_hint = f"日期 `{td}`" if td else "最新交易日"
         text = (
             f"请作为严谨的 A 股复盘研究助手，基于 Chilam Club 工具完成 {td_hint} 的盘后复盘：\n"
-            f"1. 调用 `get_market_regime(trade_date={td!r})` 确定当日市场体制、四维接力温度、量能倍数与资金面；\n"
+            f"1. 调用 `get_market_portrait()` 与 `get_market_regime(trade_date={td!r})` 确定当日市场形象、6 轴风格基因/拐点、拥挤与盲区、语境锚定标的以及四维接力温度；\n"
             f"2. 调用 `get_theme_and_pools(trade_date={td!r}, limit=15)` 获取同花顺涨停题材归因、连板天梯与 6 大晚间战法池；\n"
             f"3. 调用 `calc_abnormal_boundary()` 检查当前高标与明日临近严重异动红线的标的；\n"
             f"4. 综合以上事实，输出结构化复盘报告：市场体制结论、前 3 主线及高标约束、2~3 个次日观察方向（每项必须写明触发条件、失效条件、流动性边界）；\n"
@@ -283,7 +292,7 @@ async def _handle_single_rpc(msg: dict[str, Any], base_url: str, ctx: dict[str, 
             },
             "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
             "instructions": (
-                "Chilam Club A股复盘与量化投研工具站。先调用 get_market_regime 获取市场体制与接力温度；"
+                "Chilam Club A股复盘与量化投研工具站。先调用 get_market_portrait 与 get_market_regime 获取市场形象、6轴风格基因、拥挤盲区、语境锚定标的与接力温度；"
                 "异动边界必须调 calc_abnormal_boundary 禁止心算；策略检验调 run_pool_event_study 并汇报最差案例；"
                 "半实时宽基ETF量比/IM贴水与LSI流动性压力指数调 get_institution_radar；实时指数与ETF期权链/PCR/筹码箱体与策略规划调 get_index_options；"
                 "宽基指数与个股实时分时/5分K/15分K及脉冲波段调 get_intraday_chart；可转债活跃榜与10日统计调 get_convertible_bonds；"

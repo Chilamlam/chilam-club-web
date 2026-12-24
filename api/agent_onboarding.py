@@ -64,6 +64,7 @@ python chilam_agent.py ping
 - `python chilam_agent.py workflow --type daily_review --format md`（**一键并发盘后/盘中复盘**：同时拉齐体制+主线池+异动+哨兵）
 - `python chilam_agent.py workflow --type stock_deep_dive --symbol 002242 --format md`（**一键并发个股深研**：档案+异动+新闻公告+基本面估值）
 - `python chilam_agent.py workflow --type pool_audit --pool rps --format md`（**一键策略池反幸存者偏差审计**）
+- `python chilam_agent.py portrait --format md`（**市场形象与6轴风格基因**：价值/成长/红利/动量/反转/抱团量化因子、拥挤与盲区、20只行业ETF申赎、龙虎榜推手、语境松动/破冰锚定标的，支持 `--watchlist 600519,300750` 反身性体检）
 - `python chilam_agent.py regime --format md`（今日市场体制与四维接力温度）
 - `python chilam_agent.py pools --limit 15 --format md`（题材归因、连板天梯与 6 大战法池）
 - `python chilam_agent.py abnormal --symbol 300703 --format md`（异动红线精确推演）
@@ -80,6 +81,7 @@ python chilam_agent.py ping
 
 ### 通道 C（零配置兜底）：如果你只有“联网读取网页 URL”能力（无 MCP 也无终端）
 **无需任何配置**，你已经“接入”成功！直接读取以下为 Agent 定制的**纯 Markdown 结构化端点**即可（如有 API Key 可拼 `?api_key=<KEY>`）：
+- 市场形象、6轴风格基因、量化多空因子、拥挤盲区与语境锚定标的：`{base}/api/agent/v1/portrait.md`（可选 `?watchlist=600519.SH,300750.SZ` 做自选反身性体检）
 - 今日市场体制、四维接力温度、主线与异动总览：`{base}/api/agent/v1/brief.md`
 - 历史某日防未来函数简报：`{base}/api/agent/v1/brief.md?date=20261125`
 - 股指期货贴水、宽基ETF与机构流动性雷达：`{base}/api/agent/v1/radar.md`
@@ -252,6 +254,10 @@ def main(argv=None) -> int:
     p_rad.add_argument("--rebalance", action="store_true")
     p_rad.add_argument("--index", default="000300.SH")
 
+    p_por = sub.add_parser("portrait", parents=[common], help="Market portrait: 6-axis style genome, quant factors, crowding/blindspots, LHB actors & contextual anchors")
+    p_por.add_argument("--watchlist", default="", help="Comma-separated symbols for reflexivity crowding exposure audit")
+    p_por.add_argument("--series", action="store_true", help="Include 60-day style series and 25-day LHB series")
+
     p_cb = sub.add_parser("convertible", parents=[common], help="Convertible bond hub: active ranking, double-low, dip & 10-day top2 stats")
     p_cb.add_argument("--sort", dest="sort_by", choices=("amount", "pct_chg", "double_low", "amount_ratio", "dip"), default="amount")
     p_cb.add_argument("--class", dest="bond_class", choices=("A", "B", "C", "N"), default=None)
@@ -336,6 +342,11 @@ def main(argv=None) -> int:
     elif ns.cmd == "radar":
         out = _http_json("POST", "/api/agent/v1/call/get_institution_radar",
                          {{"include_rebalance": ns.rebalance, "rebalance_index": ns.index}},
+                         base_url=base, api_key=key)
+    elif ns.cmd == "portrait":
+        wl = [x.strip() for x in ns.watchlist.split(",") if x.strip()]
+        out = _http_json("POST", "/api/agent/v1/call/get_market_portrait",
+                         {{"watchlist": wl, "include_series": ns.series}},
                          base_url=base, api_key=key)
     elif ns.cmd == "convertible":
         out = _http_json("POST", "/api/agent/v1/call/get_convertible_bonds",
@@ -1087,6 +1098,114 @@ def render_convertible_md(args: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def render_portrait_md(watchlist: list[str] | None = None) -> str:
+    res = agent_core.get_market_portrait_tool(watchlist=watchlist, include_series=False)
+    m = res.get("meta") or {}
+    d = res.get("data") or {}
+    reg = d.get("regime_summary") or {}
+    sg = d.get("style_genome") or {}
+    cons = d.get("consensus_and_blindspots") or {}
+    conc = cons.get("concentration") or {}
+    anc = d.get("contextual_anchors") or {}
+    lhb = d.get("lhb_actors") or {}
+    wl_aud = d.get("watchlist_audit") or {}
+
+    lines = [
+        f"# Chilam Club 市场形象与风格基因（收盘快照：{m.get('trade_date') or d.get('date') or '最新'}）",
+        f"- 当前时钟：`{m.get('clock_time')}` | 数据截止：`{m.get('asof')}` | 新鲜度：`{m.get('freshness_verdict')}`",
+        f"- 更新节奏：{d.get('update_cadence') or '交易日 18:37 起全量更新'}",
+    ]
+    if m.get("agent_warning"):
+        lines.extend(["", f"> **{m['agent_warning']}**"])
+
+    lines.extend([
+        "",
+        f"## 1. 市场形象定性：**{reg.get('label') or '—'}**",
+        f"- 观察姿态：{reg.get('posture_note') or '—'}（满足 `{reg.get('met_count')}/{reg.get('total_checks')}` 项客观条件）",
+    ])
+    if sg.get("style_headline"):
+        lines.append(f"- 当前风格基因：{sg['style_headline']}")
+    if sg.get("turning_signals"):
+        lines.append(f"- 风格边际拐点：{'；'.join(sg['turning_signals'])}")
+    for f in reg.get("facts") or []:
+        lines.append(f"- {f}")
+
+    if sg.get("style_axes"):
+        lines.extend(["", "## 2. 6 轴市场风格坐标与量化多空因子"])
+        lines.append("| 坐标轴 | 左/右端 | 近5日 | 近20日 | 近60日 | 历史分位 | 边际拐点 |")
+        lines.append("| --- | --- | ---: | ---: | ---: | ---: | --- |")
+        for ax in sg["style_axes"]:
+            lines.append(
+                f"| {ax.get('title')} | {ax.get('left_label')}/{ax.get('right_label')} | "
+                f"{_fmt_val(ax.get('ret_5d'), '%')} | {_fmt_val(ax.get('ret_20d'), '%')} | {_fmt_val(ax.get('ret_60d'), '%')} | "
+                f"{_fmt_val(ax.get('pct_rank'), '%')}({ax.get('window_days')}d) | {ax.get('momentum_tag')} |"
+            )
+
+    if sg.get("quant_factors"):
+        lines.extend(["", "### 6 大零前视偏差量化多空因子"])
+        for q in sg["quant_factors"]:
+            lines.append(
+                f"- **{q.get('label')}**：今日 {_fmt_val(q.get('ret_1d'), '%')} / 5日 {_fmt_val(q.get('ret_5d'), '%')} / "
+                f"20日 {_fmt_val(q.get('ret_20d'), '%')} / 60日 {_fmt_val(q.get('ret_60d'), '%')}（净值分位 {_fmt_val(q.get('nav_pct_rank'), '%')}）"
+            )
+
+    lines.extend([
+        "",
+        "## 3. 共识拥挤度、盲区异动与行业资金流",
+        f"- CR5 占比：{_fmt_val(conc.get('cr5_amt_share'), '%')}（250日 {_fmt_val(conc.get('cr5_pct_250'), '%')} 分位）"
+        f" · CR10 占比：{_fmt_val(conc.get('cr10_amt_share'), '%')}（250日 {_fmt_val(conc.get('cr10_pct_250'), '%')} 分位）",
+    ])
+    crowded = cons.get("crowded_consensus") or []
+    if crowded:
+        lines.append("- **高拥挤共识行业**：" + "、".join(f"{x['name']}(250d {x['amt_pct_250']}% / 20d {x['ret_20d']:+.1f}%)" for x in crowded[:6]))
+    blinds = cons.get("blindspots") or []
+    if blinds:
+        lines.append("- **低拥挤盲区异动**：" + "、".join(f"{x['name']}(250d {x['amt_pct_250']}%→20d {x['amt_pct_20']}% / 5d {x['ret_5d']:+.1f}%)" for x in blinds[:6]))
+    setf = cons.get("sector_etf_summary") or {}
+    if setf.get("top_inflow_5d") or setf.get("top_outflow_5d"):
+        inf = "、".join(f"{x['name']}({x['flow_5d_yi']:+.2f}亿)" for x in (setf.get("top_inflow_5d") or [])[:4])
+        outf = "、".join(f"{x['name']}({x['flow_5d_yi']:+.2f}亿)" for x in (setf.get("top_outflow_5d") or [])[:4])
+        lines.append(f"- **行业 ETF 近5日申赎**（截至 {setf.get('date') or '—'}）：净申购 {inf or '—'}；净赎回 {outf or '—'}")
+    if lhb.get("status") == "ok":
+        actors = (lhb.get("latest") or {}).get("actors") or {}
+        inst = actors.get("institution") or {}
+        nb = actors.get("northbound") or {}
+        lines.append(
+            f"- **龙虎榜公开席位**（截至 {lhb.get('date')}）：机构专用净买 {_fmt_val(inst.get('net_yi'), '亿')} · "
+            f"沪深股通净买 {_fmt_val(nb.get('net_yi'), '亿')}"
+        )
+
+    lines.extend(["", f"## 4. 语境化强弱锚定标的（全市场中位 {_fmt_val(anc.get('market_median_pct'), '%')}）"])
+    for x in (anc.get("falsification_anchors") or [])[:5]:
+        lines.append(f"- [松动锚/{x.get('signal_tag')}] **{x.get('name')}**({x.get('ts_code')}, {x.get('sw_l2')}) {_fmt_val(x.get('pct_chg'), '%')} — {x.get('context_note')}")
+    for x in (anc.get("icebreaker_anchors") or [])[:5]:
+        lines.append(f"- [破冰锚/{x.get('signal_tag')}] **{x.get('name')}**({x.get('ts_code')}, {x.get('sw_l2')}) {_fmt_val(x.get('pct_chg'), '%')} — {x.get('context_note')}")
+
+    if wl_aud.get("status") == "ok":
+        lines.extend([
+            "",
+            "## 5. 自选池反身性拥挤暴露体检",
+            f"- 高拥挤共识行业占比：**{wl_aud.get('crowded_ratio_pct')}%**（{wl_aud.get('crowded_count')}/{wl_aud.get('matched')}）"
+            f" · 低拥挤盲区占比：**{wl_aud.get('blindspot_ratio_pct')}%** · 20日高位区占比：**{wl_aud.get('high_pos_ratio_pct')}%**",
+            f"- 自检结论：{wl_aud.get('reflection_note')}",
+        ])
+
+    lines.extend(["", f"> {agent_core.DISCLAIMER}"])
+    return "\n".join(lines) + "\n"
+
+
+async def endpoint_portrait_md(request: Request) -> PlainTextResponse | JSONResponse:
+    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    if auth_err:
+        return auth_err
+    raw_wl = (request.query_params.get("watchlist") or "").strip()
+    wl = [s.strip() for s in raw_wl.split(",") if s.strip()][:40] if raw_wl else []
+    t0 = time.monotonic()
+    md = await asyncio.to_thread(render_portrait_md, wl)
+    agent_auth.record_agent_call(channel="md", tool="portrait.md", ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0, ok=True, args={"watchlist_n": len(wl)})
+    return PlainTextResponse(md, media_type="text/markdown; charset=utf-8")
+
+
 async def endpoint_radar_md(request: Request) -> PlainTextResponse | JSONResponse:
     ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
     if auth_err:
@@ -1127,6 +1246,7 @@ def get_onboarding_routes() -> list[Route]:
         Route("/agent/SKILL.md", endpoint_agent_skill_md, methods=["GET"]),
         Route("/api/agent/v1/onboarding-prompt", endpoint_onboarding_prompt, methods=["GET"]),
         Route("/api/agent/v1/brief.md", endpoint_brief_md, methods=["GET"]),
+        Route("/api/agent/v1/portrait.md", endpoint_portrait_md, methods=["GET"]),
         Route("/api/agent/v1/radar.md", endpoint_radar_md, methods=["GET"]),
         Route("/api/agent/v1/convertible.md", endpoint_convertible_md, methods=["GET"]),
         Route("/api/agent/v1/stock/{symbol:str}.md", endpoint_stock_md, methods=["GET"]),

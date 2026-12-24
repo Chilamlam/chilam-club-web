@@ -253,7 +253,7 @@ class TestAgentHTTPAndMCP(unittest.TestCase):
         r_list = self.client.post("/mcp", json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
         self.assertEqual(r_list.status_code, 200)
         tools = r_list.json()["result"]["tools"]
-        self.assertEqual(len(tools), 12)
+        self.assertEqual(len(tools), 15)
 
         # 4. tools/call
         r_call = self.client.post("/mcp", json={

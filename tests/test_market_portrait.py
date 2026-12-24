@@ -346,6 +346,90 @@ class TestStyleFactors(unittest.TestCase):
         self.assertEqual(stale_md, "")
         self.assertIsNone(stale_miss)
 
+    def test_agent_hub_market_portrait_mcp_rest_and_markdown(self):
+        import asyncio
+        import json
+        from api import agent_core
+        from api.app import app
+
+        # 1. Tool registered in TOOL_SPECS (15 tools total) & direct dispatch works
+        self.assertIn("get_market_portrait", agent_core.TOOL_MAP)
+        self.assertEqual(len(agent_core.TOOL_SPECS), 15)
+        res = agent_core.dispatch_tool("get_market_portrait", {"watchlist": ["600519.SH"]})
+        self.assertIn("meta", res)
+        self.assertIn("data", res)
+        self.assertIn("regime_summary", res["data"])
+        self.assertIn("style_genome", res["data"])
+        self.assertIn("watchlist_audit", res["data"])
+        # Default compact mode omits heavy 60d curve series
+        axes = (res["data"].get("style_genome") or {}).get("style_axes") or []
+        if axes:
+            self.assertNotIn("series", axes[0])
+
+        # 2. ASGI verification of MCP tools/call, resources/read, REST call, and Markdown endpoint
+        async def _call(method: str, path: str, body: dict | None = None) -> tuple[int, bytes]:
+            route, _, qs = path.partition("?")
+            raw_body = json.dumps(body).encode("utf-8") if body is not None else b""
+            headers = [(b"content-type", b"application/json")] if body is not None else []
+            scope = {
+                "type": "http",
+                "asgi": {"version": "3.0"},
+                "http_version": "1.1",
+                "method": method,
+                "scheme": "http",
+                "path": route,
+                "raw_path": route.encode("utf-8"),
+                "query_string": qs.encode("utf-8"),
+                "headers": headers,
+                "server": ("127.0.0.1", 8000),
+                "client": ("127.0.0.1", 12345),
+            }
+            status_code = 0
+            chunks: list[bytes] = []
+            sent = False
+
+            async def receive():
+                nonlocal sent
+                if not sent:
+                    sent = True
+                    return {"type": "http.request", "body": raw_body, "more_body": False}
+                return {"type": "http.disconnect"}
+
+            async def send(msg):
+                nonlocal status_code
+                if msg["type"] == "http.response.start":
+                    status_code = int(msg["status"])
+                elif msg["type"] == "http.response.body":
+                    chunks.append(msg.get("body", b""))
+
+            await app(scope, receive, send)
+            return status_code, b"".join(chunks)
+
+        st_mcp, b_mcp = asyncio.run(_call("POST", "/mcp", {
+            "jsonrpc": "2.0", "id": 11, "method": "tools/call",
+            "params": {"name": "get_market_portrait", "arguments": {"watchlist": ["600519.SH"]}},
+        }))
+        self.assertEqual(st_mcp, 200)
+        mcp_out = json.loads(b_mcp.decode("utf-8"))
+        self.assertFalse(mcp_out["result"]["isError"])
+
+        st_res, b_res = asyncio.run(_call("POST", "/mcp", {
+            "jsonrpc": "2.0", "id": 12, "method": "resources/read",
+            "params": {"uri": "chilam://market/portrait"},
+        }))
+        self.assertEqual(st_res, 200)
+        self.assertIn("style_genome", b_res.decode("utf-8"))
+
+        st_md, b_md = asyncio.run(_call("GET", "/api/agent/v1/portrait.md?watchlist=600519.SH"))
+        self.assertEqual(st_md, 200)
+        md_text = b_md.decode("utf-8")
+        self.assertIn("市场形象与风格基因", md_text)
+        self.assertIn("自选池反身性拥挤暴露体检", md_text)
+
+        st_cli, b_cli = asyncio.run(_call("GET", "/agent/client.py"))
+        self.assertEqual(st_cli, 200)
+        self.assertIn('add_parser("portrait"', b_cli.decode("utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
