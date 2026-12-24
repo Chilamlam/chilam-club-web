@@ -28,6 +28,13 @@ CST = dt.timezone(dt.timedelta(hours=8))
 CACHE = Path(os.environ.get('QP_CACHE_DIR') or Path(__file__).resolve().parents[1] / '.cache')
 INDEXES = {'sh000001':'上证指数','sz399001':'深证成指','sh000016':'上证50','sz399006':'创业板指',
            'sh000300':'沪深300','sh000905':'中证500','sh000852':'中证1000','sh000688':'科创50'}
+BENCHMARK_INDEXES = {
+    'sh000002': '上证A指',
+    'sz399107': '深证A指',
+    'sz399102': '创业板综',
+    'sh000688': '科创50',
+    'bj899050': '北证50',
+}
 SOURCE = '腾讯批量行情 / Tushare当日涨跌停价'
 _memory = {}
 _memory_lock = threading.Lock()
@@ -303,7 +310,8 @@ def quote_batch(codes):
 
 
 def collect_quotes(ref):
-    codes = [r['ts_code'][-2:].lower() + r['ts_code'][:6] for r in ref['stocks']] + list(INDEXES)
+    extra_idx = [c for c in BENCHMARK_INDEXES if c not in INDEXES]
+    codes = [r['ts_code'][-2:].lower() + r['ts_code'][:6] for r in ref['stocks']] + list(INDEXES) + extra_idx
     groups = [codes[i:i + 200] for i in range(0, len(codes), 200)]
     result = {}
     with ThreadPoolExecutor(max_workers=4) as pool:
@@ -375,6 +383,7 @@ def build_snapshot(ref, quotes, cal, now, old=None):
         high_board=max([r['boards'] for r in rows if r['boards'] is not None] or [0]) if known and ref['previous_known'] else None,
         breadth_pct=round(100*up/(up+down),1) if up+down else None)
     indexes=[dict(quotes[c],name=name) for c,name in INDEXES.items() if c in quotes and fresh(quotes[c])]
+    benchmark_indexes=[dict(quotes[c],name=name) for c,name in BENCHMARK_INDEXES.items() if c in quotes and fresh(quotes[c])]
     if len(indexes)<3:raise ValueError('指数报价不足，保留上一有效快照')
     industries={}
     for row in active:industries.setdefault(row['industry'],[]).append(row)
@@ -391,7 +400,7 @@ def build_snapshot(ref, quotes, cal, now, old=None):
     if not ref['previous_known']:errors.append('上一交易日涨停清单未就绪，连板高度待核验')
     return dict(version=1,trade_date=date,phase=cur_phase,is_auction=is_auction,collected_at=now.isoformat(),quote_time=min(r['quote_time'] for r in indexes),
         quote_time_range=[min(r['quote_time'] for r in rows),max(r['quote_time'] for r in rows)],
-        calendar=cal,summary=summary,stocks=rows,indexes=indexes,
+        calendar=cal,summary=summary,stocks=rows,indexes=indexes,benchmark_indexes=benchmark_indexes,
         sectors=sorted(sectors,key=lambda r:r['pct_chg'],reverse=True),series=series[-260:],
         coverage=dict(expected=len(stock_map),received=len(received),fresh=len(rows),active=len(active),inactive=len(rows)-len(active),excluded_from_limits=excluded,
                       limit_scope=scope,limit_matched=matched,missing_quotes=len(stock_map)-len(rows)),

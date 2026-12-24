@@ -1224,6 +1224,35 @@ def calc_abnormal_boundary(
                 ltd, lqt, lmap = services._live_stock_map(lsnap)
                 lstale, _ = _compute_staleness(lqt, ltd, now_bj, is_trading)
                 if lmap and ltd == exp_live and not lstale:
+                    recalc = None
+                    try:
+                        recalc = abnormal_scanner.overlay_live_scan(lsnap, is_closing=not is_trading)
+                    except Exception:
+                        recalc = None
+                    if recalc:
+                        mode_lbl = "盘中实时重算" if is_trading else "收盘快算（18:37 同步交易所正式归档）"
+                        abn_caveats.insert(
+                            0,
+                            f"已基于 {_fmt_date(mon_td)} 历史缓存叠加 {_fmt_date(ltd)} {lqt} 全市场行情与五大基准指数完成{mode_lbl}。",
+                        )
+                        return _envelope(
+                            {
+                                "mode": "market_wide_monitor",
+                                "archive_date": _fmt_date(mon_td),
+                                "data_source": recalc.get("data_source"),
+                                "is_closing_snapshot": not is_trading,
+                                "counts": recalc.get("counts"),
+                                "tomorrow_watch": (recalc.get("tomorrow_watch") or [])[:20],
+                                "today_watch": (recalc.get("today_watch") or [])[:20],
+                                "hot_deviations": (recalc.get("hot_deviations") or [])[:20],
+                                "recent_triggers": (recalc.get("recent_triggers") or [])[:15],
+                            },
+                            asof=lqt or _fmt_date(ltd),
+                            trade_date=ltd,
+                            provenance="abnormal_monitor_live_recalc" if is_trading else "abnormal_monitor_fast_close",
+                            caveats=abn_caveats,
+                            is_live_data=is_trading,
+                        )
                     ov_rows = []
                     seen_c: set[str] = set()
                     for src_list in (abn_mon.get("tomorrow_watch") or [], abn_mon.get("today_watch") or [], abn_mon.get("hot_deviations") or []):

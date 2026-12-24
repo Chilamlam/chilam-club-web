@@ -31,6 +31,7 @@ export interface BypassStockTarget {
   code: string
   name: string
   board?: string
+  asof?: string
   close?: number
   dev_10d?: number
   dev_30d?: number
@@ -63,6 +64,7 @@ export function AbnormalBypassModal({
   const [customInput, setCustomInput] = useState<string>(String(initialWaitPct))
   const [indexPct, setIndexPct] = useState<number>(0)
   const [livePlan, setLivePlan] = useState<BypassPlan | null>(null)
+  const [liveAsof, setLiveAsof] = useState<string>('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
@@ -71,6 +73,7 @@ export function AbnormalBypassModal({
     setCustomInput(String(initialWaitPct))
     setIndexPct(0)
     setLivePlan(null)
+    setLiveAsof('')
     setError('')
   }, [stock?.code, initialWaitPct])
 
@@ -99,6 +102,7 @@ export function AbnormalBypassModal({
         if (cancelled) return
         if (res?.ok && res?.plan) {
           setLivePlan(res.plan)
+          setLiveAsof(String(res.asof || ''))
         } else {
           setLivePlan(null)
           setError(res?.error || '推演失败，请稍后重试')
@@ -217,7 +221,8 @@ export function AbnormalBypassModal({
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
             <div className="flex items-center gap-3 flex-wrap tabular-nums">
-              {stock.close != null && <span>最新收盘：<strong className="text-[var(--text-primary)]">{fmtNum(stock.close, 2)}</strong></span>}
+              {(liveAsof || stock.asof) && <span>基准日：<strong className="text-[var(--text-primary)]">{liveAsof || stock.asof}</strong></span>}
+              {stock.close != null && <span>最新价：<strong className="text-[var(--text-primary)]">{fmtNum(stock.close, 2)}</strong></span>}
               {stock.dev_10d != null && <span>10日偏离：<strong className="text-up">{fmtPct(stock.dev_10d, 1, false)}</strong></span>}
               {stock.dev_30d != null && <span>30日偏离：<strong>{fmtPct(stock.dev_30d, 1, false)}</strong></span>}
               {stock.ord_cnt_10d != null && (

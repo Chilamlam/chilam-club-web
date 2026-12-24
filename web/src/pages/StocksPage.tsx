@@ -784,8 +784,17 @@ export function StocksPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="font-bold text-base sm:text-lg">全市场严重异动偏离监控</h2>
                     <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${abn.is_live ? 'badge-up' : 'badge-accent'}`}>
-                      {abn.is_live ? `盘中实时推演 · ${abn.date}` : `收盘口径 · ${abn.date || '—'}`}
+                      {abn.is_live
+                        ? `盘中实时重算 · ${abn.date}`
+                        : abn.is_closing_snapshot
+                        ? `收盘快算 · ${abn.date}`
+                        : `收盘口径 · ${abn.date || '—'}`}
                     </span>
+                    {abn.is_closing_snapshot && (
+                      <span className="text-[11px] text-[var(--text-muted)]">
+                        已按今日 15:00 收盘价全市场重算 · 18:37 同步正式归档
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-[var(--text-muted)] mt-1">
                     {abn.rules_note || '覆盖沪/深主板、创业板、科创板、北交所全市场 10日100% / 30日200% / 10日同向异动规则，精确到 0.01 元触发价。'}
@@ -843,12 +852,14 @@ export function StocksPage() {
             {abnSubTab === 'severe' ? (
               <div className="space-y-4">
                 {/* Section 1: Tomorrow can trigger severe abnormal within limit-up */}
-                {!abn.is_live && (
+                {(!abn.is_live || tomorrowList.length > 0) && (
                   <div className="card p-4 sm:p-5 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-2">
                         <span className="w-1 h-4 rounded-full bg-[var(--accent)]" />
-                        <h3 className="font-bold text-sm sm:text-base">明日涨幅至涨停，能触发严重异动的个股</h3>
+                        <h3 className="font-bold text-sm sm:text-base">
+                          {abn.is_live ? '按当前现价推演：明日涨幅至涨停能触发严重异动的个股' : '明日涨幅至涨停，能触发严重异动的个股'}
+                        </h3>
                         <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--bg-muted)] text-[var(--text-muted)] font-semibold">
                           {tomorrowList.length} 只
                         </span>
@@ -863,7 +874,7 @@ export function StocksPage() {
                             <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
                               <th className="py-2 font-medium">股票名称 / 题材</th>
                               <th className="py-2 font-medium">板块 / 基准</th>
-                              <th className="py-2 text-right font-medium">最新收盘 / 当日涨幅</th>
+                              <th className="py-2 text-right font-medium">{abn.is_live ? '盘中现价 / 当日涨幅' : '最新收盘 / 当日涨幅'}</th>
                               <th className="py-2 text-right font-medium">明日触发涨幅 / 触发价</th>
                               <th className="py-2 text-right font-medium">次日触发空间 / 规则</th>
                               <th className="py-2 text-right font-medium">绕异动预期（点击推演）</th>
@@ -911,7 +922,7 @@ export function StocksPage() {
                                     <button
                                       onClick={(e) => {
                                         e.stopPropagation()
-                                        setBypassTarget(r)
+                                        setBypassTarget({ ...r, asof: abn.date })
                                       }}
                                       className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                                         bp?.improved
@@ -1018,7 +1029,7 @@ export function StocksPage() {
                                   <button
                                     onClick={(e) => {
                                       e.stopPropagation()
-                                      setBypassTarget(r)
+                                      setBypassTarget({ ...r, asof: abn.date })
                                     }}
                                     className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                                       bp?.improved
@@ -1159,7 +1170,7 @@ export function StocksPage() {
                         <tr className="border-b border-[var(--border-subtle)] text-[var(--text-muted)] text-left text-xs">
                           <th className="py-2 font-medium">股票名称 / 题材</th>
                           <th className="py-2 font-medium">板块</th>
-                          <th className="py-2 text-right font-medium">最新收盘 / 涨跌</th>
+                          <th className="py-2 text-right font-medium">{abn.is_live ? '盘中现价 / 涨跌' : '最新收盘 / 涨跌'}</th>
                           <th className="py-2 text-right font-medium">10日最大偏离</th>
                           <th className="py-2 text-right font-medium">30日最大偏离</th>
                           <th className="py-2 text-right font-medium">10日同向异动</th>
@@ -1216,7 +1227,7 @@ export function StocksPage() {
                                 <button
                                   onClick={(e) => {
                                     e.stopPropagation()
-                                    setBypassTarget(r)
+                                    setBypassTarget({ ...r, asof: abn.date })
                                   }}
                                   className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
                                     bp?.improved

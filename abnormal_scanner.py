@@ -19,6 +19,8 @@ import json
 import math
 import os
 from pathlib import Path
+import re
+import threading
 import time
 from typing import Any
 
@@ -39,8 +41,28 @@ BENCHMARKS = {
     "899050.BJ": "北证50",
 }
 
+_BENCHMARK_TX_CODES = {
+    "000002.SH": "sh000002",
+    "399107.SZ": "sz399107",
+    "399102.SZ": "sz399102",
+    "000688.SH": "sh000688",
+    "899050.BJ": "bj899050",
+}
+_TX_TO_BENCHMARK = {v: k for k, v in _BENCHMARK_TX_CODES.items()}
+
+RULES_NOTE = (
+    "对照沪/深主板(10日100%/30日200%/10日4次20%异动)、"
+    "创业板/科创板(10日100%/30日200%/10日3次30%异动)、"
+    "北交所(10日100%/30日200%/10日3次40%异动)客观公开规则推演；不构成监管认定或买卖建议。"
+)
+
 LOOKBACK_DAYS = 45
 RECENT_TRIGGER_DAYS = 15
+
+_CACHE_LOCK = threading.Lock()
+_HIST_MEMO: dict[str, Any] = {"rev": None, "data": None}
+_LIVE_BENCH_MEMO: dict[str, Any] = {"date": "", "is_closing": False, "ts": 0.0, "values": {}}
+_OVERLAY_MEMO: dict[str, Any] = {"key": None, "ts": 0.0, "has_fallback": False, "payload": None}
 
 
 def board_rules(ts_code: str, name: str = "") -> dict[str, Any] | None:
@@ -756,26 +778,497 @@ def compute_bypass_scenarios(
     return out
 
 
+def _stat_sig(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _norm_ts_code(raw: str) -> str:
+    code = str(raw or "").strip().upper()
+    if "." not in code and len(code) == 6 and code.isdigit():
+        if code.startswith(("6", "9")):
+            return f"{code}.SH"
+        if code.startswith(("4", "8")):
+            return f"{code}.BJ"
+        return f"{code}.SZ"
+    return code
+
+
+def _load_cached_history() -> dict[str, Any] | None:
+    """Load & pre-index the 45-day full-market cache in compact tuples (memoized by file mtime+size)."""
+    h_sig = _stat_sig(HIST_CACHE_PATH)
+    i_sig = _stat_sig(IDX_CACHE_PATH)
+    if h_sig is None or i_sig is None:
+        return None
+    rev = (
+        h_sig,
+        i_sig,
+        _stat_sig(ROOT / "data" / "stock_basic.csv"),
+        _stat_sig(ROOT / "data" / "limit_themes.json"),
+    )
+    with _CACHE_LOCK:
+        if _HIST_MEMO["rev"] == rev and _HIST_MEMO["data"] is not None:
+            return _HIST_MEMO["data"]
+
+    try:
+        hist = pd.read_csv(HIST_CACHE_PATH, dtype={"trade_date": str, "ts_code": str})
+        if hist.empty:
+            return None
+        idx_map = json.loads(IDX_CACHE_PATH.read_text(encoding="utf-8"))
+        if not isinstance(idx_map, dict):
+            return None
+    except Exception:
+        return None
+
+    hist = hist.sort_values(["ts_code", "trade_date"])
+    avail_days = sorted(str(d) for d in hist["trade_date"].dropna().unique())
+    if not avail_days:
+        return None
+    asof_raw = avail_days[-1]
+    tail11_cutoff = avail_days[-11] if len(avail_days) >= 11 else avail_days[0]
+
+    by_code: dict[str, list[tuple[str, float, float, float | None, float]]] = {}
+    stats_by_code: dict[str, tuple[str, float, float, float, float]] = {}
+
+    cur_code = ""
+    cur_rows: list[tuple[str, float, float, float | None, float]] = []
+    min_t11 = float("inf")
+    min_all = float("inf")
+    max_all = 0.0
+
+    def _flush() -> None:
+        if not cur_code or not cur_rows:
+            return
+        by_code[cur_code] = cur_rows
+        last_d, _, _, _, last_adj = cur_rows[-1]
+        eff_t11 = min_t11 if math.isfinite(min_t11) else last_adj
+        stats_by_code[cur_code] = (last_d, last_adj, eff_t11, min_all, max_all)
+
+    for r in hist.itertuples(index=False):
+        c = str(r.ts_code)
+        d = str(r.trade_date)
+        cl = float(r.close)
+        pc = float(r.pre_close) if pd.notna(r.pre_close) else cl
+        pct = float(r.pct_chg) if pd.notna(r.pct_chg) else None
+        adj = float(r.adj_close)
+        if not (math.isfinite(cl) and cl > 0 and math.isfinite(adj) and adj > 0):
+            continue
+        if c != cur_code:
+            _flush()
+            cur_code = c
+            cur_rows = []
+            min_t11 = float("inf")
+            min_all = float("inf")
+            max_all = 0.0
+        cur_rows.append((d, cl, pc, pct, adj))
+        if d >= tail11_cutoff and adj < min_t11:
+            min_t11 = adj
+        if adj < min_all:
+            min_all = adj
+        if adj > max_all:
+            max_all = adj
+    _flush()
+
+    meta = _load_stock_meta(None)
+    data = {
+        "rev": rev,
+        "asof_raw": asof_raw,
+        "avail_days": avail_days,
+        "by_code": by_code,
+        "stats_by_code": stats_by_code,
+        "idx_map": idx_map,
+        "meta": meta,
+    }
+    with _CACHE_LOCK:
+        _HIST_MEMO["rev"] = rev
+        _HIST_MEMO["data"] = data
+    return data
+
+
+def _fetch_tencent_benchmarks(missing_ts_codes: list[str], live_td: str) -> dict[str, float]:
+    """Fetch same-day benchmark index prices from Tencent qt.gtimg.cn (1 tiny HTTP call)."""
+    tx_codes = [_BENCHMARK_TX_CODES[c] for c in missing_ts_codes if c in _BENCHMARK_TX_CODES]
+    if not tx_codes:
+        return {}
+    try:
+        import requests
+        resp = requests.get(
+            "https://qt.gtimg.cn/q=" + ",".join(tx_codes),
+            timeout=(3, 6),
+            headers={"User-Agent": "Mozilla/5.0"},
+        )
+        resp.raise_for_status()
+        resp.encoding = "gbk"
+    except Exception:
+        return {}
+
+    found: dict[str, float] = {}
+    for code, body in re.findall(r'v_([\w.]+)="([^"]*)"', resp.text):
+        ts_code = _TX_TO_BENCHMARK.get(code)
+        if not ts_code:
+            continue
+        parts = body.split("~")
+        if len(parts) < 31:
+            continue
+        stamp_day = str(parts[30] or "")[:8]
+        if live_td and stamp_day != live_td:
+            continue
+        try:
+            px = float(parts[3])
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(px) and px > 0:
+            found[ts_code] = px
+    return found
+
+
+def _resolve_live_benchmarks(
+    live_snap: dict[str, Any] | None,
+    live_td: str,
+    idx_map: dict[str, dict[str, float]],
+    is_closing: bool = False,
+) -> tuple[dict[str, float], list[str]]:
+    """Resolve today's 5 official abnormal benchmark index values from live_snap or Tencent."""
+    out: dict[str, float] = {}
+    if isinstance(live_snap, dict):
+        for bucket_key in ("benchmark_indexes", "indexes"):
+            for item in live_snap.get(bucket_key) or []:
+                if not isinstance(item, dict):
+                    continue
+                ts_code = str(item.get("ts_code") or "").strip().upper()
+                if ts_code not in BENCHMARKS:
+                    tx = str(item.get("tx_code") or item.get("code") or "").strip().lower()
+                    ts_code = _TX_TO_BENCHMARK.get(tx, "")
+                if ts_code not in BENCHMARKS:
+                    continue
+                qt = str(item.get("quote_time") or "").replace("-", "")[:8]
+                if qt and live_td and qt != live_td:
+                    continue
+                try:
+                    px = float(item.get("price") or item.get("close") or 0)
+                except (TypeError, ValueError):
+                    continue
+                if math.isfinite(px) and px > 0:
+                    out[ts_code] = px
+
+    missing = [c for c in BENCHMARKS if c not in out]
+    if missing:
+        now_m = time.monotonic()
+        with _CACHE_LOCK:
+            memo = _LIVE_BENCH_MEMO
+            ttl = 3600.0 if (is_closing and memo["is_closing"] and len(memo["values"]) == len(BENCHMARKS)) else 20.0
+            if memo["date"] == live_td and (now_m - memo["ts"]) < ttl:
+                for c in missing:
+                    if c in memo["values"]:
+                        out[c] = memo["values"][c]
+        still_missing = [c for c in BENCHMARKS if c not in out]
+        if still_missing:
+            fetched = _fetch_tencent_benchmarks(still_missing, live_td)
+            if fetched:
+                out.update(fetched)
+                with _CACHE_LOCK:
+                    vals = dict(_LIVE_BENCH_MEMO["values"]) if _LIVE_BENCH_MEMO["date"] == live_td else {}
+                    vals.update(out)
+                    _LIVE_BENCH_MEMO.update(date=live_td, is_closing=bool(is_closing), ts=now_m, values=vals)
+
+    fallback_codes: list[str] = []
+    for c in BENCHMARKS:
+        if c not in out:
+            b_series = idx_map.get(c) or {}
+            if b_series:
+                last_d = max(b_series.keys())
+                out[c] = float(b_series[last_d])
+                fallback_codes.append(c)
+    return out, fallback_codes
+
+
+def _append_stock_buckets(
+    ts_code: str,
+    info: dict[str, str],
+    rules: dict[str, Any],
+    rows: list[dict[str, Any]],
+    res: dict[str, Any],
+    tomorrow_watch: list[dict[str, Any]],
+    today_watch: list[dict[str, Any]],
+    hot_deviations: list[dict[str, Any]],
+    recent_triggers: list[dict[str, Any]],
+) -> None:
+    """Populate the 4 monitor buckets for one evaluated stock (shared by EOD & live overlay)."""
+    base_card = {
+        "code": ts_code,
+        "name": info["name"] or ts_code,
+        "industry": info["industry"] or "",
+        "theme": info["theme"] or info["industry"] or "",
+        "board": rules["board"],
+        "limit_pct": rules["limit"],
+        "benchmark": rules["benchmark"],
+        "benchmark_name": BENCHMARKS.get(rules["benchmark"], ""),
+        "close": res["close"],
+        "prev_close": res["prev_close"],
+        "pct_chg": res["pct_chg"],
+        "dev_10d": res["dev_10d"],
+        "dev_30d": res["dev_30d"],
+        "ord_cnt_10d": res["ord_cnt_10d"],
+        "same_dir_limit": res["same_dir_limit"],
+    }
+
+    tb = res["today_boundary"]
+    nb = res["next_boundary"]
+
+    need_bypass = bool(
+        (nb and nb.get("within_limit") and not res["triggered_today"])
+        or (tb and tb.get("within_limit"))
+        or (res["dev_10d"] >= 55.0 or res["dev_30d"] >= 120.0 or res["ord_cnt_10d"] >= 2)
+    )
+    bypass_scenarios = (
+        compute_bypass_scenarios(rows, rules, res["_state"])
+        if need_bypass
+        else {}
+    )
+
+    if nb and nb.get("within_limit") and not res["triggered_today"]:
+        tomorrow_watch.append({
+            **base_card,
+            "trigger_price": nb["trigger_price"],
+            "trigger_pct": nb["trigger_pct"],
+            "room_pct": nb["next_room_pct"],
+            "rule": nb["rule"],
+            "base_date": _fmt_date(nb["base_date"]),
+            "bypass": bypass_scenarios,
+            "calc_meta": {
+                "base_adj": nb["base_adj"],
+                "base_idx": nb["base_idx"],
+                "threshold": nb["threshold"],
+                "ref_close": res["close"],
+                "ref_adj": res["adj_close"],
+            },
+        })
+
+    if tb and tb.get("within_limit"):
+        today_watch.append({
+            **base_card,
+            "trigger_price": tb["trigger_price"],
+            "trigger_pct": tb["trigger_pct"],
+            "room_pct": tb["today_room_pct"],
+            "rule": tb["rule"],
+            "base_date": _fmt_date(tb["base_date"]),
+            "triggered_today": res["triggered_today"],
+            "bypass": bypass_scenarios,
+            "calc_meta": {
+                "base_adj": tb["base_adj"],
+                "base_idx": tb["base_idx"],
+                "threshold": tb["threshold"],
+                "ref_close": res["prev_close"],
+                "ref_adj": rows[-2]["adj_close"],
+            },
+        })
+
+    if res["dev_10d"] >= 55.0 or res["dev_30d"] >= 120.0 or res["ord_cnt_10d"] >= 2:
+        hot_deviations.append({
+            **base_card,
+            "next_trigger_price": nb.get("trigger_price") if nb else None,
+            "next_trigger_pct": nb.get("trigger_pct") if nb else None,
+            "next_rule": nb.get("rule") if nb else "",
+            "within_limit": bool(nb and nb.get("within_limit")),
+            "bypass": bypass_scenarios,
+        })
+
+    for ev in res["recent_triggers"]:
+        recent_triggers.append({
+            **base_card,
+            **ev,
+        })
+
+
+def overlay_live_scan(
+    live_snap: dict[str, Any] | None,
+    *,
+    is_closing: bool = False,
+) -> dict[str, Any] | None:
+    """Recompute the full-market abnormal monitor by appending today's live/closing snapshot
+    onto the 45-day Tushare history cache (`abn_market_cache.csv.gz` + `abn_index_cache.json`).
+
+    Uses ex-dividend-safe adjusted close `prev_adj * (price / pre_close)` and all 5 official
+    exchange benchmark indexes. Memoized by `(cache_rev, live_td, collected_at, is_closing)`.
+    Returns None if the local cache is missing or already covers `live_td`.
+    """
+    if not isinstance(live_snap, dict) or not live_snap.get("stocks"):
+        return None
+    live_td = str(live_snap.get("trade_date") or "").replace("-", "")[:8]
+    if len(live_td) != 8 or not live_td.isdigit():
+        return None
+
+    cache = _load_cached_history()
+    if cache is None or live_td <= cache["asof_raw"]:
+        return None
+
+    collected_at = str(live_snap.get("collected_at") or "")
+    quote_time = str(live_snap.get("quote_time") or "")
+    memo_key = (cache["rev"], live_td, collected_at, quote_time, bool(is_closing))
+    now_m = time.monotonic()
+    with _CACHE_LOCK:
+        if _OVERLAY_MEMO["key"] == memo_key and _OVERLAY_MEMO["payload"] is not None:
+            if not _OVERLAY_MEMO["has_fallback"] or (now_m - _OVERLAY_MEMO["ts"]) < 30.0:
+                return _OVERLAY_MEMO["payload"]
+
+    idx_map = cache["idx_map"]
+    bench_today, fallback_codes = _resolve_live_benchmarks(live_snap, live_td, idx_map, is_closing=is_closing)
+    stats_by_code = cache["stats_by_code"]
+    by_code = cache["by_code"]
+    meta = cache["meta"]
+
+    candidates: list[tuple[str, float, float, float, float, str, str]] = []
+    for r in live_snap.get("stocks") or []:
+        if not isinstance(r, dict):
+            continue
+        if "trading" in r and not r["trading"]:
+            continue
+        ts_code = _norm_ts_code(r.get("ts_code") or r.get("code") or "")
+        if not ts_code or ts_code not in stats_by_code:
+            continue
+        try:
+            price = float(r.get("price") or 0)
+            pre_close = float(r.get("pre_close") or 0)
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(price) and price > 0 and math.isfinite(pre_close) and pre_close > 0):
+            continue
+        raw_pct = r.get("pct_chg")
+        try:
+            pct_chg = float(raw_pct) if raw_pct is not None else round((price / pre_close - 1.0) * 100.0, 2)
+        except (TypeError, ValueError):
+            pct_chg = round((price / pre_close - 1.0) * 100.0, 2)
+        _, last_adj, min_t11, min_all, max_all = stats_by_code[ts_code]
+        today_adj = last_adj * (price / pre_close)
+        if not (math.isfinite(today_adj) and today_adj > 0):
+            continue
+        min12 = today_adj if today_adj < min_t11 else min_t11
+        min_a = today_adj if today_adj < min_all else min_all
+        max_a = today_adj if today_adj > max_all else max_all
+        r12 = (today_adj / min12 - 1.0) * 100.0 if min12 > 0 else 0.0
+        r_all = (max_a / min_a - 1.0) * 100.0 if min_a > 0 else 0.0
+        if r12 >= 28.0 or r_all >= 65.0:
+            candidates.append((
+                ts_code,
+                price,
+                pre_close,
+                pct_chg,
+                today_adj,
+                str(r.get("name") or ""),
+                str(r.get("industry") or ""),
+            ))
+
+    avail_days_live = cache["avail_days"] + [live_td]
+    recent_cutoff = avail_days_live[-RECENT_TRIGGER_DAYS] if len(avail_days_live) >= RECENT_TRIGGER_DAYS else avail_days_live[0]
+
+    tomorrow_watch: list[dict[str, Any]] = []
+    today_watch: list[dict[str, Any]] = []
+    hot_deviations: list[dict[str, Any]] = []
+    recent_triggers: list[dict[str, Any]] = []
+
+    for ts_code, price, pre_close, pct_chg, today_adj, live_name, live_ind in candidates:
+        info = meta.get(ts_code) or {"name": live_name or ts_code, "industry": live_ind, "list_date": "", "theme": ""}
+        if not info.get("name") and live_name:
+            info = {**info, "name": live_name}
+        rules = board_rules(ts_code, info["name"])
+        if not rules:
+            continue
+        hist_tuples = by_code.get(ts_code)
+        if not hist_tuples or len(hist_tuples) < 9:
+            continue
+        b_series = idx_map.get(rules["benchmark"]) or {}
+        b_today = bench_today.get(rules["benchmark"])
+        if b_today is None or b_today <= 0:
+            continue
+
+        rows: list[dict[str, Any]] = []
+        for d, cl, pc, pct, adj in hist_tuples[-(LOOKBACK_DAYS - 1):]:
+            ix = b_series.get(d)
+            if ix is None or ix <= 0:
+                continue
+            rows.append({
+                "date": d,
+                "close": cl,
+                "pre_close": pc,
+                "pct_chg": pct,
+                "adj_close": adj,
+                "index": float(ix),
+            })
+        rows.append({
+            "date": live_td,
+            "close": price,
+            "pre_close": pre_close,
+            "pct_chg": pct_chg,
+            "adj_close": today_adj,
+            "index": float(b_today),
+        })
+        if len(rows) < 10:
+            continue
+
+        res = _eval_stock_series(rows, rules, recent_cutoff)
+        if not res:
+            continue
+        _append_stock_buckets(
+            ts_code, info, rules, rows, res,
+            tomorrow_watch, today_watch, hot_deviations, recent_triggers,
+        )
+
+    tomorrow_watch.sort(key=lambda x: (x["room_pct"], -x["dev_10d"]))
+    today_watch.sort(key=lambda x: (x["room_pct"], -x["dev_10d"]))
+    hot_deviations.sort(key=lambda x: (x["next_trigger_pct"] if x["next_trigger_pct"] is not None else 999.0, -x["dev_10d"]))
+    recent_triggers.sort(key=lambda x: (x["trigger_date"], x["dev_10d"]), reverse=True)
+
+    now_cst = dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
+    payload = {
+        "version": 2,
+        "date": _fmt_date(live_td),
+        "date_raw": live_td,
+        "base_eod_date": _fmt_date(cache["asof_raw"]),
+        "generated_at": now_cst.strftime("%Y-%m-%d %H:%M:%S"),
+        "data_source": "fast_close" if is_closing else "live_recalc",
+        "benchmark_fallback": fallback_codes,
+        "scanned_candidates": len(candidates),
+        "rules_note": RULES_NOTE,
+        "counts": {
+            "tomorrow_watch": len(tomorrow_watch),
+            "today_watch": len(today_watch),
+            "hot_deviations": len(hot_deviations),
+            "recent_triggers": len(recent_triggers),
+        },
+        "tomorrow_watch": tomorrow_watch[:60],
+        "today_watch": today_watch[:60],
+        "hot_deviations": hot_deviations[:80],
+        "recent_triggers": recent_triggers[:60],
+    }
+    with _CACHE_LOCK:
+        _OVERLAY_MEMO.update(
+            key=memo_key,
+            ts=now_m,
+            has_fallback=bool(fallback_codes),
+            payload=payload,
+        )
+    return payload
+
+
 def simulate_symbol_bypass(
     ts_code: str,
     wait_pct: float = 0.0,
     index_pct: float = 0.0,
     max_wait: int = 5,
     name: str = "",
+    live_snap: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """On-demand bypass simulator for any A-share stock with arbitrary wait_pct / index_pct.
-    Reads local abn_market_cache.csv.gz first; falls back to live kline fetch when cache is absent.
+    Reads local abn_market_cache.csv.gz first (plus today's live/closing snapshot if newer);
+    falls back to live kline fetch when cache is absent.
     """
-    code = str(ts_code or "").strip().upper()
-    if "." not in code and len(code) == 6 and code.isdigit():
-        if code.startswith(("6", "9")):
-            code = f"{code}.SH"
-        elif code.startswith(("4", "8")):
-            code = f"{code}.BJ"
-        else:
-            code = f"{code}.SZ"
+    code = _norm_ts_code(ts_code)
 
-    meta = _load_stock_meta(None)
+    cache = _load_cached_history()
+    meta = cache["meta"] if cache is not None else _load_stock_meta(None)
     info = meta.get(code) or {"name": name or code, "industry": "", "theme": ""}
     disp_name = name or info.get("name") or code
     rules = board_rules(code, disp_name)
@@ -786,26 +1279,61 @@ def simulate_symbol_bypass(
     source = ""
 
     # 1) Try local full-market abnormal cache first (fast, exact Tushare adj_factor)
-    if HIST_CACHE_PATH.exists() and IDX_CACHE_PATH.exists():
+    if cache is not None and code in cache["by_code"]:
         try:
-            hist = pd.read_csv(HIST_CACHE_PATH, dtype={"trade_date": str, "ts_code": str})
-            grp = hist[hist["ts_code"] == code].sort_values("trade_date")
-            idx_map = json.loads(IDX_CACHE_PATH.read_text(encoding="utf-8"))
+            idx_map = cache["idx_map"]
             b_series = idx_map.get(rules["benchmark"]) or {}
-            for r in grp.itertuples(index=False):
-                ix = b_series.get(r.trade_date)
+            for d, cl, pc, pct, adj in cache["by_code"][code]:
+                ix = b_series.get(d)
                 if ix is None or ix <= 0:
                     continue
                 rows.append({
-                    "date": str(r.trade_date),
-                    "close": float(r.close),
-                    "pre_close": float(r.pre_close) if pd.notna(r.pre_close) else float(r.close),
-                    "pct_chg": float(r.pct_chg) if pd.notna(r.pct_chg) else None,
-                    "adj_close": float(r.adj_close),
+                    "date": d,
+                    "close": cl,
+                    "pre_close": pc,
+                    "pct_chg": pct,
+                    "adj_close": adj,
                     "index": float(ix),
                 })
-            if len(rows) >= 10:
+            if len(rows) >= 9:
                 source = "abn_market_cache"
+                # Append today's live/closing bar when market-live.json is newer than cache!
+                snap = live_snap
+                if snap is None:
+                    try:
+                        from quantplay.server import intraday_data as _live_mod
+                        snap = _live_mod.read_file("market-live.json")
+                    except Exception:
+                        snap = None
+                live_td = str((snap or {}).get("trade_date") or "").replace("-", "")[:8]
+                if snap and len(live_td) == 8 and live_td > rows[-1]["date"]:
+                    live_row = next(
+                        (
+                            r for r in (snap.get("stocks") or [])
+                            if isinstance(r, dict)
+                            and _norm_ts_code(r.get("ts_code") or r.get("code") or "") == code
+                        ),
+                        None,
+                    )
+                    if live_row and ("trading" not in live_row or live_row["trading"]):
+                        px = float(live_row.get("price") or 0)
+                        pc = float(live_row.get("pre_close") or 0)
+                        if math.isfinite(px) and px > 0 and math.isfinite(pc) and pc > 0:
+                            is_closing = str(snap.get("phase") or "") == "收盘"
+                            bench_today, _ = _resolve_live_benchmarks(snap, live_td, idx_map, is_closing=is_closing)
+                            b_today = bench_today.get(rules["benchmark"])
+                            if b_today and b_today > 0:
+                                raw_pct = live_row.get("pct_chg")
+                                pct_v = float(raw_pct) if raw_pct is not None else round((px / pc - 1.0) * 100.0, 2)
+                                rows.append({
+                                    "date": live_td,
+                                    "close": px,
+                                    "pre_close": pc,
+                                    "pct_chg": pct_v,
+                                    "adj_close": rows[-1]["adj_close"] * (px / pc),
+                                    "index": float(b_today),
+                                })
+                                source = "abn_market_cache+live"
         except Exception:
             rows = []
 
@@ -961,94 +1489,10 @@ def run_scan(expected_date: str | None = None) -> dict[str, Any]:
         if not res:
             continue
 
-        base_card = {
-            "code": ts_code,
-            "name": info["name"] or ts_code,
-            "industry": info["industry"] or "",
-            "theme": info["theme"] or info["industry"] or "",
-            "board": rules["board"],
-            "limit_pct": rules["limit"],
-            "benchmark": rules["benchmark"],
-            "benchmark_name": BENCHMARKS.get(rules["benchmark"], ""),
-            "close": res["close"],
-            "prev_close": res["prev_close"],
-            "pct_chg": res["pct_chg"],
-            "dev_10d": res["dev_10d"],
-            "dev_30d": res["dev_30d"],
-            "ord_cnt_10d": res["ord_cnt_10d"],
-            "same_dir_limit": res["same_dir_limit"],
-        }
-
-        tb = res["today_boundary"]
-        nb = res["next_boundary"]
-
-        need_bypass = bool(
-            (nb and nb.get("within_limit") and not res["triggered_today"])
-            or (tb and tb.get("within_limit"))
-            or (res["dev_10d"] >= 55.0 or res["dev_30d"] >= 120.0 or res["ord_cnt_10d"] >= 2)
+        _append_stock_buckets(
+            ts_code, info, rules, rows, res,
+            tomorrow_watch, today_watch, hot_deviations, recent_triggers,
         )
-        bypass_scenarios = (
-            compute_bypass_scenarios(rows, rules, res["_state"])
-            if need_bypass
-            else {}
-        )
-
-        # 1. Tomorrow watch (next day within limit-up can trigger severe abnormal)
-        if nb and nb.get("within_limit") and not res["triggered_today"]:
-            tomorrow_watch.append({
-                **base_card,
-                "trigger_price": nb["trigger_price"],
-                "trigger_pct": nb["trigger_pct"],
-                "room_pct": nb["next_room_pct"],
-                "rule": nb["rule"],
-                "base_date": _fmt_date(nb["base_date"]),
-                "bypass": bypass_scenarios,
-                "calc_meta": {
-                    "base_adj": nb["base_adj"],
-                    "base_idx": nb["base_idx"],
-                    "threshold": nb["threshold"],
-                    "ref_close": res["close"],
-                    "ref_adj": res["adj_close"],
-                },
-            })
-
-        # 2. Today watch (today within limit-up could trigger severe abnormal — precise pin-line tracking!)
-        if tb and tb.get("within_limit"):
-            today_watch.append({
-                **base_card,
-                "trigger_price": tb["trigger_price"],
-                "trigger_pct": tb["trigger_pct"],
-                "room_pct": tb["today_room_pct"],
-                "rule": tb["rule"],
-                "base_date": _fmt_date(tb["base_date"]),
-                "triggered_today": res["triggered_today"],
-                "bypass": bypass_scenarios,
-                "calc_meta": {
-                    "base_adj": tb["base_adj"],
-                    "base_idx": tb["base_idx"],
-                    "threshold": tb["threshold"],
-                    "ref_close": res["prev_close"],
-                    "ref_adj": rows[-2]["adj_close"],
-                },
-            })
-
-        # 3. Hot stocks high-deviation radar (early warning 1-3 days ahead)
-        if res["dev_10d"] >= 55.0 or res["dev_30d"] >= 120.0 or res["ord_cnt_10d"] >= 2:
-            hot_deviations.append({
-                **base_card,
-                "next_trigger_price": nb.get("trigger_price") if nb else None,
-                "next_trigger_pct": nb.get("trigger_pct") if nb else None,
-                "next_rule": nb.get("rule") if nb else "",
-                "within_limit": bool(nb and nb.get("within_limit")),
-                "bypass": bypass_scenarios,
-            })
-
-        # 4. Recent triggered severe abnormal events (last 15 trading days)
-        for ev in res["recent_triggers"]:
-            recent_triggers.append({
-                **base_card,
-                **ev,
-            })
 
     tomorrow_watch.sort(key=lambda x: (x["room_pct"], -x["dev_10d"]))
     today_watch.sort(key=lambda x: (x["room_pct"], -x["dev_10d"]))
@@ -1061,7 +1505,7 @@ def run_scan(expected_date: str | None = None) -> dict[str, Any]:
         "date_raw": asof_raw,
         "generated_at": now_cst.strftime("%Y-%m-%d %H:%M:%S"),
         "scanned_candidates": len(candidate_codes),
-        "rules_note": "对照沪/深主板(10日100%/30日200%/10日4次20%异动)、创业板/科创板(10日100%/30日200%/10日3次30%异动)、北交所(10日100%/30日200%/10日3次40%异动)客观公开规则推演；不构成监管认定或买卖建议。",
+        "rules_note": RULES_NOTE,
         "counts": {
             "tomorrow_watch": len(tomorrow_watch),
             "today_watch": len(today_watch),
