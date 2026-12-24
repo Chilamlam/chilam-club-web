@@ -611,7 +611,7 @@ def check_stock_risk_gates(
             if max_ever == 1 and (limit_times or 1) == 1:
                 risks.append({
                     "rule_id": "032",
-                    "tag": f"ℹ️ 档案内 {len(sub_h)} 次涨停均止步首板（#032）",
+                    "tag": f"ℹ️ 档案内 {gene[0]} 次涨停均止步首板（#032）",
                     "level": "low",
                     "detail": "现有涨停归档中，该股尚无二板记录；本次是否晋级继续由次日结果核对。",
                 })
