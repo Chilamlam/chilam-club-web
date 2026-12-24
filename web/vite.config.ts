@@ -18,6 +18,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           echarts: ['echarts/core', 'echarts/charts', 'echarts/components', 'echarts/renderers'],
+          tvcharts: ['lightweight-charts'],
           vendor: ['react', 'react-dom', 'react-router-dom', 'lucide-react'],
         },
       },

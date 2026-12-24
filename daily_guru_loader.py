@@ -33,8 +33,22 @@ def fetch_dataroma(scraper, guru_id, source_url):
         print(f"❌ 抓取 {guru_id} 失败: {e}")
 
 if __name__ == "__main__":
+    import sys
     os.makedirs("data/gurus", exist_ok=True)
-    
+    force = "--force" in sys.argv
+    max_age_days = float(os.environ.get("GURU_REFRESH_DAYS", "7") or "7")
+    if not force and max_age_days > 0:
+        now_ts = time.time()
+        all_fresh = True
+        for guru_id in GURUS:
+            p = f"data/gurus/{guru_id}_latest.csv"
+            if not os.path.isfile(p) or (now_ts - os.path.getmtime(p)) > max_age_days * 86400:
+                all_fresh = False
+                break
+        if all_fresh:
+            print(f"⚡ 投资作业本数据距上次更新不足 {max_age_days:g} 天（SEC 13F 季频更新），本次跳过抓取（传 --force 强制刷新）。")
+            sys.exit(0)
+
     # 实例化 Cloudscraper
     scraper = cloudscraper.create_scraper(
         browser={
@@ -43,13 +57,14 @@ if __name__ == "__main__":
             'desktop': True
         }
     )
-    
+
     print("🚀 开始获取投资作业本数据 (稳定精简版)...")
-    for guru_id, info in GURUS.items():
+    items = list(GURUS.items())
+    for idx, (guru_id, info) in enumerate(items):
         fetch_dataroma(scraper, guru_id, info['source_url'])
-            
-        sleep_time = random.uniform(6, 12)
-        print(f"   ⏳ 休息 {sleep_time:.1f} 秒...")
-        time.sleep(sleep_time)
-            
+        if idx < len(items) - 1:
+            sleep_time = random.uniform(6, 12)
+            print(f"   ⏳ 休息 {sleep_time:.1f} 秒...")
+            time.sleep(sleep_time)
+
     print("🎉 投资作业本全部更新完毕！")

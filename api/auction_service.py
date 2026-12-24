@@ -6,10 +6,12 @@ after 09:30 (竞价 vs 现价对照).
 """
 from __future__ import annotations
 
+from collections import OrderedDict
 import datetime as dt
 import gzip
 import json
 from pathlib import Path
+import threading
 from typing import Any
 
 from api import services, store
@@ -19,6 +21,10 @@ from quantplay.server import intraday_data as live_mod
 from update_schedule import beijing_now
 
 CST = dt.timezone(dt.timedelta(hours=8))
+_AUC_LOCK = threading.Lock()
+_SUMMARY_INDEX_CACHE: tuple[str, tuple[int, int] | None, dict[str, dict[str, Any]]] = ("", None, {})
+_FROZEN_SNAP_CACHE: OrderedDict[tuple[str, tuple[int, int]], dict[str, Any]] = OrderedDict()
+_PREV_AMT_CACHE: tuple[tuple[int, int] | None, dict[str, float]] = (None, {})
 
 
 def _fmt_date(raw: Any) -> str:
@@ -31,14 +37,50 @@ def _auction_dir() -> Path:
 
 
 def load_summary_index() -> dict[str, dict[str, Any]]:
+    global _SUMMARY_INDEX_CACHE
     idx_path = _auction_dir() / "summary_index.json"
-    if not idx_path.is_file():
+    pstr = str(idx_path)
+    try:
+        st = idx_path.stat()
+        rev = (st.st_mtime_ns, st.st_size)
+    except OSError:
         return {}
+    with _AUC_LOCK:
+        if _SUMMARY_INDEX_CACHE[0] == pstr and _SUMMARY_INDEX_CACHE[1] == rev:
+            return _SUMMARY_INDEX_CACHE[2]
     try:
         data = json.loads(idx_path.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
+        out = data if isinstance(data, dict) else {}
     except Exception:
         return {}
+    with _AUC_LOCK:
+        _SUMMARY_INDEX_CACHE = (pstr, rev, out)
+    return out
+
+
+def _read_gz_snapshot_cached(gz: Path) -> dict[str, Any] | None:
+    try:
+        st = gz.stat()
+        ckey = (str(gz), (st.st_mtime_ns, st.st_size))
+    except OSError:
+        return None
+    with _AUC_LOCK:
+        hit = _FROZEN_SNAP_CACHE.get(ckey)
+        if hit is not None:
+            _FROZEN_SNAP_CACHE.move_to_end(ckey)
+            return hit
+    try:
+        with gzip.open(gz, "rb") as f:
+            d = json.loads(f.read().decode("utf-8"))
+        if not (isinstance(d, dict) and d.get("stocks")):
+            return None
+    except Exception:
+        return None
+    with _AUC_LOCK:
+        _FROZEN_SNAP_CACHE[ckey] = d
+        while len(_FROZEN_SNAP_CACHE) > 8:
+            _FROZEN_SNAP_CACHE.popitem(last=False)
+    return d
 
 
 def _load_frozen_snapshot(date_ymd: str | None = None) -> dict[str, Any] | None:
@@ -48,13 +90,9 @@ def _load_frozen_snapshot(date_ymd: str | None = None) -> dict[str, Any] | None:
         if clean:
             gz = arch / f"{clean}.json.gz"
             if gz.is_file():
-                try:
-                    with gzip.open(gz, "rb") as f:
-                        d = json.loads(f.read().decode("utf-8"))
-                    if isinstance(d, dict) and d.get("stocks"):
-                        return d
-                except Exception:
-                    pass
+                d = _read_gz_snapshot_cached(gz)
+                if d:
+                    return d
             # Also check market-auction-latest.json if same date
             latest = live_mod.read_file("market-auction-latest.json")
             if isinstance(latest, dict) and norm_date(latest.get("trade_date")) == clean and latest.get("stocks"):
@@ -70,13 +108,9 @@ def _load_frozen_snapshot(date_ymd: str | None = None) -> dict[str, Any] | None:
     if latest_td and latest_td >= newest_gz_td:
         return latest
     if gz_files:
-        try:
-            with gzip.open(gz_files[-1], "rb") as f:
-                d = json.loads(f.read().decode("utf-8"))
-            if isinstance(d, dict) and d.get("stocks"):
-                return d
-        except Exception:
-            pass
+        d = _read_gz_snapshot_cached(gz_files[-1])
+        if d:
+            return d
 
     # Live auction fallback if market-live.json is currently in 09:25~09:29 auction
     live_snap = live_mod.read_file("market-live.json")
@@ -86,7 +120,14 @@ def _load_frozen_snapshot(date_ymd: str | None = None) -> dict[str, Any] | None:
 
 
 def _prev_day_amount_yi_map() -> dict[str, float]:
-    """Map ts_code -> previous day full turnover (亿元) from market_snapshot.csv (amount is in 千元)."""
+    """Map ts_code -> previous day full turnover (亿元) from market_snapshot.csv (mtime-cached)."""
+    global _PREV_AMT_CACHE
+    _, rev = store._resolve("data/market_snapshot.csv")
+    if rev is None:
+        return {}
+    with _AUC_LOCK:
+        if _PREV_AMT_CACHE[0] == rev:
+            return _PREV_AMT_CACHE[1]
     df = store.load_csv("data/market_snapshot.csv")
     if df.empty or "ts_code" not in df.columns or "amount" not in df.columns:
         return {}
@@ -96,6 +137,8 @@ def _prev_day_amount_yi_map() -> dict[str, float]:
         amt = store.round_num(getattr(r, "amount", None), 4)
         if code and amt is not None and amt > 0:
             out[code] = round(amt / 1e5, 4)
+    with _AUC_LOCK:
+        _PREV_AMT_CACHE = (rev, out)
     return out
 
 

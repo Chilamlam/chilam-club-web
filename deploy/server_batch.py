@@ -6,6 +6,7 @@ systemd units. Validation runs never publish, deliver, or modify account data.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 from contextlib import contextmanager
 import csv
 import datetime as dt
@@ -16,6 +17,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
@@ -46,6 +48,80 @@ EXTRA_CORE = {
 }
 CORE_OWNER = {"ladder": "market_monitor", "industry_history": "industry_signal"}
 DERIVED_STEPS = {"scorecard", "market_portrait", "evening_plan", "candidate_archive", "digest"}
+
+# Explicit DAG dependencies so independent I/O-bound Wave-1 steps run concurrently
+# within bounded concurrency (CHILAM_BATCH_CONCURRENCY, default 3) while strictly
+# honoring all data-dependency ordering constraints.
+STEP_DEPS: dict[str, set[str]] = {
+    "calendar": set(),
+    "market_lake": {"calendar"},
+    "ladder_themes": {"market_monitor"},
+    "sentiment": {"market_monitor"},
+    "theme_relay": {"market_monitor", "ladder_themes"},
+    "scorecard": {"rps", "etf", "breakout", "market_monitor"},
+    "market_portrait": {
+        "screener", "industry_signal", "sentiment", "scorecard",
+        "sector_rotation", "etf_flows", "sector_etf_flows", "lhb_actors", "style_factors",
+    },
+    "evening_plan": {
+        "market_monitor", "ladder_themes", "sentiment", "rps", "breakout",
+        "sector_rotation", "industry_signal", "scorecard", "market_portrait", "speculation",
+    },
+    "candidate_archive": {"evening_plan", "rps", "breakout", "etf"},
+    "digest": {"sentiment", "scorecard", "evening_plan", "market_portrait", "sector_rotation", "industry_signal"},
+}
+
+
+def _step_deps(key: str) -> set[str]:
+    if key in STEP_DEPS:
+        return STEP_DEPS[key]
+    return {"calendar", "market_lake"}
+
+
+def _execute_dag(steps: list[dict], work: Path, env: dict[str, str], logs: Path,
+                 report: dict, save_fn, max_workers: int = 3) -> None:
+    """Execute selected batch steps respecting STEP_DEPS with bounded concurrency."""
+    if max_workers <= 1 or len(steps) <= 1:
+        for step in steps:
+            report["steps"][step["key"]] = run_step(step, work, env, logs)
+            save_fn()
+        return
+
+    selected_keys = {s["key"] for s in steps}
+    step_by_key = {s["key"]: s for s in steps}
+    order_idx = {s["key"]: i for i, s in enumerate(steps)}
+    pending = set(selected_keys)
+    done: set[str] = set()
+    running: dict = {}
+    save_lock = threading.Lock()
+
+    with ThreadPoolExecutor(max_workers=max_workers) as pool:
+        while pending or running:
+            ready = sorted(
+                [k for k in pending if (_step_deps(k) & selected_keys) <= done],
+                key=lambda k: order_idx[k],
+            )
+            while ready and len(running) < max_workers:
+                k = ready.pop(0)
+                pending.remove(k)
+                fut = pool.submit(run_step, step_by_key[k], work, env, logs)
+                running[fut] = k
+            if not running:
+                # Cycle guard: break cleanly by running remaining in declared order
+                for k in sorted(pending, key=lambda x: order_idx[x]):
+                    res = run_step(step_by_key[k], work, env, logs)
+                    with save_lock:
+                        report["steps"][k] = res
+                        save_fn()
+                break
+            finished, _ = wait(list(running.keys()), return_when=FIRST_COMPLETED)
+            for fut in finished:
+                k = running.pop(fut)
+                res = fut.result()
+                done.add(k)
+                with save_lock:
+                    report["steps"][k] = res
+                    save_fn()
 
 
 def delivery_allowed(expected, now=None):
@@ -97,36 +173,94 @@ def expected_date(data, now=None):
     return dates[-1]
 
 
+def _read_csv_last_row(path: Path) -> dict[str, str] | None:
+    """Read header + last non-empty CSV line via tail-seek (avoids loading 83,910 rows into memory)."""
+    size = path.stat().st_size
+    if size == 0:
+        return None
+    with path.open("rb") as fb:
+        header_line = fb.readline()
+        if not header_line:
+            return None
+        header_text = header_line.decode("utf-8-sig", errors="replace").strip()
+        if size <= 16384:
+            rest = fb.read().decode("utf-8-sig", errors="replace")
+            lines = [ln for ln in rest.splitlines() if ln.strip()]
+            if not lines:
+                return None
+            last_line = lines[-1]
+        else:
+            # Seek near end of file to grab last non-empty line in O(1)
+            chunk_size = min(size, 65536)
+            fb.seek(max(0, size - chunk_size))
+            tail = fb.read().decode("utf-8-sig", errors="replace")
+            lines = [ln for ln in tail.splitlines() if ln.strip()]
+            if not lines:
+                return None
+            last_line = lines[-1]
+            # If the chunk did not contain a newline before last_line, fall back to full scan
+            if len(lines) == 1 and size > chunk_size:
+                with path.open(encoding="utf-8-sig") as stream:
+                    rows = list(csv.DictReader(stream))
+                    return rows[-1] if rows else None
+    headers = next(csv.reader([header_text]))
+    values = next(csv.reader([last_line]))
+    if len(values) < len(headers):
+        values.extend([""] * (len(headers) - len(values)))
+    return dict(zip(headers, values))
+
+
 def artifact_date(folder, path, spec):
     path = Path(folder) / path
     kind, key = spec.split(":", 1)
-    with path.open(encoding="utf-8-sig") as stream:
-        if kind == "json":
+    if kind == "json":
+        with path.open(encoding="utf-8-sig") as stream:
             value = json.load(stream).get(key)
-        else:
-            rows = list(csv.DictReader(stream))
-            value = rows[-1].get(key) if rows else None
+    else:
+        last = _read_csv_last_row(path)
+        value = last.get(key) if last else None
     return norm_date(value)
 
 
-def validate_data(folder, expected):
+def _json_manifest(folder: Path) -> dict[str, tuple[int, int]]:
+    out: dict[str, tuple[int, int]] = {}
+    for path in Path(folder).rglob("*.json"):
+        if path.is_file() and not path.is_symlink():
+            try:
+                st = path.stat()
+                out[str(path.relative_to(folder))] = (st.st_mtime_ns, st.st_size)
+            except OSError:
+                pass
+    return out
+
+
+def validate_data(folder, expected, *, skip_unchanged: dict[str, tuple[int, int]] | None = None):
     """Missing, stale and future core inputs all block publication."""
     errors = {}
+    folder_p = Path(folder)
     for key, (path, spec) in {**CORE, **EXTRA_CORE}.items():
         try:
-            actual = artifact_date(folder, path, spec)
+            actual = artifact_date(folder_p, path, spec)
             if actual != expected:
                 errors[key] = f"expected {expected}; found {actual or 'unknown'}"
         except (OSError, ValueError, KeyError, AttributeError) as exc:
             errors[key] = type(exc).__name__
-    for path in Path(folder).rglob("*"):
+    for path in folder_p.rglob("*"):
         if path.is_symlink():
-            errors[str(path.relative_to(folder))] = "symlink rejected"
+            errors[str(path.relative_to(folder_p))] = "symlink rejected"
         elif path.suffix == ".json" and path.is_file():
+            if skip_unchanged is not None:
+                try:
+                    st = path.stat()
+                    rel = str(path.relative_to(folder_p))
+                    if skip_unchanged.get(rel) == (st.st_mtime_ns, st.st_size):
+                        continue
+                except OSError:
+                    pass
             try:
                 read_json(path)
             except (OSError, ValueError) as exc:
-                errors[str(path.relative_to(folder))] = type(exc).__name__
+                errors[str(path.relative_to(folder_p))] = type(exc).__name__
     return errors
 
 
@@ -151,21 +285,54 @@ def environment(secrets, root, *, dry_run, expected):
         raise ValueError("Batch configuration must contain string values")
     env = dict(os.environ)
     env.update(secrets)
-    env.update(PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
+    env.update(PYTHONUNBUFFERED="1",
                OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
                CHILAM_SERVER_BATCH="1", DIGEST_DRY_RUN="1" if dry_run else "0",
                DIGEST_LEDGER_PATH=str(root / "state/push_ledger.json"),
                CHILAM_DIGEST_DATE=expected, SITE_URL="https://chilam.club")
+    env.setdefault("QP_CACHE_DIR", str(root / "quantplay-cache"))
     for key in ("WXPUSHER_TEST_UID", "DIGEST_TEST_TO", "ALL_SECRETS"):
         env.pop(key, None)
     return env
 
 
+def _hardlink_or_copy(src: str, dst: str) -> str:
+    """Zero-byte clone via hardlink for immutable trees (source code & published snapshots)."""
+    try:
+        os.link(src, dst)
+        return dst
+    except OSError:
+        return shutil.copy2(src, dst)
+
+
+def _cow_or_copy(src: str, dst: str) -> str:
+    """Copy-on-write clone (Linux FICLONE) when supported; safe copy2 fallback so in-place writes never mutate seed."""
+    if os.name == "posix":
+        try:
+            import fcntl
+            _FICLONE = 0x40049409
+            with open(src, "rb") as sf, open(dst, "wb") as df:
+                fcntl.ioctl(df.fileno(), _FICLONE, sf.fileno())
+            shutil.copystat(src, dst)
+            return dst
+        except OSError:
+            if os.path.exists(dst):
+                os.unlink(dst)
+    return shutil.copy2(src, dst)
+
+
 def prepare_workspace(root, source, seed, run_id):
     work = root / "batch/runs" / run_id
-    shutil.copytree(source, work, ignore=shutil.ignore_patterns(
-        "data", ".git", ".streamlit", ".probe_tmp", "__pycache__", "tests"))
-    shutil.copytree(seed, work / "data")
+    shutil.copytree(
+        source,
+        work,
+        ignore=shutil.ignore_patterns(
+            "data", ".git", ".streamlit", ".probe_tmp", "__pycache__", "tests",
+            "web", "node_modules", "docs", "assets", ".workbuddy", "quantplay",
+        ),
+        copy_function=_hardlink_or_copy,
+    )
+    shutil.copytree(seed, work / "data", copy_function=_cow_or_copy)
     return work
 
 
@@ -212,15 +379,15 @@ def resolve_date(current, root, source, secrets, now, run_id):
         return expected_date(work / "data", now), work / "data/trading_calendar.json"
 
 
-def publish(data, root, run_id, expected, results):
-    problems = validate_data(data, expected)
+def publish(data, root, run_id, expected, results, *, skip_unchanged: dict[str, tuple[int, int]] | None = None):
+    problems = validate_data(data, expected, skip_unchanged=skip_unchanged)
     core_failed = [key for key in CORE if results.get(key, {}).get("code", 0) != 0]
     if problems or core_failed:
         raise ValueError("Core validation failed; previous snapshot retained")
     snapshots = root / "data/snapshots"
     snapshots.mkdir(parents=True, exist_ok=True)
     target = snapshots / ("server-" + run_id)
-    shutil.copytree(data, target)
+    shutil.copytree(data, target, copy_function=_hardlink_or_copy)
     write_json(target / ".publication.json", {
         "producer": "seoul", "run_id": run_id, "date": expected,
         "published_at": beijing_now().isoformat(),
@@ -300,11 +467,9 @@ def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=Fal
 
     save()
     try:
-        for step in STEPS:
-            if step["key"] not in selected or step["key"] in POST_STEPS:
-                continue
-            report["steps"][step["key"]] = run_step(step, work, env, root / "batch/logs" / run_id)
-            save()
+        steps_to_run = [s for s in STEPS if s["key"] in selected and s["key"] not in POST_STEPS]
+        max_conc = max(1, min(4, int(os.environ.get("CHILAM_BATCH_CONCURRENCY", "3") or "3")))
+        _execute_dag(steps_to_run, work, env, root / "batch/logs" / run_id, report, save, max_workers=max_conc)
         errors = validate_data(work / "data", expected)
         report["validation_errors"] = errors
         core_failed = any(report["steps"].get(key, {}).get("code", 0) != 0 for key in CORE)
@@ -316,6 +481,8 @@ def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=Fal
             return 0 if report["status"] == "validated" else 2
         # Account jobs run after core validation but before the final snapshot so
         # newly generated AI review files are included in the published release.
+        # Snapshot pre-existing validated JSONs so post-step publish skips redundant 56MB re-parses
+        validated_manifest = _json_manifest(work / "data")
         if mode != "morning" and not data_only:
             for key in POST_STEPS:
                 if mode == "repair" and previous_matches and previous.get("post", {}).get(key, {}).get("code") == 0:
@@ -324,7 +491,9 @@ def execute(mode, *, root=ROOT, source=SOURCE, secrets_path=SECRETS, dry_run=Fal
                 step = next(s for s in STEPS if s["key"] == key)
                 report["post"][key] = run_step(step, work, env, root / "batch/logs" / run_id)
                 save()
-        report["snapshot"] = publish(work / "data", root, run_id, expected, report["steps"])
+        report["snapshot"] = publish(
+            work / "data", root, run_id, expected, report["steps"], skip_unchanged=validated_manifest
+        )
         report["published"] = True
         save()
         # Only an evening batch for today's trading session may contact users.

@@ -9,8 +9,14 @@ chilam.club, www.chilam.club {
     @assets path /assets/*
     header @assets Cache-Control "public, max-age=31536000, immutable"
 
-    # Streamable HTTP MCP endpoint: disable proxy buffering for Agent clients
+    # Streamable HTTP MCP & live SSE event stream: disable proxy buffering
     handle /mcp* {
+        reverse_proxy 127.0.0.1:8000 {
+            flush_interval -1
+        }
+    }
+
+    handle /api/v2/stream* {
         reverse_proxy 127.0.0.1:8000 {
             flush_interval -1
         }

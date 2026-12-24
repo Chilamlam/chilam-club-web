@@ -71,6 +71,8 @@ export function MarketPortraitView({
     setError('')
     try {
       const sp = new URLSearchParams()
+      sp.set('history', '0')
+      if (!embedded && !session && !thermometer) sp.set('header', '1')
       if (watchlist.length) sp.set('watchlist', watchlist.join(','))
       if (forceRefresh) sp.set('refresh', '1')
       const qs = sp.toString() ? `?${sp.toString()}` : ''
@@ -221,7 +223,12 @@ export function MarketPortraitView({
   const anchors = data?.contextual_anchors || {}
   const lhb = data?.lhb_actors || {}
   const wlAudit = data?.watchlist_audit || {}
-  const t = thermometer || {}
+  const hdr = data?.header || {}
+  const effSession = session || hdr.session
+  const effThermometer = thermometer || hdr.thermometer
+  const effAucBanner = aucBanner || hdr.auction_banner
+  const effIsLive = isLiveSession ?? (effSession?.mode === 'intraday' || effSession?.mode === 'auction')
+  const t = effThermometer || {}
   const dateWarnings: string[] = data?.date_warnings || []
   const missingList: string[] = data?.missing || []
 
@@ -232,19 +239,19 @@ export function MarketPortraitView({
   return (
     <div className="space-y-5">
       {/* Auction Morning Quick-Jump Banner (preserved for intraday traders) */}
-      {aucBanner && (aucBanner.state === 'waiting' || aucBanner.prominent) && (
+      {effAucBanner && (effAucBanner.state === 'waiting' || effAucBanner.prominent) && (
         <Link
           to="/auction"
           className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-400/50 bg-amber-500/10 hover:bg-amber-500/15 transition-colors text-xs sm:text-sm"
         >
           <div className="flex items-center gap-2 font-semibold text-amber-800 dark:text-amber-200">
             <Flame className="w-4 h-4 text-amber-500 shrink-0" />
-            {aucBanner.state === 'waiting' ? (
-              <span>{aucBanner.message} · 点击进入集合竞价台预热</span>
+            {effAucBanner.state === 'waiting' ? (
+              <span>{effAucBanner.message} · 点击进入集合竞价台预热</span>
             ) : (
               <span>
-                今日 {aucBanner.trade_date} 09:25 竞价快照已定格（成交 {fmtYi(aucBanner.amount_yi, 1)} · 红盘{' '}
-                {fmtPct(aucBanner.breadth_pct, 1, false)} · 一字涨停 {aucBanner.limit_up} / 跌停 {aucBanner.limit_down}）
+                今日 {effAucBanner.trade_date} 09:25 竞价快照已定格（成交 {fmtYi(effAucBanner.amount_yi, 1)} · 红盘{' '}
+                {fmtPct(effAucBanner.breadth_pct, 1, false)} · 一字涨停 {effAucBanner.limit_up} / 跌停 {effAucBanner.limit_down}）
               </span>
             )}
           </div>
@@ -263,15 +270,15 @@ export function MarketPortraitView({
             {!embedded && (
               <span
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${
-                  session?.mode === 'intraday'
+                  effSession?.mode === 'intraday'
                     ? 'badge-up'
-                    : session?.mode === 'auction'
+                    : effSession?.mode === 'auction'
                     ? 'badge-signal'
                     : 'badge-accent'
                 }`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full bg-current ${isLiveSession ? 'animate-pulse' : ''}`} />
-                {session?.label || '市场形象台'}
+                <span className={`w-1.5 h-1.5 rounded-full bg-current ${effIsLive ? 'animate-pulse' : ''}`} />
+                {effSession?.label || '市场形象台'}
               </span>
             )}
             <h1 className={`${embedded ? 'text-base sm:text-lg' : 'text-xl sm:text-2xl'} font-bold tracking-tight flex items-center gap-2`}>

@@ -10,13 +10,12 @@ Group=chilam
 WorkingDirectory=/opt/chilam/current
 Environment=CHILAM_IMMUTABLE_RELEASE=1
 Environment=CHILAM_SECRETS_FILE=/etc/chilam/secrets.toml
-Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=PYTHONUNBUFFERED=1
 Environment=OMP_NUM_THREADS=1
 Environment=OPENBLAS_NUM_THREADS=1
 Environment=MKL_NUM_THREADS=1
 Environment=QP_CACHE_DIR=/var/lib/chilam/quantplay-cache
-ExecStart=/opt/chilam/venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000 --workers 2 --proxy-headers --forwarded-allow-ips=127.0.0.1
+ExecStart=/opt/chilam/venv/bin/python -m uvicorn api.app:app --host 127.0.0.1 --port 8000 --workers 1 --loop uvloop --http httptools --proxy-headers --forwarded-allow-ips=127.0.0.1
 Restart=on-failure
 RestartSec=3
 TimeoutStopSec=20

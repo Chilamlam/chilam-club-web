@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   RefreshCw,
@@ -20,14 +20,21 @@ import { useApp } from '../context/AppContext'
 import { apiGet } from '../lib/api'
 import { fmtInt, fmtNum, fmtPct, fmtYi, pctColorClass, toneClass } from '../lib/format'
 import { useAutoRefresh } from '../lib/useAutoRefresh'
-import { IndexResonancePanel } from '../components/IndexResonancePanel'
-import { InstitutionRadarPanel } from '../components/InstitutionRadarPanel'
 import { MarketPortraitView } from '../components/MarketPortraitView'
-import {
-  IntradayNewsFeedCard,
-  IntradayNewsStrip,
-  useIntradayNews,
-} from '../components/IntradayNewsWire'
+import { useIntradayNews } from '../components/IntradayNewsWire'
+
+const IndexResonancePanel = lazy(() =>
+  import('../components/IndexResonancePanel').then((m) => ({ default: m.IndexResonancePanel }))
+)
+const InstitutionRadarPanel = lazy(() =>
+  import('../components/InstitutionRadarPanel').then((m) => ({ default: m.InstitutionRadarPanel }))
+)
+const IntradayNewsFeedCard = lazy(() =>
+  import('../components/IntradayNewsWire').then((m) => ({ default: m.IntradayNewsFeedCard }))
+)
+const IntradayNewsStrip = lazy(() =>
+  import('../components/IntradayNewsWire').then((m) => ({ default: m.IntradayNewsStrip }))
+)
 
 const COCKPIT_VIEW_KEY = 'chilam_v2_cockpit_view_v2'
 
@@ -122,19 +129,25 @@ export function CockpitPage() {
     }
   }
 
+  const needsCockpitPayload = viewMode !== 'portrait'
+
   useEffect(() => {
+    if (!needsCockpitPayload) {
+      setLoading(false)
+      return
+    }
     load(false, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watchlist.join(',')])
+  }, [watchlist.join(','), needsCockpitPayload])
 
   const isLiveSession = data?.session?.mode === 'intraday' || data?.session?.mode === 'auction'
-  useAutoRefresh(() => load(false, true), 30_000, autoRefresh && isLiveSession)
+  useAutoRefresh(() => load(false, true), 30_000, autoRefresh && isLiveSession && needsCockpitPayload)
   const wlItems: any[] = data?.watchlist_health || []
   const watchNames = useMemo(
     () => wlItems.map((x: any) => String(x.name || '')).filter((n: string) => n.length >= 2),
     [wlItems]
   )
-  const newsWire = useIntradayNews(isLiveSession && viewMode === 'desk', autoRefresh)
+  const newsWire = useIntradayNews(isLiveSession, autoRefresh, viewMode === 'desk')
 
   if (viewMode === 'portrait') {
     return (
@@ -266,38 +279,46 @@ export function CockpitPage() {
         </section>
 
         {/* Live 7x24 Breaking News Rotating Ticker Strip (Always visible, 1 line, zero collision) */}
-        <IntradayNewsStrip
-          items={newsWire.items}
-          newIds={newsWire.newIds}
-          watchNames={watchNames}
-          onExpandFeed={() => {
-            setNewsFeedExpanded(true)
-            newsFeedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-          }}
-        />
+        <Suspense fallback={<div className="h-10 card animate-pulse" />}>
+          <IntradayNewsStrip
+            items={newsWire.items}
+            newIds={newsWire.newIds}
+            watchNames={watchNames}
+            onExpandFeed={() => {
+              setNewsFeedExpanded(true)
+              newsFeedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+            }}
+          />
+        </Suspense>
 
         {/* Single-Screen High-Density 12-Col Workspace (Zero Tab Switching) */}
-        <InstitutionRadarPanel mode="compact" />
+        <Suspense fallback={<div className="h-24 card animate-pulse" />}>
+          <InstitutionRadarPanel mode="compact" />
+        </Suspense>
         <section className="grid xl:grid-cols-12 gap-3.5 items-start">
           {/* Left 8 Cols: Index Resonance Pulse Radar + Independent Live News Telegraph Feed */}
           <div className="xl:col-span-8 min-w-0 space-y-3.5">
-            <IndexResonancePanel
-              mode="intraday"
-              isLive={isLiveSession}
-              autoRefresh={autoRefresh}
-              compact
-              watchlistItems={wlItems}
-            />
-            <div ref={newsFeedRef}>
-              <IntradayNewsFeedCard
-                items={newsWire.items}
-                loading={newsWire.loading}
-                newIds={newsWire.newIds}
-                watchNames={watchNames}
-                onRefresh={() => newsWire.refresh(true, false)}
-                expanded={newsFeedExpanded}
-                onToggleExpand={() => setNewsFeedExpanded((v) => !v)}
+            <Suspense fallback={<div className="h-72 card animate-pulse" />}>
+              <IndexResonancePanel
+                mode="intraday"
+                isLive={isLiveSession}
+                autoRefresh={autoRefresh}
+                compact
+                watchlistItems={wlItems}
               />
+            </Suspense>
+            <div ref={newsFeedRef}>
+              <Suspense fallback={null}>
+                <IntradayNewsFeedCard
+                  items={newsWire.items}
+                  loading={newsWire.loading}
+                  newIds={newsWire.newIds}
+                  watchNames={watchNames}
+                  onRefresh={() => newsWire.refresh(true, false)}
+                  expanded={newsFeedExpanded}
+                  onToggleExpand={() => setNewsFeedExpanded((v) => !v)}
+                />
+              </Suspense>
             </div>
           </div>
 
@@ -703,7 +724,9 @@ export function CockpitPage() {
       </section>
 
       {/* Institution Behavior & Extreme Liquidity Compact Radar */}
-      <InstitutionRadarPanel mode="compact" />
+      <Suspense fallback={<div className="h-24 card animate-pulse" />}>
+        <InstitutionRadarPanel mode="compact" />
+      </Suspense>
 
       {/* Dual-Track Main Desk: Short-Term Momentum (Left) + Trend & Rotation (Right) */}
       <section className="grid lg:grid-cols-2 gap-4">

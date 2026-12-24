@@ -344,8 +344,9 @@ def _patterns(bond: pd.DataFrame, stock: pd.DataFrame, *, stock_map: dict,
     pos_by_code = {code: {str(d): i for i, d in enumerate(hist["date"])}
                    for code, hist in histories.items()}
     rows, swap_rows, b_rows, stage_rows = [], [], [], []
-
-    for i in range(len(dates) - 1):
+    # Only evaluate the trailing window needed to fill stat_days (with buffer for illiquid days)
+    start_i = max(0, len(dates) - 1 - (stat_days + 4))
+    for i in range(start_i, len(dates) - 1):
         date, nxt = dates[i], dates[i + 1]
         today, tomorrow = by_date_bond[date], by_date_bond[nxt]
         stock_today, stock_tomorrow = by_date_stock.get(date), by_date_stock.get(nxt)

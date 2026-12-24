@@ -11,12 +11,39 @@ import hashlib
 import hmac
 import base64
 import time
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any, Collection
+try:
+    import requests as _requests
+    from requests.adapters import HTTPAdapter as _HTTPAdapter
+except ImportError:
+    _requests = None
+    _HTTPAdapter = None
 try:
     import streamlit as st
 except ImportError:
     st = None
+
+_ORIG_URLOPEN = urllib.request.urlopen
+_SB_SESSION_LOCK = threading.Lock()
+_SB_SESSION = None
+
+
+def _get_sb_session():
+    global _SB_SESSION
+    if _requests is None:
+        return None
+    if _SB_SESSION is not None:
+        return _SB_SESSION
+    with _SB_SESSION_LOCK:
+        if _SB_SESSION is None:
+            s = _requests.Session()
+            adapter = _HTTPAdapter(pool_connections=16, pool_maxsize=32, max_retries=0)
+            s.mount("https://", adapter)
+            s.mount("http://", adapter)
+            _SB_SESSION = s
+    return _SB_SESSION
 
 def _get_config():
     """获取 Supabase 配置 (优先 Streamlit Secrets，其次环境变量)"""
@@ -90,6 +117,51 @@ def _supabase_request(method: str, endpoint: str, params: dict = None, json_data
     # 幸有 curl 旁路核验才没把重置码发错方向。
     attempts = range(3 if retries is None else max(1, int(retries))) if method == "GET" else (0,)
     _timeout = 10 if timeout is None else float(timeout)
+    # Use persistent HTTP Keep-Alive connection pool unless tests monkeypatched urllib.request.urlopen
+    use_pooled = (_requests is not None) and (urllib.request.urlopen is _ORIG_URLOPEN)
+    if use_pooled:
+        sess = _get_sb_session()
+        for attempt in attempts:
+            try:
+                resp = sess.request(
+                    method=method,
+                    url=url,
+                    data=data_bytes,
+                    headers=headers,
+                    timeout=_timeout,
+                )
+                if resp.status_code >= 400:
+                    err_body = resp.text
+                    print(f"[Supabase HTTP Error] {method} {url} -> {resp.status_code}: {err_body}")
+                    if not return_error:
+                        return None
+                    info = {}
+                    try:
+                        parsed = json.loads(err_body)
+                        if isinstance(parsed, dict):
+                            info = parsed
+                    except Exception:
+                        pass
+                    return None, {
+                        "status": resp.status_code,
+                        "code": str(info.get("code") or ""),
+                        "message": str(info.get("message") or ""),
+                        "detail": str(info.get("details") or info.get("detail") or ""),
+                    }
+                body = resp.text
+                data = json.loads(body) if body else True
+                return (data, None) if return_error else data
+            except Exception as e:
+                has_next = attempt < attempts[-1]
+                print(f"[Supabase Connection Error] {e}"
+                      + ("；GET 幂等读，自动重试" if has_next else ""))
+                if has_next:
+                    time.sleep(1.5)
+                    continue
+                if not return_error:
+                    return None
+                return None, {"status": 0, "code": "", "message": str(e), "detail": ""}
+
     for attempt in attempts:
         try:
             with urllib.request.urlopen(req, timeout=_timeout) as resp:
@@ -387,6 +459,30 @@ def grant_or_switch_subscription(
 
 
 # ==================== 用户自选股 Watchlist CRUD ====================
+
+def get_user_account_fields(user_id: int) -> tuple[List[str], str]:
+    """Single-query fetch for (watchlist, wxpusher_uid) to avoid duplicate GET users roundtrips."""
+    rows = _supabase_request(
+        "GET",
+        "users",
+        params={"id": f"eq.{int(user_id)}", "select": "watchlist,wxpusher_uid", "limit": "1"},
+    )
+    if not (isinstance(rows, list) and rows):
+        return [], ""
+    u = rows[0]
+    raw_wl = u.get("watchlist")
+    wl: List[str] = []
+    if isinstance(raw_wl, list):
+        wl = raw_wl
+    elif isinstance(raw_wl, str) and raw_wl:
+        try:
+            parsed = json.loads(raw_wl)
+            wl = parsed if isinstance(parsed, list) else [c.strip() for c in raw_wl.split(",") if c.strip()]
+        except Exception:
+            wl = [c.strip() for c in raw_wl.split(",") if c.strip()]
+    wx_uid = str(u.get("wxpusher_uid") or "").strip()
+    return wl, wx_uid
+
 
 def get_user_watchlist(user_id: int) -> List[str]:
     """获取用户自选股代码列表 (从 Supabase users.watchlist 或独立表读取)"""
@@ -794,9 +890,7 @@ def confirm_payment(payment_id: int, admin_id: int = None) -> Optional[Dict[str,
     }
 
 
-def get_vip_remaining_days(user_id: int) -> Optional[int]:
-    """获取 VIP 剩余天数 (None 表示无有效 VIP)"""
-    sub = get_active_subscription(user_id)
+def _remaining_days_from_sub(sub: Optional[Dict[str, Any]]) -> Optional[int]:
     if not sub:
         return None
     try:
@@ -810,12 +904,17 @@ def get_vip_remaining_days(user_id: int) -> Optional[int]:
         return None
 
 
+def get_vip_remaining_days(user_id: int) -> Optional[int]:
+    """获取 VIP 剩余天数 (None 表示无有效 VIP)"""
+    return _remaining_days_from_sub(get_active_subscription(user_id))
+
+
 def get_vip_status_detail(user_id: int) -> Dict[str, Any]:
     """获取 VIP 完整状态: is_active, plan_name, expires_at, remaining_days"""
     sub = get_active_subscription(user_id)
     if not sub:
         return {"is_active": False, "plan_name": None, "expires_at": None, "remaining_days": None}
-    remaining = get_vip_remaining_days(user_id)
+    remaining = _remaining_days_from_sub(sub)
     return {
         "is_active": True,
         "plan_name": sub.get("plan_name", ""),

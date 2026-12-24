@@ -453,6 +453,10 @@ export function TradingViewChart({
     ctx.restore()
   }, [dateToIndex, isDark, priceDigits, showChan, tech])
 
+  const redrawOverlayRef = useRef<() => void>(() => {})
+  redrawOverlayRef.current = redrawOverlay
+  const lastHoverIdxRef = useRef<number | null>(null)
+
   // Create & update TradingView lightweight-charts instance
   useEffect(() => {
     const container = chartContainerRef.current
@@ -819,25 +823,23 @@ export function TradingViewChart({
       chart.timeScale().fitContent()
     }
 
-    // Sync floating OHLCV HUD & 60fps overlay redraw
+    // Sync floating OHLCV HUD & 60fps overlay redraw (only on range change / resize, NOT every crosshair pixel!)
     let rafId = 0
     const scheduleRedraw = () => {
       if (rafId) cancelAnimationFrame(rafId)
       rafId = requestAnimationFrame(() => {
         syncPaneTops()
-        redrawOverlay()
+        redrawOverlayRef.current()
       })
     }
 
     chart.timeScale().subscribeVisibleLogicalRangeChange(scheduleRedraw)
     chart.subscribeCrosshairMove((param) => {
-      if (!param || param.time === undefined) {
-        setHoverIdx(null)
-      } else {
-        const idx = timeToIndex.get(String(param.time))
-        setHoverIdx(idx !== undefined ? idx : null)
+      const nextIdx = !param || param.time === undefined ? null : (timeToIndex.get(String(param.time)) ?? null)
+      if (nextIdx !== lastHoverIdxRef.current) {
+        lastHoverIdxRef.current = nextIdx
+        setHoverIdx(nextIdx)
       }
-      scheduleRedraw()
     })
 
     const ro = new ResizeObserver(() => {
@@ -867,15 +869,25 @@ export function TradingViewChart({
     hollowUp,
     indicators,
     isDark,
-    logScale,
     prefs.main,
     prefs.sub,
     priceDigits,
-    redrawOverlay,
     showDinapoli,
     tech,
     timeToIndex,
   ])
+
+  // Apply log/linear price scale mode in-place without destroying/recreating the chart
+  useEffect(() => {
+    const chart = chartRef.current
+    if (!chart) return
+    try {
+      chart.priceScale('right').applyOptions({
+        mode: logScale ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal,
+      })
+      requestAnimationFrame(() => redrawOverlayRef.current())
+    } catch {}
+  }, [logScale])
 
   // Redraw overlay whenever drawings / draft / showChan change
   useEffect(() => {

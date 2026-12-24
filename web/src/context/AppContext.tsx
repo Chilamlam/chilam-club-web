@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import {
   apiGet,
   apiSend,
@@ -171,6 +171,66 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null)
 
+/** Isolated overlay for toast & AI-ready banners so notifications trigger 0 re-renders across the app tree. */
+function GlobalNotifications({ onOpenStock }: { onOpenStock: (code: string) => void }) {
+  const [toast, setToast] = useState<string | null>(null)
+  const [aiReadyNotice, setAiReadyNotice] = useState<{ code: string; name: string } | null>(null)
+
+  useEffect(() => {
+    const onToast = (e: Event) => {
+      const msg = (e as CustomEvent<string>).detail
+      if (!msg) return
+      setToast(msg)
+      window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800)
+    }
+    const onAiReady = (e: Event) => {
+      const detail = (e as CustomEvent<{ code: string; name: string }>).detail
+      if (!detail?.code) return
+      setAiReadyNotice(detail)
+      window.setTimeout(() => setAiReadyNotice((cur) => (cur?.code === detail.code ? null : cur)), 9000)
+    }
+    window.addEventListener('chilam:toast', onToast)
+    window.addEventListener('chilam:ai-ready', onAiReady)
+    return () => {
+      window.removeEventListener('chilam:toast', onToast)
+      window.removeEventListener('chilam:ai-ready', onAiReady)
+    }
+  }, [])
+
+  return (
+    <>
+      {aiReadyNotice && (
+        <div className="fixed bottom-20 lg:bottom-6 right-4 sm:right-6 z-[125] flex items-center gap-3 px-4 py-3 rounded-xl bg-[#0f1d33] text-white shadow-2xl border border-blue-400/40 text-xs sm:text-sm">
+          <span>
+            ✅ <strong>{aiReadyNotice.name}</strong> AI 拆解已完成并已保存
+          </span>
+          <button
+            onClick={() => {
+              onOpenStock(aiReadyNotice.code)
+              setAiReadyNotice(null)
+            }}
+            className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white text-xs font-bold"
+          >
+            立即查看 →
+          </button>
+          <button
+            onClick={() => setAiReadyNotice(null)}
+            className="text-slate-400 hover:text-white text-xs px-1"
+            aria-label="关闭提醒"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+      {toast && (
+        <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[120] px-4 py-2 rounded-full text-sm font-medium bg-[#0f1d33] text-white shadow-lg border border-white/10">
+          {toast}
+        </div>
+      )}
+    </>
+  )
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [watchlist, setWatchlist] = useState<string[]>(() => dedupWatchlist(loadLocalWatchlist()))
@@ -183,13 +243,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [feedbackOpen, setFeedbackOpen] = useState(false)
   const [wishOpen, setWishOpen] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => loadTheme())
-  const [toast, setToast] = useState<string | null>(null)
   const [stockAiMap, setStockAiMap] = useState<Record<string, StockAiTask>>(() => loadSavedStockAi())
-  const [aiReadyNotice, setAiReadyNotice] = useState<{ code: string; name: string } | null>(null)
 
   const showToast = useCallback((msg: string) => {
-    setToast(msg)
-    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800)
+    window.dispatchEvent(new CustomEvent('chilam:toast', { detail: msg }))
   }, [])
 
   const getStockAi = useCallback(
@@ -260,10 +317,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           persistStockAi(next)
           return next
         })
-        setAiReadyNotice({ code: k, name: dispName })
-        window.setTimeout(() => {
-          setAiReadyNotice((cur) => (cur?.code === k ? null : cur))
-        }, 9000)
+        window.dispatchEvent(new CustomEvent('chilam:ai-ready', { detail: { code: k, name: dispName } }))
       } catch (ex: any) {
         const msg = ex?.message || 'AI 龙头拆解失败，请稍后重试'
         setStockAiMap((prev) => ({
@@ -285,8 +339,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUser(me)
       if (me.logged_in && Array.isArray(me.watchlist)) {
         const merged = dedupWatchlist([...me.watchlist, ...loadLocalWatchlist()])
-        setWatchlist(merged)
         saveLocalWatchlist(merged)
+        setWatchlist((prev) => (prev.length === merged.length && prev.every((v, i) => v === merged[i]) ? prev : merged))
       }
     } catch {
       setUser({ logged_in: false, is_admin: false, is_vip: false })
@@ -296,6 +350,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     refreshUser()
   }, [refreshUser])
+
+  // Single shared SSE push bridge: converts 18 req/min blind polling into 1 push channel (auto-fallback if unavailable)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof EventSource === 'undefined') return
+    let es: EventSource | null = null
+    let reconnectTimer: number | undefined
+
+    const connect = () => {
+      if (document.visibilityState !== 'visible' || es) return
+      try {
+        const src = new EventSource('/api/v2/stream', { withCredentials: true })
+        es = src
+        src.addEventListener('ready', () => {
+          ;(window as any).__chilamSseConnected = true
+        })
+        src.addEventListener('tick', (ev: MessageEvent) => {
+          try {
+            const detail = JSON.parse(ev.data || '{}')
+            window.dispatchEvent(new CustomEvent('chilam:live-tick', { detail }))
+          } catch {}
+        })
+        src.onerror = () => {
+          ;(window as any).__chilamSseConnected = false
+          src.close()
+          if (es === src) es = null
+          if (document.visibilityState === 'visible') {
+            reconnectTimer = window.setTimeout(connect, 10_000)
+          }
+        }
+      } catch {
+        ;(window as any).__chilamSseConnected = false
+      }
+    }
+
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        connect()
+      } else if (es) {
+        ;(window as any).__chilamSseConnected = false
+        es.close()
+        es = null
+      }
+    }
+
+    connect()
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      ;(window as any).__chilamSseConnected = false
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer)
+      document.removeEventListener('visibilitychange', onVis)
+      es?.close()
+      es = null
+    }
+  }, [])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -400,11 +508,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [user?.logged_in])
 
-  useEffect(() => {
-    if (user?.logged_in) {
-      refreshReviewPlans()
-    }
-  }, [user?.logged_in, refreshReviewPlans])
+  // Review plans are loaded lazily when visiting /review (eliminates wasted homepage fetch on login)
 
   const addReviewPlan = useCallback(
     async (item: { code: string; name?: string; source?: string; entry_price?: number | null; note?: string }) => {
@@ -497,75 +601,84 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setTheme((t) => (t === 'light' ? 'dark' : 'light'))
   }, [])
 
+  const openStock = useCallback((code: string) => setDrawerSymbol(code), [])
+  const closeStock = useCallback(() => setDrawerSymbol(null), [])
+
+  const contextValue = useMemo<AppContextValue>(
+    () => ({
+      user,
+      refreshUser,
+      watchlist,
+      isWatched,
+      toggleWatchlist,
+      addWatchlistBatch,
+      reviewPlans,
+      addReviewPlan,
+      updateReviewPlan,
+      removeReviewPlan,
+      refreshReviewPlans,
+      notes,
+      addNote,
+      updateNoteStatus,
+      deleteNote,
+      drawerSymbol,
+      openStock,
+      closeStock,
+      searchOpen,
+      setSearchOpen,
+      authOpen,
+      setAuthOpen,
+      passwordOpen,
+      setPasswordOpen,
+      feedbackOpen,
+      setFeedbackOpen,
+      wishOpen,
+      setWishOpen,
+      theme,
+      toggleTheme,
+      toast: null,
+      showToast,
+      getStockAi,
+      runStockAi,
+      hydrateStockAi,
+    }),
+    [
+      user,
+      refreshUser,
+      watchlist,
+      isWatched,
+      toggleWatchlist,
+      addWatchlistBatch,
+      reviewPlans,
+      addReviewPlan,
+      updateReviewPlan,
+      removeReviewPlan,
+      refreshReviewPlans,
+      notes,
+      addNote,
+      updateNoteStatus,
+      deleteNote,
+      drawerSymbol,
+      openStock,
+      closeStock,
+      searchOpen,
+      authOpen,
+      passwordOpen,
+      feedbackOpen,
+      wishOpen,
+      theme,
+      toggleTheme,
+      showToast,
+      getStockAi,
+      runStockAi,
+      hydrateStockAi,
+    ]
+  )
+
   return (
-    <AppContext.Provider
-      value={{
-        user,
-        refreshUser,
-        watchlist,
-        isWatched,
-        toggleWatchlist,
-        addWatchlistBatch,
-        reviewPlans,
-        addReviewPlan,
-        updateReviewPlan,
-        removeReviewPlan,
-        refreshReviewPlans,
-        notes,
-        addNote,
-        updateNoteStatus,
-        deleteNote,
-        drawerSymbol,
-        openStock: (code: string) => setDrawerSymbol(code),
-        closeStock: () => setDrawerSymbol(null),
-        searchOpen,
-        setSearchOpen,
-        authOpen,
-        setAuthOpen,
-        passwordOpen,
-        setPasswordOpen,
-        feedbackOpen,
-        setFeedbackOpen,
-        wishOpen,
-        setWishOpen,
-        theme,
-        toggleTheme,
-        toast,
-        showToast,
-        getStockAi,
-        runStockAi,
-        hydrateStockAi,
-      }}
-    >
+    <AppContext.Provider value={contextValue}>
       {children}
-      {aiReadyNotice && (
-        <div className="fixed bottom-20 lg:bottom-6 right-4 sm:right-6 z-[125] flex items-center gap-3 px-4 py-3 rounded-xl bg-[#0f1d33] text-white shadow-2xl border border-blue-400/40 text-xs sm:text-sm">
-          <span>
-            ✅ <strong>{aiReadyNotice.name}</strong> AI 拆解已完成并已保存
-          </span>
-          <button
-            onClick={() => {
-              setDrawerSymbol(aiReadyNotice.code)
-              setAiReadyNotice(null)
-            }}
-            className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white text-xs font-bold"
-          >
-            立即查看 →
-          </button>
-          <button
-            onClick={() => setAiReadyNotice(null)}
-            className="text-slate-400 hover:text-white text-xs px-1"
-            aria-label="关闭提醒"
-          >
-            ✕
-          </button>
-        </div>
-      )}
-      {toast && (
-        <div className="fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[120] px-4 py-2 rounded-full text-sm font-medium bg-[#0f1d33] text-white shadow-lg border border-white/10">
-          {toast}
-        </div>
-      )}
+      <GlobalNotifications onOpenStock={openStock} />
     </AppContext.Provider>
   )
 }

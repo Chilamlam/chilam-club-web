@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { lazy, Suspense, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import {
   Compass,
@@ -22,9 +22,10 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/AppContext'
 import { apiSend } from '../lib/api'
-import { SearchModal } from './SearchModal'
-import { StockDrawer } from './StockDrawer'
-import { AgentConnectModal } from './AgentConnectModal'
+
+const SearchModal = lazy(() => import('./SearchModal').then((m) => ({ default: m.SearchModal })))
+const StockDrawer = lazy(() => import('./StockDrawer').then((m) => ({ default: m.StockDrawer })))
+const AgentConnectModal = lazy(() => import('./AgentConnectModal').then((m) => ({ default: m.AgentConnectModal })))
 
 const NAV_ITEMS = [
   { to: '/', label: '今日驾驶舱', short: '驾驶舱', hint: '10 秒定调全天盘面', icon: Compass },
@@ -647,7 +648,7 @@ function FeedbackModal() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { user, refreshUser, watchlist, setSearchOpen, setAuthOpen, setPasswordOpen, setFeedbackOpen, setWishOpen, theme, toggleTheme, showToast } = useApp()
+  const { user, refreshUser, watchlist, drawerSymbol, searchOpen, setSearchOpen, setAuthOpen, setPasswordOpen, setFeedbackOpen, setWishOpen, theme, toggleTheme, showToast } = useApp()
   // Public Beta: all 10 Agent tools (incl. workflow & 24h digest) & Streamable HTTP MCP verified live.
   const SHOW_AGENT_ENTRY = true
   const [agentOpen, setAgentOpen] = useState(() => {
@@ -902,13 +903,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      <SearchModal />
-      <StockDrawer />
+      <Suspense fallback={null}>
+        {searchOpen && <SearchModal />}
+        {drawerSymbol && <StockDrawer />}
+        {agentOpen && <AgentConnectModal open={agentOpen} onClose={() => setAgentOpen(false)} />}
+      </Suspense>
       <AuthModal />
       <ChangePasswordModal />
       <FeedbackModal />
       <WishPoolModal />
-      <AgentConnectModal open={agentOpen} onClose={() => setAgentOpen(false)} />
     </div>
   )
 }

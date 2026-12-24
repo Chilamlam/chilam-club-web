@@ -25,9 +25,19 @@ from update_schedule import beijing_now
 
 _LOCK = threading.Lock()
 _SCREENER_CACHE: tuple[float, pd.DataFrame] | None = None
+_HIST_CACHE: tuple[tuple, dict[str, Any]] = ((), {})
 
 
 def _get_screener_df() -> pd.DataFrame:
+    """Reuse api.screener's mtime-cached base DataFrame to eliminate duplicate 5,500-row RAM copies."""
+    try:
+        from api import screener as _scr
+        with _scr._lock:
+            base = _scr._load_base()
+        if base is not None:
+            return base
+    except Exception:
+        pass
     global _SCREENER_CACHE
     uni = ROOT / "data" / "screener" / "universe.csv.gz"
     if not uni.is_file():
@@ -77,6 +87,12 @@ def _load_or_build_portrait(force: bool = False) -> dict[str, Any]:
 
 
 def _load_history_series() -> dict[str, Any]:
+    global _HIST_CACHE
+    from api import store as _store
+    rev = (_store._resolve(mp.STYLE_HISTORY_PATH)[1], _store._resolve(mp.REGIME_HISTORY_PATH)[1])
+    with _LOCK:
+        if _HIST_CACHE[0] == rev and _HIST_CACHE[1]:
+            return _HIST_CACHE[1]
     style_df = load_csv(mp.STYLE_HISTORY_PATH)
     regime_df = load_csv(mp.REGIME_HISTORY_PATH)
 
@@ -116,20 +132,24 @@ def _load_history_series() -> dict[str, Any]:
                 "icebreaker_count": int(r["icebreaker_count"]) if pd.notna(r.get("icebreaker_count")) else 0,
             })
 
-    return {
+    out = {
         "style_dates": style_dates,
         "style_series": style_series,
         "regime_series": regime_series,
     }
+    with _LOCK:
+        _HIST_CACHE = (rev, out)
+    return out
 
 
 def get_market_portrait_payload(
     watchlist: list[str] | None = None,
     force_refresh: bool = False,
+    include_history: bool = True,
+    include_header: bool = False,
 ) -> dict[str, Any]:
     """组装 `/api/v2/portrait` 响应载荷。"""
     portrait = _load_or_build_portrait(force=force_refresh)
-    history = _load_history_series()
 
     wl_clean = [str(x).strip().upper() for x in (watchlist or []) if str(x).strip()]
     watchlist_audit = (
@@ -138,9 +158,13 @@ def get_market_portrait_payload(
         else {"status": "empty", "matched": 0, "requested": 0, "items": []}
     )
 
-    payload = {
+    payload: dict[str, Any] = {
         **portrait,
-        "history": history,
         "watchlist_audit": watchlist_audit,
     }
-    return sanitize(payload)
+    if include_history:
+        payload["history"] = _load_history_series()
+    if include_header:
+        from api import services as _svc
+        payload["header"] = _svc.get_cockpit_header()
+    return payload

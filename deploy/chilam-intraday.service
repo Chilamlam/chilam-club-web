@@ -1,22 +1,23 @@
 [Unit]
-Description=Chilam shared five-minute market snapshot
+Description=Chilam resident live market snapshot daemon (30s during trading, sleeps outside)
 Wants=network-online.target
 After=network-online.target
 
 [Service]
-Type=oneshot
+Type=simple
 User=chilam
 Group=chilam
 WorkingDirectory=/opt/chilam/current
 Environment=QP_CACHE_DIR=/var/lib/chilam/quantplay-cache
 Environment=QP_SECRETS_FILE=/etc/chilam/secrets.toml
-Environment=PYTHONDONTWRITEBYTECODE=1
 Environment=PYTHONUNBUFFERED=1
 Environment=QP_TUSHARE_RETRY=0
 Environment=OMP_NUM_THREADS=1
 Environment=OPENBLAS_NUM_THREADS=1
-ExecStart=/opt/chilam/venv/bin/python -m quantplay.server.collect_intraday
-TimeoutStartSec=150
+ExecStart=/opt/chilam/venv/bin/python -m quantplay.server.collect_intraday --loop --interval 30
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
 Nice=5
 CPUWeight=40
 MemoryHigh=250M
@@ -28,3 +29,6 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/lib/chilam/quantplay-cache
+
+[Install]
+WantedBy=multi-user.target

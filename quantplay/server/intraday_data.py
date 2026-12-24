@@ -19,6 +19,10 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
 import requests
+try:
+    import orjson as _orjson
+except ImportError:
+    _orjson = None
 
 CST = dt.timezone(dt.timedelta(hours=8))
 CACHE = Path(os.environ.get('QP_CACHE_DIR') or Path(__file__).resolve().parents[1] / '.cache')
@@ -27,6 +31,7 @@ INDEXES = {'sh000001':'上证指数','sz399001':'深证成指','sh000016':'上�
 SOURCE = '腾讯批量行情 / Tushare当日涨跌停价'
 _memory = {}
 _memory_lock = threading.Lock()
+_quote_index_cache = (0, {})
 
 
 def now_cst():
@@ -72,7 +77,8 @@ def read_file(name):
             hit = _memory.get(name)
             if hit and hit[0] == revision:
                 return hit[1]
-        result = json.loads(path.read_text(encoding='utf-8'))
+        raw = path.read_bytes()
+        result = _orjson.loads(raw) if _orjson is not None else json.loads(raw.decode('utf-8'))
         if not isinstance(result, dict):
             return {}
         with _memory_lock:
@@ -89,7 +95,10 @@ def write_file(name, value):
     path = CACHE / name
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix('.%s.%s.tmp' % (os.getpid(), threading.get_ident()))
-    temp.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False), encoding='utf-8')
+    if _orjson is not None:
+        temp.write_bytes(_orjson.dumps(value))
+    else:
+        temp.write_text(json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False), encoding='utf-8')
     temp.replace(path)
 
 
@@ -326,6 +335,10 @@ def build_snapshot(ref, quotes, cal, now, old=None):
     min_coverage = 0.85 if is_auction else 0.98
     if len(rows) < len(stock_map) * min_coverage:
         raise ValueError(f'同日新鲜报价覆盖不足{int(min_coverage * 100)}%，保留上一有效快照')
+    # Precompute 5-session IPO cutoff once (eliminates ~318,000 inner-loop string comparisons per cycle)
+    open_up_to_day = [d for d in cal.get('open_dates', []) if d <= day]
+    ipo_cutoff = open_up_to_day[-5] if len(open_up_to_day) >= 5 else (open_up_to_day[0] if open_up_to_day else '')
+    cal_start = cal.get('start_date', '')
     scope = 0; matched = 0; excluded = 0
     for row in rows:
         code = row['ts_code']; basic = stock_map[code]; lim = limits.get(code, {})
@@ -335,9 +348,9 @@ def build_snapshot(ref, quotes, cal, now, old=None):
         row['previous_boards'] = prior.get(code, {}).get('limit_times') if prior.get(code, {}).get('limit') == 'U' else (0 if ref['previous_known'] else None)
         if not row['trading']: continue
         # First five sessions of SH/SZ IPOs have no ordinary daily limit.
-        listing=basic.get('list_date') or ''
-        listing_days=sum(listing<=d<=day for d in cal['open_dates']) if listing else 99
-        if code.endswith('.BJ') or 'ST' in row['name'].upper() or row['name'].startswith(('N','C','退')) or (listing and listing>=cal['start_date'] and listing_days<=5):
+        listing = basic.get('list_date') or ''
+        is_new_ipo = bool(listing and listing >= cal_start and ipo_cutoff and listing >= ipo_cutoff)
+        if code.endswith('.BJ') or 'ST' in row['name'].upper() or row['name'].startswith(('N','C','退')) or is_new_ipo:
             excluded+=1;continue
         scope+=1;upper=number(lim.get('up_limit'));lower=number(lim.get('down_limit'))
         if upper is None or lower is None or not 0<lower<row['pre_close']<upper:continue
@@ -475,6 +488,19 @@ def packet(T, q):
 
 
 def shared_quote(tx_code):
-    data=read_file('market-live.json')
-    if not data or freshness(data)['stale']:return None
-    return next((r for r in data.get('stocks',[])+data.get('indexes',[]) if r['tx_code']==tx_code),None)
+    global _quote_index_cache
+    data = read_file('market-live.json')
+    if not data or freshness(data)['stale']:
+        return None
+    did = id(data)
+    with _memory_lock:
+        if _quote_index_cache[0] == did:
+            return _quote_index_cache[1].get(tx_code)
+    idx = {}
+    for r in data.get('stocks', []):
+        idx[r['tx_code']] = r
+    for r in data.get('indexes', []):
+        idx[r['tx_code']] = r
+    with _memory_lock:
+        _quote_index_cache = (did, idx)
+    return idx.get(tx_code)

@@ -132,6 +132,23 @@ def _prev_label(prev_date: str, gap: int | None) -> str:
     return f"上一交易日（{prev_date}）"
 
 
+_TOP_CODES_CACHE: tuple[tuple[int, int, str, int], dict[str, set[str]]] = ((0, 0, "", 0), {})
+
+
+def _top_codes_for_date(history: pd.DataFrame, date: str, window_col: str, n: int) -> set[str]:
+    global _TOP_CODES_CACHE
+    ckey = (id(history), len(history), window_col, n)
+    if _TOP_CODES_CACHE[0] != ckey:
+        _TOP_CODES_CACHE = (ckey, {})
+    cache = _TOP_CODES_CACHE[1]
+    hit = cache.get(date)
+    if hit is not None:
+        return hit
+    codes = set(top_for_date(history, date, window_col, n)["code"])
+    cache[date] = codes
+    return codes
+
+
 def compute_streak(history: pd.DataFrame, dates: list[str], end_idx: int,
                    code: str, window_col: str = DEFAULT_WINDOW, n: int = TOP_N) -> int:
     """连续在榜天数：从 end_idx 当天往回数，连续多少个交易日该板块都在 Top N。
@@ -146,7 +163,7 @@ def compute_streak(history: pd.DataFrame, dates: list[str], end_idx: int,
             gap = _gap_days(dates[i + 1], dates[i])
             if gap is None or gap > MAX_PREV_GAP_DAYS:
                 break
-        codes = set(top_for_date(history, dates[i], window_col, n)["code"])
+        codes = _top_codes_for_date(history, dates[i], window_col, n)
         if code in codes:
             streak += 1
         else:

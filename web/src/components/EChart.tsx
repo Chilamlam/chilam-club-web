@@ -1,34 +1,14 @@
 import { useEffect, useRef } from 'react'
-import * as echarts from 'echarts/core'
-import { LineChart, BarChart, CandlestickChart, ScatterChart } from 'echarts/charts'
-import {
-  GridComponent,
-  TooltipComponent,
-  LegendComponent,
-  DataZoomComponent,
-  MarkLineComponent,
-  MarkAreaComponent,
-  MarkPointComponent,
-  VisualMapComponent,
-} from 'echarts/components'
-import { CanvasRenderer } from 'echarts/renderers'
-import type { EChartsCoreOption } from 'echarts/core'
+import type { ECharts, EChartsCoreOption } from 'echarts/core'
 
-echarts.use([
-  LineChart,
-  BarChart,
-  CandlestickChart,
-  ScatterChart,
-  GridComponent,
-  TooltipComponent,
-  LegendComponent,
-  DataZoomComponent,
-  MarkLineComponent,
-  MarkAreaComponent,
-  MarkPointComponent,
-  VisualMapComponent,
-  CanvasRenderer,
-])
+let _echartsPromise: Promise<typeof import('echarts/core')> | null = null
+
+function loadECharts() {
+  if (!_echartsPromise) {
+    _echartsPromise = import('../lib/echartsInit').then((m) => m.default)
+  }
+  return _echartsPromise
+}
 
 interface EChartProps {
   option: EChartsCoreOption
@@ -39,23 +19,40 @@ interface EChartProps {
 
 export function EChart({ option, height = 300, className = '', onPointClick }: EChartProps) {
   const hostRef = useRef<HTMLDivElement | null>(null)
-  const instRef = useRef<echarts.ECharts | null>(null)
+  const instRef = useRef<ECharts | null>(null)
+  const optionRef = useRef(option)
+  const clickRef = useRef(onPointClick)
+
+  optionRef.current = option
+  clickRef.current = onPointClick
 
   useEffect(() => {
     const el = hostRef.current
     if (!el) return
-    const chart = echarts.init(el, undefined, { renderer: 'canvas' })
-    instRef.current = chart
+    let cancelled = false
     let rafId = 0
-    const ro = new ResizeObserver(() => {
-      cancelAnimationFrame(rafId)
-      rafId = requestAnimationFrame(() => chart.resize())
+    let ro: ResizeObserver | null = null
+
+    loadECharts().then((echarts) => {
+      if (cancelled || !hostRef.current) return
+      const chart = echarts.init(hostRef.current, undefined, { renderer: 'canvas' })
+      instRef.current = chart
+      chart.setOption(optionRef.current, { notMerge: true, lazyUpdate: true })
+      chart.on('click', (params: any) => {
+        clickRef.current?.(params)
+      })
+      ro = new ResizeObserver(() => {
+        cancelAnimationFrame(rafId)
+        rafId = requestAnimationFrame(() => chart.resize())
+      })
+      ro.observe(hostRef.current)
     })
-    ro.observe(el)
+
     return () => {
+      cancelled = true
       cancelAnimationFrame(rafId)
-      ro.disconnect()
-      chart.dispose()
+      ro?.disconnect()
+      instRef.current?.dispose()
       instRef.current = null
     }
   }, [])
@@ -65,16 +62,6 @@ export function EChart({ option, height = 300, className = '', onPointClick }: E
     if (!chart) return
     chart.setOption(option, { notMerge: true, lazyUpdate: true })
   }, [option])
-
-  useEffect(() => {
-    const chart = instRef.current
-    if (!chart || !onPointClick) return
-    chart.off('click')
-    chart.on('click', onPointClick)
-    return () => {
-      chart.off('click', onPointClick)
-    }
-  }, [onPointClick])
 
   return (
     <div

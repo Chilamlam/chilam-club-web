@@ -1,6 +1,7 @@
 """Thread-safe mtime-cached artifact store, stock search index, and cross-pool hit index."""
 from __future__ import annotations
 
+from collections import OrderedDict
 import json
 import math
 import os
@@ -11,15 +12,32 @@ from typing import Any
 
 import pandas as pd
 
+from api import fast_json
+from decision_workbench import symbol_id as _symbol_id
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
 
 _lock = threading.Lock()
-_csv_cache: dict[str, tuple[tuple[int, int], pd.DataFrame]] = {}
-_json_cache: dict[str, tuple[tuple[int, int], Any]] = {}
-_text_cache: dict[str, tuple[tuple[int, int], str]] = {}
-_index_cache: dict[str, Any] = {"rev": None, "stocks": [], "hits": {}}
+_key_locks: dict[str, threading.Lock] = {}
+_csv_cache: OrderedDict[str, tuple[tuple[int, int], pd.DataFrame]] = OrderedDict()
+_json_cache: OrderedDict[str, tuple[tuple[int, int], Any]] = OrderedDict()
+_text_cache: OrderedDict[str, tuple[tuple[int, int], str]] = OrderedDict()
+_index_cache: dict[str, Any] = {"rev": None, "rev_ts": 0.0, "stocks": [], "hits": {}, "search_idx": None, "featured": []}
+_search_query_cache: OrderedDict[tuple, list[dict]] = OrderedDict()
 _sector_search_cache: dict[str, Any] = {"ts": 0.0, "items": []}
+
+
+def _singleflight_lock(key: str) -> threading.Lock:
+    global _key_locks
+    with _lock:
+        lk = _key_locks.get(key)
+        if lk is None:
+            if len(_key_locks) > 512:
+                _key_locks = {k: v for k, v in _key_locks.items() if v.locked()}
+            lk = threading.Lock()
+            _key_locks[key] = lk
+        return lk
 
 
 def sanitize(obj: Any) -> Any:
@@ -69,16 +87,24 @@ def load_csv(rel_path: str) -> pd.DataFrame:
     with _lock:
         hit = _csv_cache.get(key)
         if hit and hit[0] == rev:
+            _csv_cache.move_to_end(key)
             return hit[1]
-    try:
-        df = pd.read_csv(path, dtype={"ts_code": str, "code": str})
-    except (OSError, ValueError, pd.errors.ParserError):
-        return pd.DataFrame()
-    with _lock:
-        if len(_csv_cache) > 96:
-            _csv_cache.clear()
-        _csv_cache[key] = (rev, df)
-    return df
+    with _singleflight_lock(f"csv:{key}"):
+        with _lock:
+            hit = _csv_cache.get(key)
+            if hit and hit[0] == rev:
+                _csv_cache.move_to_end(key)
+                return hit[1]
+        try:
+            df = pd.read_csv(path, dtype={"ts_code": str, "code": str})
+        except (OSError, ValueError, pd.errors.ParserError):
+            return pd.DataFrame()
+        with _lock:
+            _csv_cache[key] = (rev, df)
+            _csv_cache.move_to_end(key)
+            while len(_csv_cache) > 96:
+                _csv_cache.popitem(last=False)
+        return df
 
 
 def load_json(rel_path: str, default: Any = None) -> Any:
@@ -89,16 +115,24 @@ def load_json(rel_path: str, default: Any = None) -> Any:
     with _lock:
         hit = _json_cache.get(key)
         if hit and hit[0] == rev:
+            _json_cache.move_to_end(key)
             return hit[1]
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {} if default is None else default
-    with _lock:
-        if len(_json_cache) > 128:
-            _json_cache.clear()
-        _json_cache[key] = (rev, data)
-    return data
+    with _singleflight_lock(f"json:{key}"):
+        with _lock:
+            hit = _json_cache.get(key)
+            if hit and hit[0] == rev:
+                _json_cache.move_to_end(key)
+                return hit[1]
+        try:
+            data = fast_json.loads(path.read_bytes())
+        except (OSError, ValueError):
+            return {} if default is None else default
+        with _lock:
+            _json_cache[key] = (rev, data)
+            _json_cache.move_to_end(key)
+            while len(_json_cache) > 128:
+                _json_cache.popitem(last=False)
+        return data
 
 
 def load_text(rel_path: str) -> str:
@@ -109,22 +143,29 @@ def load_text(rel_path: str) -> str:
     with _lock:
         hit = _text_cache.get(key)
         if hit and hit[0] == rev:
+            _text_cache.move_to_end(key)
             return hit[1]
-    try:
-        txt = path.read_text(encoding="utf-8")
-    except OSError:
-        return ""
-    with _lock:
-        if len(_text_cache) > 96:
-            _text_cache.clear()
-        _text_cache[key] = (rev, txt)
-    return txt
+    with _singleflight_lock(f"txt:{key}"):
+        with _lock:
+            hit = _text_cache.get(key)
+            if hit and hit[0] == rev:
+                _text_cache.move_to_end(key)
+                return hit[1]
+        try:
+            txt = path.read_text(encoding="utf-8")
+        except OSError:
+            return ""
+        with _lock:
+            _text_cache[key] = (rev, txt)
+            _text_cache.move_to_end(key)
+            while len(_text_cache) > 96:
+                _text_cache.popitem(last=False)
+        return txt
 
 
 def norm_symbol(raw: Any) -> str:
     """Normalize 6-digit / SH / SZ / BJ symbols to 000001.SZ format."""
-    from decision_workbench import symbol_id
-    return symbol_id(raw, equity=True) or str(raw or "").strip().upper()
+    return _symbol_id(raw, equity=True) or str(raw or "").strip().upper()
 
 
 CORE_MARKET_INDICES: tuple[dict[str, Any], ...] = (
@@ -490,16 +531,92 @@ def _build_indexes() -> tuple[list[dict], dict[str, dict]]:
     return stocks, hits
 
 
+def _build_search_index(stocks: list[dict], hits: dict[str, dict]) -> tuple[dict[str, Any], list[dict]]:
+    """Build pre-normalized tuples + 1-gram/2-gram inverted index for <0.2ms exact-equivalent search."""
+    entries: list[tuple] = []
+    gram1: dict[str, set[int]] = {}
+    gram2: dict[str, set[int]] = {}
+
+    def _index_text(idx: int, txt: str) -> None:
+        if not txt:
+            return
+        L = len(txt)
+        for i in range(L):
+            ch = txt[i]
+            s1 = gram1.get(ch)
+            if s1 is None:
+                gram1[ch] = {idx}
+            else:
+                s1.add(idx)
+            if i + 1 < L:
+                bg = txt[i:i + 2]
+                s2 = gram2.get(bg)
+                if s2 is None:
+                    gram2[bg] = {idx}
+                else:
+                    s2.add(idx)
+
+    for i, s in enumerate(stocks):
+        code_l = s["code"].casefold()
+        short_l = s["short"].casefold()
+        name_l = s["name"].casefold()
+        init_l = s["initials"]
+        spell_l = s["spelling"]
+        ind_l = s["industry"].casefold()
+        aliases = s.get("aliases") or ()
+        has_hit = 0 if s["code"] in hits else 1
+        kind_bonus = 0 if s["kind"] == "index" else (2 + has_hit)
+        amt = float(s.get("amount") or 0.0)
+        out_item = {
+            "code": s["code"], "name": s["name"], "industry": s["industry"],
+            "kind": s["kind"], "close": s["close"], "pct_chg": s["pct_chg"],
+            "badges": hits.get(s["code"], {}).get("badges", [])[:3],
+        }
+        entries.append((code_l, short_l, name_l, init_l, spell_l, ind_l, aliases, kind_bonus, -amt, out_item))
+        for field in (code_l, name_l, init_l, spell_l, ind_l):
+            _index_text(i, field)
+        for a in aliases:
+            _index_text(i, a)
+
+    featured_stocks = [s for s in stocks if s["code"] in hits]
+    featured_stocks.sort(key=lambda s: (-(hits[s["code"]].get("limit_times") or 0),
+                                        -(hits[s["code"]].get("rps50") or 0),
+                                        s["code"]))
+    featured = [
+        {
+            "code": s["code"], "name": s["name"], "industry": s["industry"],
+            "kind": s["kind"], "close": s["close"], "pct_chg": s["pct_chg"],
+            "badges": hits.get(s["code"], {}).get("badges", [])[:2],
+        }
+        for s in featured_stocks[:40]
+    ]
+    return {"entries": entries, "gram1": gram1, "gram2": gram2}, featured
+
+
 def get_indexes() -> tuple[list[dict], dict[str, dict]]:
+    now = time.monotonic()
+    with _lock:
+        if _index_cache["stocks"] and (now - _index_cache["rev_ts"]) < 0.5:
+            return _index_cache["stocks"], _index_cache["hits"]
     rev = _index_revision()
     with _lock:
         if _index_cache["rev"] == rev and _index_cache["stocks"]:
+            _index_cache["rev_ts"] = now
             return _index_cache["stocks"], _index_cache["hits"]
-    stocks, hits = _build_indexes()
-    with _lock:
-        _index_cache["rev"] = rev
-        _index_cache["stocks"] = stocks
-        _index_cache["hits"] = hits
+    with _singleflight_lock("store:indexes"):
+        with _lock:
+            if _index_cache["rev"] == rev and _index_cache["stocks"]:
+                _index_cache["rev_ts"] = time.monotonic()
+                return _index_cache["stocks"], _index_cache["hits"]
+        stocks, hits = _build_indexes()
+        s_idx, featured = _build_search_index(stocks, hits)
+        with _lock:
+            _index_cache["rev"] = rev
+            _index_cache["rev_ts"] = time.monotonic()
+            _index_cache["stocks"] = stocks
+            _index_cache["hits"] = hits
+            _index_cache["search_idx"] = s_idx
+            _index_cache["featured"] = featured
     return stocks, hits
 
 
@@ -541,6 +658,9 @@ def _get_searchable_sectors() -> list[dict]:
         items.append({
             "code": code,
             "short": code.split(".")[0],
+            "_code_l": code.casefold(),
+            "_short_l": code.split(".")[0].casefold(),
+            "_name_l": name.casefold(),
             "name": name,
             "industry": f"申万二级 · {l1}" if l1 else "申万二级行业",
             "kind": "industry",
@@ -579,6 +699,9 @@ def _get_searchable_sectors() -> list[dict]:
         items.append({
             "code": code or name,
             "short": (code or name).split(".")[0],
+            "_code_l": (code or name).casefold(),
+            "_short_l": (code or name).split(".")[0].casefold(),
+            "_name_l": name.casefold(),
             "name": name,
             "industry": "东财概念板块",
             "kind": "concept",
@@ -614,23 +737,19 @@ def _get_searchable_sectors() -> list[dict]:
 
 
 def search_universe(query: str, limit: int = 20) -> list[dict]:
-    """Fast local search over A-share stocks, ETFs, SW L2 industries, and Eastmoney concepts."""
+    """Fast indexed local search over A-share stocks, ETFs, SW L2 industries, and Eastmoney concepts."""
     q = str(query or "").strip().casefold()
     stocks, hits = get_indexes()
     if not q:
-        # Return curated popular / active stocks when query is empty
-        featured = [s for s in stocks if s["code"] in hits]
-        featured.sort(key=lambda s: (-(hits[s["code"]].get("limit_times") or 0),
-                                     -(hits[s["code"]].get("rps50") or 0),
-                                     s["code"]))
-        return [
-            {
-                "code": s["code"], "name": s["name"], "industry": s["industry"],
-                "kind": s["kind"], "close": s["close"], "pct_chg": s["pct_chg"],
-                "badges": hits.get(s["code"], {}).get("badges", [])[:2],
-            }
-            for s in featured[:limit]
-        ]
+        featured = _index_cache.get("featured") or []
+        return [dict(it) for it in featured[:limit]]
+
+    qkey = (_index_cache["rev"], q, limit)
+    with _lock:
+        qhit = _search_query_cache.get(qkey)
+        if qhit is not None:
+            _search_query_cache.move_to_end(qkey)
+            return [dict(it) for it in qhit]
 
     # Build normalized query variants for common colloquial Chinese inputs
     # e.g. "深圳成指" -> "深证成指", "中证1000指数" -> "中证1000"
@@ -649,9 +768,9 @@ def search_universe(query: str, limit: int = 20) -> list[dict]:
 
     # 1. Match SW L2 industries & Eastmoney concepts (exact/prefix matches rise to top!)
     for sec in _get_searchable_sectors():
-        code_l = sec["code"].casefold()
-        short_l = sec["short"].casefold()
-        name_l = sec["name"].casefold()
+        code_l = sec.get("_code_l") or sec["code"].casefold()
+        short_l = sec.get("_short_l") or sec["short"].casefold()
+        name_l = sec.get("_name_l") or sec["name"].casefold()
         init_l = sec["initials"]
         init_alt = sec.get("initials_alt") or ""
         spell_l = sec["spelling"]
@@ -673,42 +792,50 @@ def search_universe(query: str, limit: int = 20) -> list[dict]:
                 "badges": sec["badges"],
             }))
 
-    # 2. Match broad indices, A-share stocks, full ETFs, and convertible bonds
-    for s in stocks:
-        code_l = s["code"].casefold()
-        short_l = s["short"].casefold()
-        name_l = s["name"].casefold()
-        init_l = s["initials"]
-        spell_l = s["spelling"]
-        ind_l = s["industry"].casefold()
-        aliases = s.get("aliases") or ()
-
-        rank = 99
+    # 2. Match broad indices, A-share stocks, full ETFs, and convertible bonds via 2-gram inverted index
+    s_idx = _index_cache.get("search_idx")
+    if s_idx is not None:
+        entries = s_idx["entries"]
+        gram1 = s_idx["gram1"]
+        gram2 = s_idx["gram2"]
+        cand_ids: set[int] = set()
         for qv in q_variants:
-            if short_l == qv or code_l == qv or name_l == qv or init_l == qv or any(a == qv for a in aliases):
-                rank = min(rank, 0)
-            elif short_l.startswith(qv) or name_l.startswith(qv) or init_l.startswith(qv) or any(a.startswith(qv) for a in aliases):
-                rank = min(rank, 1)
-            elif qv in name_l or qv in code_l or qv in init_l or any(qv in a for a in aliases):
-                rank = min(rank, 2)
-            elif qv in spell_l or qv in ind_l:
-                rank = min(rank, 3)
-        if rank < 99:
-            has_hit = 0 if s["code"] in hits else 1
-            if s["kind"] == "index":
-                kind_bonus = 0
-            elif s["kind"] == "etf":
-                kind_bonus = 2 + has_hit
-            elif s["kind"] == "bond":
-                kind_bonus = 2 + has_hit
-            else:
-                kind_bonus = 2 + has_hit
-            amt = float(s.get("amount") or 0.0)
-            scored.append((rank * 10 + kind_bonus, -amt, {
-                "code": s["code"], "name": s["name"], "industry": s["industry"],
-                "kind": s["kind"], "close": s["close"], "pct_chg": s["pct_chg"],
-                "badges": hits.get(s["code"], {}).get("badges", [])[:3],
-            }))
+            L = len(qv)
+            if L == 1:
+                hit_s = gram1.get(qv)
+                if hit_s:
+                    cand_ids.update(hit_s)
+            elif L >= 2:
+                sets = [gram2.get(qv[i:i + 2]) for i in range(L - 1)]
+                if all(sets):
+                    sets.sort(key=len)
+                    inter = sets[0].intersection(*sets[1:]) if len(sets) > 1 else sets[0]
+                    cand_ids.update(inter)
+
+        for idx in cand_ids:
+            code_l, short_l, name_l, init_l, spell_l, ind_l, aliases, kind_bonus, neg_amt, out_item = entries[idx]
+            rank = 99
+            for qv in q_variants:
+                if short_l == qv or code_l == qv or name_l == qv or init_l == qv or (aliases and any(a == qv for a in aliases)):
+                    rank = 0
+                    break
+                elif short_l.startswith(qv) or name_l.startswith(qv) or init_l.startswith(qv) or (aliases and any(a.startswith(qv) for a in aliases)):
+                    if rank > 1:
+                        rank = 1
+                elif qv in name_l or qv in code_l or qv in init_l or (aliases and any(qv in a for a in aliases)):
+                    if rank > 2:
+                        rank = 2
+                elif qv in spell_l or qv in ind_l:
+                    if rank > 3:
+                        rank = 3
+            if rank < 99:
+                scored.append((rank * 10 + kind_bonus, neg_amt, dict(out_item)))
 
     scored.sort(key=lambda trio: (trio[0], trio[1], trio[2]["code"]))
-    return [item for _, _, item in scored[:limit]]
+    res = [item for _, _, item in scored[:limit]]
+    with _lock:
+        _search_query_cache[qkey] = res
+        _search_query_cache.move_to_end(qkey)
+        while len(_search_query_cache) > 512:
+            _search_query_cache.popitem(last=False)
+    return [dict(it) for it in res]

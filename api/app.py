@@ -9,6 +9,7 @@ Serves:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -24,35 +25,38 @@ if str(ROOT) not in sys.path:
 from starlette.applications import Starlette  # noqa: E402
 from starlette.middleware import Middleware  # noqa: E402
 from starlette.middleware.cors import CORSMiddleware  # noqa: E402
-from starlette.middleware.gzip import GZipMiddleware  # noqa: E402
 from starlette.requests import Request  # noqa: E402
-from starlette.responses import FileResponse, JSONResponse, Response  # noqa: E402
+from starlette.responses import FileResponse, JSONResponse, Response, StreamingResponse  # noqa: E402
 from starlette.routing import Mount, Route  # noqa: E402
 from starlette.staticfiles import StaticFiles  # noqa: E402
 
-from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, hot_rank, index_resonance, industry_drill, institution_radar, portal, portrait_service, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
+from api import agent_mcp, ai_mining, alerts, auction_service, auth_web, fast_json, hot_rank, index_resonance, industry_drill, institution_radar, portal, portrait_service, resilient_feeds, screener, sector_moneyflow, services, store  # noqa: E402
 import auth  # noqa: E402
 import database  # noqa: E402
 from quantplay_bridge import dispatch as qp_dispatch  # noqa: E402
 
 WEB_DIST = ROOT / "web" / "dist"
 _qp_provider = None
+_qp_lock = threading.Lock()
 
 
 def _get_qp_provider():
     global _qp_provider
-    if _qp_provider is None:
-        from quantplay.server.providers import MockProvider, RealProvider
-        kind = os.environ.get("QP_DATA_PROVIDER", "real").lower()
-        if kind == "mock":
-            _qp_provider = MockProvider()
-        else:
-            from quantplay.server import tushare_source
-            token = os.environ.get("QP_TUSHARE_TOKEN") or os.environ.get("TUSHARE_TOKEN") or ""
-            if token:
-                tushare_source._TOKEN = token
-                tushare_source._pro = None
-            _qp_provider = RealProvider()
+    if _qp_provider is not None:
+        return _qp_provider
+    with _qp_lock:
+        if _qp_provider is None:
+            from quantplay.server.providers import MockProvider, RealProvider
+            kind = os.environ.get("QP_DATA_PROVIDER", "real").lower()
+            if kind == "mock":
+                _qp_provider = MockProvider()
+            else:
+                from quantplay.server import tushare_source
+                token = os.environ.get("QP_TUSHARE_TOKEN") or os.environ.get("TUSHARE_TOKEN") or ""
+                if token:
+                    tushare_source._TOKEN = token
+                    tushare_source._pro = None
+                _qp_provider = RealProvider()
     return _qp_provider
 
 
@@ -105,24 +109,36 @@ class _SingleflightTTLCache:
 _RESP_CACHE = _SingleflightTTLCache(max_entries=320)
 
 
-def _cached_json_response(cache_key: str, ttl_sec: float, fn: Callable[[], Any], cache_max_age: int = 0) -> Response:
-    """Cache pre-serialized JSON bytes in RAM so 300 concurrent users pay 0 CPU & 0 JSON encode cost."""
-    raw_bytes: bytes = _RESP_CACHE.get_or_compute(
-        cache_key,
-        ttl_sec,
-        lambda: json.dumps(store.sanitize(fn()), ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
-    )
-    headers = {"Cache-Control": f"public, max-age={cache_max_age}"} if cache_max_age > 0 else {"Cache-Control": "no-store"}
+def _cached_json_response(
+    cache_key: str,
+    ttl_sec: float,
+    fn: Callable[[], Any],
+    cache_max_age: int = 0,
+    request: Request | None = None,
+) -> Response:
+    """Cache pre-serialized orjson bytes + weak ETag in RAM so concurrent users pay ~0 CPU and get 304s."""
+    def _build() -> tuple[bytes, str]:
+        raw = fast_json.dumps_bytes(fn())
+        etag = f'W/"{hashlib.blake2b(raw, digest_size=8).hexdigest()}"'
+        return raw, etag
+
+    raw_bytes, etag = _RESP_CACHE.get_or_compute(cache_key, ttl_sec, _build)
+    headers = {
+        "Cache-Control": f"public, max-age={cache_max_age}" if cache_max_age > 0 else "no-store",
+        "ETag": etag,
+    }
+    if request is not None:
+        inm = request.headers.get("if-none-match")
+        if inm and (inm.strip() == etag or etag in [t.strip() for t in inm.split(",")]):
+            return Response(status_code=304, headers=headers)
     return Response(content=raw_bytes, media_type="application/json", headers=headers)
 
 
-def _json(data: Any, status_code: int = 200, cache_max_age: int = 0) -> JSONResponse:
-    headers = {}
-    if cache_max_age > 0:
-        headers["Cache-Control"] = f"public, max-age={cache_max_age}"
-    else:
-        headers["Cache-Control"] = "no-store"
-    return JSONResponse(store.sanitize(data), status_code=status_code, headers=headers)
+def _json(data: Any, status_code: int = 200, cache_max_age: int = 0) -> Response:
+    headers = {
+        "Cache-Control": f"public, max-age={cache_max_age}" if cache_max_age > 0 else "no-store",
+    }
+    return Response(content=fast_json.dumps_bytes(data), status_code=status_code, media_type="application/json", headers=headers)
 
 
 # ==================== Health & Core Domain Endpoints ====================
@@ -154,6 +170,7 @@ def api_resonance(request: Request) -> Response:
             min_level=min_level,
         ),
         cache_max_age=5,
+        request=request,
     )
 
 
@@ -232,8 +249,8 @@ def _is_vip_profile(profile: dict | None) -> bool:
     return bool(profile and profile.get("logged_in") and (profile.get("is_vip") or profile.get("is_admin")))
 
 
-async def api_desk_prefs_get(request: Request) -> JSONResponse:
-    profile = _optional_profile(request)
+async def api_desk_prefs_get(request: Request) -> Response:
+    profile = await asyncio.to_thread(_optional_profile, request)
     if not _is_vip_profile(profile):
         return _json({
             "ok": True,
@@ -246,13 +263,14 @@ async def api_desk_prefs_get(request: Request) -> JSONResponse:
     raw_val = ""
     if auth_web.is_supabase_configured():
         try:
-            raw_val = await asyncio.to_thread(database.get_site_setting, f"user_desk_prefs:{uid}", "")
+            got = await asyncio.to_thread(database.get_site_setting, f"user_desk_prefs:{uid}", "")
+            raw_val = got[0] if isinstance(got, tuple) else got
         except Exception:
             raw_val = ""
     parsed = {}
     if raw_val:
         try:
-            parsed = json.loads(raw_val) if isinstance(raw_val, str) else {}
+            parsed = json.loads(raw_val) if isinstance(raw_val, str) else (raw_val if isinstance(raw_val, dict) else {})
         except ValueError:
             parsed = {}
     return _json({
@@ -265,8 +283,8 @@ async def api_desk_prefs_get(request: Request) -> JSONResponse:
     }, cache_max_age=0)
 
 
-async def api_desk_prefs_save(request: Request) -> JSONResponse:
-    profile = _optional_profile(request)
+async def api_desk_prefs_save(request: Request) -> Response:
+    profile = await asyncio.to_thread(_optional_profile, request)
     if not profile or not profile.get("logged_in"):
         return _json({"ok": False, "error": "请先登录会员账号后再云端同步。", "vip_required": True}, status_code=401)
     if not _is_vip_profile(profile):
@@ -325,6 +343,7 @@ def api_institution_radar(request: Request) -> Response:
         15.0,
         institution_radar.get_institution_radar_payload,
         cache_max_age=15,
+        request=request,
     )
 
 
@@ -332,16 +351,30 @@ def api_portrait(request: Request) -> Response:
     raw_wl = (request.query_params.get("watchlist") or "").strip()
     wl = [s.strip() for s in raw_wl.split(",") if s.strip()][:80] if raw_wl else []
     force = request.query_params.get("refresh") == "1"
+    inc_hist = request.query_params.get("history", "1") != "0"
+    inc_hdr = request.query_params.get("header") == "1"
     if force or wl:
         return _json(
-            portrait_service.get_market_portrait_payload(watchlist=wl, force_refresh=force),
+            portrait_service.get_market_portrait_payload(
+                watchlist=wl,
+                force_refresh=force,
+                include_history=inc_hist,
+                include_header=inc_hdr,
+            ),
             cache_max_age=0,
         )
+    ckey = f"portrait:default:{int(inc_hist)}:{int(inc_hdr)}"
     return _cached_json_response(
-        "portrait:default",
-        30.0,
-        lambda: portrait_service.get_market_portrait_payload(watchlist=[], force_refresh=False),
-        cache_max_age=30,
+        ckey,
+        15.0 if inc_hdr else 30.0,
+        lambda: portrait_service.get_market_portrait_payload(
+            watchlist=[],
+            force_refresh=False,
+            include_history=inc_hist,
+            include_header=inc_hdr,
+        ),
+        cache_max_age=15 if inc_hdr else 30,
+        request=request,
     )
 
 
@@ -357,23 +390,25 @@ async def api_rebalance_impact(request: Request) -> Response:
             default_yi = float((body or {}).get("default_passive_yi") or 15.0)
         except (TypeError, ValueError):
             default_yi = 15.0
-        return _json(
-            institution_radar.compute_rebalance_impact(
-                items=items if isinstance(items, list) else None,
-                index_code=index_code,
-                default_passive_yi=max(0.1, min(500.0, default_yi)),
-            )
+        res = await asyncio.to_thread(
+            institution_radar.compute_rebalance_impact,
+            items=items if isinstance(items, list) else None,
+            index_code=index_code,
+            default_passive_yi=max(0.1, min(500.0, default_yi)),
         )
+        return _json(res)
     index_code = (request.query_params.get("index") or "000300.SH").strip().upper()
-    return _cached_json_response(
+    return await asyncio.to_thread(
+        _cached_json_response,
         f"rebalance:tail:{index_code}",
         30.0,
         lambda: institution_radar.compute_rebalance_impact(index_code=index_code),
-        cache_max_age=30,
+        30,
+        request,
     )
 
 
-def healthz(request: Request) -> JSONResponse:
+def healthz(request: Request) -> Response:
     return _json({"ok": True, "service": "chilam-club-v2", "web_built": (WEB_DIST / "index.html").is_file()})
 
 
@@ -383,14 +418,21 @@ def api_cockpit(request: Request) -> Response:
     user = auth_web.current_user(request)
     if user and not codes and auth_web.is_supabase_configured():
         try:
-            codes = database.get_user_watchlist(user["user_id"]) or []
+            prof = auth_web.build_user_profile(user)
+            codes = list(prof.get("watchlist") or [])
         except Exception:
             pass
     force_refresh = request.query_params.get("refresh") == "1"
     if not codes:
         if force_refresh:
             return _json(services.get_cockpit([]), cache_max_age=0)
-        return _cached_json_response("cockpit:base_bytes", 5.0, lambda: services.get_cockpit([]), cache_max_age=5)
+        return _cached_json_response(
+            "cockpit:base_bytes",
+            5.0,
+            lambda: _RESP_CACHE.get_or_compute("cockpit:base_dict", 5.0, lambda: services.get_cockpit([])),
+            cache_max_age=5,
+            request=request,
+        )
     # Reuse 5s cached base cockpit dict and only evaluate the user's short watchlist (<1ms)
     base = (
         services.get_cockpit([])
@@ -460,12 +502,20 @@ def api_search(request: Request) -> JSONResponse:
 
 
 def api_market(request: Request) -> Response:
+    include_raw = request.query_params.get("include") in ("raw", "all")
     if request.query_params.get("refresh") == "1":
-        return _json(services.get_market_overview(), cache_max_age=0)
-    return _cached_json_response("market:overview", 5.0, services.get_market_overview, cache_max_age=5)
+        return _json(services.get_market_overview(include_raw=include_raw), cache_max_age=0)
+    ckey = "market:overview:raw" if include_raw else "market:overview"
+    return _cached_json_response(
+        ckey,
+        5.0,
+        lambda: services.get_market_overview(include_raw=include_raw),
+        cache_max_age=5,
+        request=request,
+    )
 
 
-async def api_sector_moneyflow(request: Request) -> JSONResponse:
+async def api_sector_moneyflow(request: Request) -> Response:
     scope = str(request.query_params.get("scope") or "curated").strip().lower()
     date_param = (request.query_params.get("date") or "").strip() or None
     try:
@@ -482,7 +532,7 @@ async def api_sector_moneyflow(request: Request) -> JSONResponse:
         query=q,
         force=force,
     )
-    return _json(store.sanitize(data), cache_max_age=0 if force or data.get("is_live") else 60)
+    return _json(data, cache_max_age=0 if force or data.get("is_live") else 60)
 
 
 def api_auction(request: Request) -> Response:
@@ -492,7 +542,8 @@ def api_auction(request: Request) -> Response:
     user = auth_web.current_user(request)
     if user and not codes and auth_web.is_supabase_configured():
         try:
-            codes = database.get_user_watchlist(user["user_id"]) or []
+            prof = auth_web.build_user_profile(user)
+            codes = list(prof.get("watchlist") or [])
         except Exception:
             pass
     force_refresh = request.query_params.get("refresh") == "1"
@@ -503,6 +554,7 @@ def api_auction(request: Request) -> Response:
             5.0,
             lambda: auction_service.get_auction_hub(date_param=date_param, watchlist_codes=[]),
             cache_max_age=5,
+            request=request,
         )
     return _json(auction_service.get_auction_hub(date_param=date_param, watchlist_codes=codes), cache_max_age=0)
 
@@ -525,7 +577,7 @@ def api_auction_industry_stocks(request: Request) -> Response:
 
 
 def api_themes(request: Request) -> Response:
-    return _cached_json_response("themes:hub", 10.0, services.get_themes_hub, cache_max_age=15)
+    return _cached_json_response("themes:hub", 10.0, services.get_themes_hub, cache_max_age=15, request=request)
 
 
 def api_industry_stocks(request: Request) -> Response:
@@ -535,6 +587,7 @@ def api_industry_stocks(request: Request) -> Response:
         15.0,
         lambda: industry_drill.get_industry_constituents(l2_code),
         cache_max_age=20,
+        request=request,
     )
 
 
@@ -545,6 +598,7 @@ def api_concept_stocks(request: Request) -> Response:
         15.0,
         lambda: industry_drill.get_concept_constituents(concept_key),
         cache_max_age=20,
+        request=request,
     )
 
 
@@ -555,6 +609,7 @@ def api_stock_news_7d(request: Request) -> Response:
         30.0,
         lambda: industry_drill.get_stock_7d_news_hub(symbol),
         cache_max_age=30,
+        request=request,
     )
 
 
@@ -587,7 +642,7 @@ async def api_stock_abnormal_bypass(request: Request) -> JSONResponse:
 
 
 def api_stocks(request: Request) -> Response:
-    return _cached_json_response("stocks:hub", 10.0, services.get_stocks_hub, cache_max_age=15)
+    return _cached_json_response("stocks:hub", 10.0, services.get_stocks_hub, cache_max_age=15, request=request)
 
 
 def api_stock_detail(request: Request) -> Response:
@@ -600,6 +655,7 @@ def api_stock_detail(request: Request) -> Response:
         15.0,
         lambda: services.get_stock_detail(symbol, period=period, with_tech=with_tech),
         cache_max_age=15,
+        request=request,
     )
 
 
@@ -610,6 +666,7 @@ def api_review(request: Request) -> Response:
         15.0,
         lambda: services.get_review_hub(digest_date=digest_date),
         cache_max_age=20,
+        request=request,
     )
 
 
@@ -619,7 +676,13 @@ def api_toolbox(request: Request) -> Response:
     if params:
         return _json(services.get_toolbox_data(section, params))
     ttl = 15.0 if section in ("news", "macro") else 30.0
-    return _cached_json_response(f"toolbox:{section}", ttl, lambda: services.get_toolbox_data(section, {}))
+    return _cached_json_response(
+        f"toolbox:{section}",
+        ttl,
+        lambda: services.get_toolbox_data(section, {}),
+        cache_max_age=int(ttl),
+        request=request,
+    )
 
 
 def api_qp_proxy(request: Request) -> Response:
@@ -658,22 +721,22 @@ def api_auth_me(request: Request) -> JSONResponse:
     return _json(profile)
 
 
-async def api_auth_login(request: Request) -> JSONResponse:
+async def api_auth_login(request: Request) -> Response:
     body = await request.json()
-    res, err = auth_web.handle_login(str(body.get("email") or ""), str(body.get("password") or ""))
+    res, err = await asyncio.to_thread(auth_web.handle_login, str(body.get("email") or ""), str(body.get("password") or ""))
     if err:
         return _json({"ok": False, "error": err}, status_code=400)
-    profile = auth_web.build_user_profile(res["user"])
+    profile = await asyncio.to_thread(auth_web.build_user_profile, res["user"], bypass_cache=True)
     resp = _json({"ok": True, "profile": profile})
     return auth_web.set_auth_cookie(resp, res["token"], request)
 
 
-async def api_auth_register(request: Request) -> JSONResponse:
+async def api_auth_register(request: Request) -> Response:
     body = await request.json()
-    res, err = auth_web.handle_register(str(body.get("email") or ""), str(body.get("password") or ""))
+    res, err = await asyncio.to_thread(auth_web.handle_register, str(body.get("email") or ""), str(body.get("password") or ""))
     if err:
         return _json({"ok": False, "error": err}, status_code=400)
-    profile = auth_web.build_user_profile(res["user"])
+    profile = await asyncio.to_thread(auth_web.build_user_profile, res["user"], bypass_cache=True)
     resp = _json({"ok": True, "profile": profile})
     return auth_web.set_auth_cookie(resp, res["token"], request)
 
@@ -727,9 +790,9 @@ _VIP_QUOTE_LOCK = threading.Lock()
 _VIP_QUOTE_CACHE: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
-async def api_vip_live_quotes(request: Request) -> JSONResponse:
+async def api_vip_live_quotes(request: Request) -> Response:
     """VIP-exclusive 10-second fast quotes for watchlist / stock drawer (5s per-symbol dedup cache)."""
-    profile = _optional_profile(request)
+    profile = await asyncio.to_thread(_optional_profile, request)
     if not profile or not profile.get("logged_in"):
         return _json({"ok": False, "vip_required": True, "error": "请先登录 VIP 账号以启用 10 秒极速刷新。"}, status_code=401)
     if not profile.get("is_vip"):
@@ -770,23 +833,27 @@ async def api_vip_live_quotes(request: Request) -> JSONResponse:
                     items[c] = q
 
     qt = next((str(v.get("quote_time") or "") for v in items.values() if v.get("quote_time")), "")
-    return _json(store.sanitize({"ok": True, "quote_time": qt, "items": items}), cache_max_age=0)
+    return _json({"ok": True, "quote_time": qt, "items": items}, cache_max_age=0)
 
 
-async def api_watchlist_health(request: Request) -> JSONResponse:
+async def api_watchlist_health(request: Request) -> Response:
     body = await request.json()
     codes = body.get("codes") if isinstance(body, dict) else []
     if not isinstance(codes, list):
         codes = []
-    _, _, live_map = services._live_stock_map(services.live_mod.read_file("market-live.json"))
-    session = services._session_mode()
-    return _json({
-        "session": session,
-        "items": services._evaluate_watchlist([str(c) for c in codes], live_map or None),
-    }, cache_max_age=0)
+
+    def _eval() -> dict[str, Any]:
+        _, _, live_map = services._live_stock_map(services.live_mod.read_file("market-live.json"))
+        session = services._session_mode()
+        return {
+            "session": session,
+            "items": services._evaluate_watchlist([str(c) for c in codes], live_map or None),
+        }
+
+    return _json(await asyncio.to_thread(_eval), cache_max_age=0)
 
 
-async def api_watchlist_save(request: Request) -> JSONResponse:
+async def api_watchlist_save(request: Request) -> Response:
     user = auth_web.current_user(request)
     if not user:
         return _json({"ok": False, "error": "请先登录账号以同步自选股。"}, status_code=401)
@@ -795,7 +862,9 @@ async def api_watchlist_save(request: Request) -> JSONResponse:
     body = await request.json()
     codes = [store.norm_symbol(c) for c in (body.get("codes") or []) if store.norm_symbol(c)]
     codes = list(dict.fromkeys(codes))[:100]
-    ok = database.update_user_watchlist(user["user_id"], codes)
+    ok = await asyncio.to_thread(database.update_user_watchlist, user["user_id"], codes)
+    if ok:
+        auth_web.invalidate_user_cache(user["user_id"])
     return _json({"ok": bool(ok), "watchlist": codes})
 
 
@@ -873,8 +942,8 @@ def api_screener_meta(request: Request) -> Response:
     return _json({**base, "tier": eff, "logged_in": tier != "guest"}, cache_max_age=0)
 
 
-async def api_screener_query(request: Request) -> JSONResponse:
-    tier, key = _screener_tier(request)
+async def api_screener_query(request: Request) -> Response:
+    tier, key = await asyncio.to_thread(_screener_tier, request)
     if not _screener_rate_ok(key):
         return _json({"ok": False, "error": "操作太频繁，请稍候几秒再试。"}, status_code=429)
     try:
@@ -888,7 +957,8 @@ async def api_screener_query(request: Request) -> JSONResponse:
         user = auth_web.current_user(request)
         if user:
             try:
-                db_wl = database.get_user_watchlist(user["user_id"]) or []
+                prof = await asyncio.to_thread(auth_web.build_user_profile, user)
+                db_wl = prof.get("watchlist") or []
                 req_wl = body.get("watchlist_codes") if isinstance(body.get("watchlist_codes"), list) else []
                 body = {**body, "watchlist_codes": list(dict.fromkeys([*db_wl, *req_wl]))}
             except Exception:
@@ -902,7 +972,7 @@ async def api_screener_query(request: Request) -> JSONResponse:
 
 
 async def api_screener_export(request: Request) -> Response:
-    tier, key = _screener_tier(request)
+    tier, key = await asyncio.to_thread(_screener_tier, request)
     if tier != "vip":
         return _json({"ok": False, "vip_required": True, "error": "导出 CSV 为会员专属功能。"}, status_code=403)
     if not _screener_rate_ok(key):
@@ -936,21 +1006,21 @@ def _load_user_screener_presets(user_id: int, max_count: int) -> list[dict]:
         return []
 
 
-async def api_screener_presets_get(request: Request) -> JSONResponse:
+async def api_screener_presets_get(request: Request) -> Response:
     user = auth_web.current_user(request)
     if not user:
         return _json({"ok": True, "logged_in": False, "presets": [], "max_presets": screener.FREE_LIMITS["max_presets"]}, cache_max_age=0)
-    tier, _ = _screener_tier(request)
+    tier, _ = await asyncio.to_thread(_screener_tier, request)
     max_n = screener.VIP_LIMITS["max_presets"] if tier == "vip" else screener.FREE_LIMITS["max_presets"]
     presets = await asyncio.to_thread(_load_user_screener_presets, int(user["user_id"]), max_n)
     return _json({"ok": True, "logged_in": True, "tier": "vip" if tier == "vip" else "free", "presets": presets, "max_presets": max_n}, cache_max_age=0)
 
 
-async def api_screener_presets_save(request: Request) -> JSONResponse:
+async def api_screener_presets_save(request: Request) -> Response:
     u, err = _require_login(request)
     if err:
         return err
-    tier, key = _screener_tier(request)
+    tier, key = await asyncio.to_thread(_screener_tier, request)
     if not _screener_rate_ok(key):
         return _json({"ok": False, "error": "操作太频繁，请稍候几秒再试。"}, status_code=429)
     try:
@@ -984,8 +1054,9 @@ def api_ai_quota(request: Request) -> JSONResponse:
     return _json(ai_mining.get_quota_status(_optional_profile(request), _client_ip(request)))
 
 
-async def api_ai_mine_news(request: Request) -> JSONResponse:
+async def api_ai_mine_news(request: Request) -> Response:
     body = await request.json()
+    profile = await asyncio.to_thread(_optional_profile, request)
     res, code = await asyncio.to_thread(
         ai_mining.mine_news_catalyst,
         news_id=str(body.get("news_id") or ""),
@@ -993,14 +1064,15 @@ async def api_ai_mine_news(request: Request) -> JSONResponse:
         content=str(body.get("content") or ""),
         publish_time=str(body.get("time") or ""),
         model_tier=str(body.get("model_tier") or "flash"),
-        user_profile=_optional_profile(request),
+        user_profile=profile,
         client_ip=_client_ip(request),
     )
     return _json(res, status_code=code)
 
 
-async def api_ai_mine_stock_news(request: Request) -> JSONResponse:
+async def api_ai_mine_stock_news(request: Request) -> Response:
     body = await request.json()
+    profile = await asyncio.to_thread(_optional_profile, request)
     res, code = await asyncio.to_thread(
         ai_mining.mine_stock_news_diffusion,
         symbol=str(body.get("symbol") or ""),
@@ -1010,19 +1082,20 @@ async def api_ai_mine_stock_news(request: Request) -> JSONResponse:
         content=str(body.get("content") or ""),
         publish_time=str(body.get("time") or ""),
         model_tier=str(body.get("model_tier") or "flash"),
-        user_profile=_optional_profile(request),
+        user_profile=profile,
         client_ip=_client_ip(request),
     )
     return _json(res, status_code=code)
 
 
-async def api_ai_mine_stock(request: Request) -> JSONResponse:
+async def api_ai_mine_stock(request: Request) -> Response:
     body = await request.json()
+    profile = await asyncio.to_thread(_optional_profile, request)
     res, code = await asyncio.to_thread(
         ai_mining.mine_stock_diffusion,
         symbol=str(body.get("symbol") or ""),
         model_tier=str(body.get("model_tier") or "flash"),
-        user_profile=_optional_profile(request),
+        user_profile=profile,
         client_ip=_client_ip(request),
     )
     return _json(res, status_code=code)
@@ -1075,7 +1148,8 @@ async def api_feedback_submit(request: Request) -> JSONResponse:
     client_ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "local")
     visitor_key = hashlib.sha256(f"chilam-v2-fb:{client_ip}".encode("utf-8")).hexdigest()
     try:
-        row, err = database.create_site_feedback(
+        row, err = await asyncio.to_thread(
+            database.create_site_feedback,
             category=category,
             message=message[:1000],
             page=page[:80],
@@ -1134,20 +1208,24 @@ def api_member_wx_qrcode(request: Request) -> JSONResponse:
     return _json(res, status_code=code)
 
 
-async def api_member_wx_confirm(request: Request) -> JSONResponse:
+async def api_member_wx_confirm(request: Request) -> Response:
     u, err = _require_login(request)
     if err:
         return err
     body = await request.json()
     res, code = await asyncio.to_thread(portal.confirm_wx_qrcode, u, str(body.get("code") or ""))
+    if code == 200 and isinstance(res, dict) and res.get("ok"):
+        auth_web.invalidate_user_cache(u["user_id"])
     return _json(res, status_code=code)
 
 
-def api_member_wx_unbind(request: Request) -> JSONResponse:
+def api_member_wx_unbind(request: Request) -> Response:
     u, err = _require_login(request)
     if err:
         return err
     res, code = portal.unbind_wx(u)
+    if code == 200 and isinstance(res, dict) and res.get("ok"):
+        auth_web.invalidate_user_cache(u["user_id"])
     return _json(res, status_code=code)
 
 
@@ -1202,17 +1280,17 @@ async def api_review_plans_save(request: Request) -> JSONResponse:
     return _json({"ok": ok, "plans": plans, "is_live": is_live, "message": msg}, status_code=200 if ok else 500)
 
 
-async def api_member_alerts_get(request: Request) -> JSONResponse:
+async def api_member_alerts_get(request: Request) -> Response:
     u, err = _require_login(request)
     if err:
         return err
     cfg = await asyncio.to_thread(alerts.get_user_alert_config_public, int(u["user_id"]))
-    wl = (database.get_user_watchlist(int(u["user_id"])) or []) if auth_web.is_supabase_configured() else []
+    wl = (await asyncio.to_thread(lambda: auth_web.build_user_profile(u).get("watchlist") or [])) if auth_web.is_supabase_configured() else []
     preview = await asyncio.to_thread(alerts.evaluate_alerts, wl, cfg)
     return _json({"ok": True, "config": cfg, "preview": preview}, cache_max_age=0)
 
 
-async def api_member_alerts_save(request: Request) -> JSONResponse:
+async def api_member_alerts_save(request: Request) -> Response:
     u, err = _require_login(request)
     if err:
         return err
@@ -1224,11 +1302,11 @@ async def api_member_alerts_save(request: Request) -> JSONResponse:
     return _json({"ok": ok, "config": cfg, "message": msg}, status_code=200 if ok else 400)
 
 
-async def api_member_alerts_test(request: Request) -> JSONResponse:
+async def api_member_alerts_test(request: Request) -> Response:
     u, err = _require_login(request)
     if err:
         return err
-    wl = (database.get_user_watchlist(int(u["user_id"])) or []) if auth_web.is_supabase_configured() else []
+    wl = (await asyncio.to_thread(lambda: auth_web.build_user_profile(u).get("watchlist") or [])) if auth_web.is_supabase_configured() else []
     res, code = await asyncio.to_thread(alerts.test_user_webhook, int(u["user_id"]), wl)
     return _json(res, status_code=code)
 
@@ -1308,7 +1386,7 @@ def api_payment_qr(request: Request) -> Response:
     return FileResponse(target, media_type="image/jpeg", headers={"Cache-Control": "public, max-age=3600"})
 
 
-async def api_admin_grant_vip(request: Request) -> JSONResponse:
+async def api_admin_grant_vip(request: Request) -> Response:
     _, err = _require_admin(request)
     if err:
         return err
@@ -1321,6 +1399,10 @@ async def api_admin_grant_vip(request: Request) -> JSONResponse:
         body.get("months"),
         str(body.get("mode") or "auto"),
     )
+    if code == 200:
+        auth_web.invalidate_user_cache(uid)
+        with _SCR_LOCK:
+            _SCR_TIER_CACHE.pop(uid, None)
     return _json(res, status_code=code)
 
 
@@ -1338,12 +1420,16 @@ async def api_admin_issue_reset_code(request: Request) -> JSONResponse:
     return _json({"ok": True, "email": email, "code": code_plain, "note": note}, status_code=200)
 
 
-def api_admin_confirm_payment(request: Request) -> JSONResponse:
+def api_admin_confirm_payment(request: Request) -> Response:
     admin_u, err = _require_admin(request)
     if err:
         return err
     pid = int(request.path_params["payment_id"])
     res, code = portal.admin_confirm_payment(pid, admin_u["user_id"])
+    if code == 200:
+        auth_web.invalidate_user_cache(None)
+        with _SCR_LOCK:
+            _SCR_TIER_CACHE.clear()
     return _json(res, status_code=code)
 
 
@@ -1376,12 +1462,14 @@ def api_admin_handle_feedback(request: Request) -> JSONResponse:
     return _json({"ok": ok, "message": "已标记处理" if ok else (err_msg or "更新失败")}, status_code=200 if ok else 400)
 
 
-async def api_admin_save_settings(request: Request) -> JSONResponse:
+async def api_admin_save_settings(request: Request) -> Response:
     admin_u, err = _require_admin(request)
     if err:
         return err
     body = await request.json()
     res, code = await asyncio.to_thread(portal.admin_save_settings, body if isinstance(body, dict) else {}, admin_u["email"])
+    if code == 200:
+        auth.invalidate_plans_cache()
     return _json(res, status_code=code)
 
 
@@ -1432,8 +1520,87 @@ async def spa_fallback(request: Request) -> Response:
     return JSONResponse({"service": "chilam-club-v2", "message": "Frontend not built yet. Run npm run build in web/."})
 
 
+# ==================== Live SSE Push Stream (replaces 18 req/min blind polling) ====================
+
+_SSE_SUBSCRIBERS: set[asyncio.Queue[str]] = set()
+_SSE_WATCHER_TASK: asyncio.Task | None = None
+
+
+def _file_sig(path: Path) -> tuple[int, int] | None:
+    try:
+        st = path.stat()
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+async def _sse_watcher_loop() -> None:
+    """Single lightweight watcher (0.01ms/2s, 0 upstream calls) broadcasting snapshot ticks."""
+    live_path = services.live_mod.CACHE / "market-live.json"
+    news_path = resilient_feeds._FEED_DIR / "fast_news.json"
+    last_live = _file_sig(live_path)
+    last_news = _file_sig(news_path)
+    while True:
+        await asyncio.sleep(2.0)
+        if not _SSE_SUBSCRIBERS:
+            continue
+        cur_live = _file_sig(live_path)
+        if cur_live is not None and cur_live != last_live:
+            last_live = cur_live
+            msg = f"event: tick\ndata: {{\"kind\":\"market\",\"rev\":\"{cur_live[0]}\"}}\n\n"
+            for q in list(_SSE_SUBSCRIBERS):
+                try:
+                    q.put_nowait(msg)
+                except asyncio.QueueFull:
+                    pass
+        cur_news = _file_sig(news_path)
+        if cur_news is not None and cur_news != last_news:
+            last_news = cur_news
+            msg = f"event: tick\ndata: {{\"kind\":\"news\",\"rev\":\"{cur_news[0]}\"}}\n\n"
+            for q in list(_SSE_SUBSCRIBERS):
+                try:
+                    q.put_nowait(msg)
+                except asyncio.QueueFull:
+                    pass
+
+
+async def api_live_stream(request: Request) -> StreamingResponse:
+    """Server-Sent Events stream notifying tabs immediately when snapshots advance."""
+    global _SSE_WATCHER_TASK
+    if _SSE_WATCHER_TASK is None or _SSE_WATCHER_TASK.done():
+        _SSE_WATCHER_TASK = asyncio.create_task(_sse_watcher_loop())
+
+    q: asyncio.Queue[str] = asyncio.Queue(maxsize=32)
+    _SSE_SUBSCRIBERS.add(q)
+
+    async def _gen():
+        try:
+            yield 'event: ready\ndata: {"ok":true}\n\n'
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    msg = await asyncio.wait_for(q.get(), timeout=25.0)
+                    yield msg
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"
+        finally:
+            _SSE_SUBSCRIBERS.discard(q)
+
+    return StreamingResponse(
+        _gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-store",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
 routes = [
     Route("/healthz", healthz, methods=["GET"]),
+    Route("/api/v2/stream", api_live_stream, methods=["GET"]),
     Route("/api/v2/cockpit", api_cockpit, methods=["GET"]),
     Route("/api/v2/portrait", api_portrait, methods=["GET"]),
     Route("/api/v2/auction", api_auction, methods=["GET"]),
@@ -1512,8 +1679,18 @@ routes = [
     *agent_mcp.get_agent_routes(),
 ]
 
+class _ImmutableStaticFiles(StaticFiles):
+    """Ensure Vite content-hashed /assets/* always emit immutable cache headers."""
+
+    async def get_response(self, path: str, scope) -> Response:
+        resp = await super().get_response(path, scope)
+        if resp.status_code == 200:
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return resp
+
+
 if (WEB_DIST / "assets").is_dir():
-    routes.append(Mount("/assets", app=StaticFiles(directory=str(WEB_DIST / "assets")), name="assets"))
+    routes.append(Mount("/assets", app=_ImmutableStaticFiles(directory=str(WEB_DIST / "assets")), name="assets"))
 
 routes.append(Route("/", spa_fallback, methods=["GET"]))
 routes.append(Route("/{full_path:path}", spa_fallback, methods=["GET"]))
@@ -1524,7 +1701,8 @@ from contextlib import asynccontextmanager
 @asynccontextmanager
 async def _lifespan(_app):
     resilient_feeds.start_news_archive_daemon()
-    # Warm Eastmoney DC concept directory in background so Ctrl+K searches all ~450 concepts instantly
+    # Warm stock/sector search index & Eastmoney DC concept directory in background
+    threading.Thread(target=store.get_indexes, daemon=True, name="store-idx-warm").start()
     threading.Thread(target=industry_drill._get_dc_index_directory, daemon=True, name="dc-dir-warm").start()
     yield
 
@@ -1534,7 +1712,7 @@ app = Starlette(
     routes=routes,
     lifespan=_lifespan,
     middleware=[
-        Middleware(GZipMiddleware, minimum_size=500),
+        # Compression is delegated to Caddy's native Go `encode zstd gzip` (saves ~174ms/req Python gzip9 CPU)
         Middleware(
             CORSMiddleware,
             allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],

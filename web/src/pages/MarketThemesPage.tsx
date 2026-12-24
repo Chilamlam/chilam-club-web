@@ -112,12 +112,21 @@ export function MarketThemesPage() {
       })
   }
 
+  const needsMarketThemes = tab === 'sentiment' || tab === 'themes' || tab === 'industry'
+
   useEffect(() => {
-    loadMarketAndThemes(false)
-  }, [])
+    if (!needsMarketThemes) {
+      setLoading(false)
+      return
+    }
+    if (!market || !themes) {
+      loadMarketAndThemes(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsMarketThemes])
 
   const isMarketLive = market?.session?.mode === 'intraday' || market?.session?.mode === 'auction'
-  useAutoRefresh(() => loadMarketAndThemes(true), 30_000, isMarketLive)
+  useAutoRefresh(() => loadMarketAndThemes(true), 30_000, isMarketLive && needsMarketThemes)
 
   useEffect(() => {
     if (tab !== 'cross' || crossOptions.length > 0) return

@@ -517,6 +517,33 @@ def detect_cycle_and_calendar_laws(
 
 # ================= 4. 四道防雷质检门 (#096 / #176 / #004 / #032) =================
 
+_LADDER_GENE_CACHE: tuple[int, int, dict[str, tuple[int, int]]] = (0, 0, {})
+
+
+def _ladder_gene_index(ladder_hist: pd.DataFrame) -> dict[str, tuple[int, int]]:
+    """Pre-aggregate bare -> (count, max_limit_times) once per DataFrame (O(N) vs O(N*M))."""
+    global _LADDER_GENE_CACHE
+    key = (id(ladder_hist), len(ladder_hist))
+    if _LADDER_GENE_CACHE[0] == key[0] and _LADDER_GENE_CACHE[1] == key[1]:
+        return _LADDER_GENE_CACHE[2]
+    idx: dict[str, tuple[int, int]] = {}
+    for c_raw, lt_raw in zip(ladder_hist["code"].astype(str).tolist(), ladder_hist["limit_times"].tolist()):
+        b = _bare(c_raw)
+        if not b:
+            continue
+        try:
+            lt = int(lt_raw)
+        except (TypeError, ValueError):
+            lt = 1
+        prev = idx.get(b)
+        if prev is None:
+            idx[b] = (1, lt)
+        else:
+            idx[b] = (prev[0] + 1, lt if lt > prev[1] else prev[1])
+    _LADDER_GENE_CACHE = (key[0], key[1], idx)
+    return idx
+
+
 def check_stock_risk_gates(
     code: str,
     name: str = "",
@@ -578,9 +605,9 @@ def check_stock_risk_gates(
         })
 
     if ladder_hist is not None and not ladder_hist.empty and bare:
-        sub_h = ladder_hist[ladder_hist["code"].astype(str).map(_bare) == bare]
-        if len(sub_h) >= 3:
-            max_ever = int(sub_h["limit_times"].max())
+        gene = _ladder_gene_index(ladder_hist).get(bare)
+        if gene is not None and gene[0] >= 3:
+            max_ever = gene[1]
             if max_ever == 1 and (limit_times or 1) == 1:
                 risks.append({
                     "rule_id": "032",

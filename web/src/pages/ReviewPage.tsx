@@ -98,7 +98,13 @@ function DigestMarkdown({ content }: { content: string }) {
 }
 
 export function ReviewPage() {
-  const { openStock, showToast, reviewPlans, addReviewPlan, updateReviewPlan, removeReviewPlan, refreshReviewPlans } = useApp()
+  const { user, openStock, showToast, reviewPlans, addReviewPlan, updateReviewPlan, removeReviewPlan, refreshReviewPlans } = useApp()
+
+  useEffect(() => {
+    if (user?.logged_in) {
+      refreshReviewPlans()
+    }
+  }, [user?.logged_in, refreshReviewPlans])
   const [params, setParams] = useSearchParams()
   const initTab = params.get('tab') || 'portrait'
   const [tab, setTab] = useState<'portrait' | 'digest' | 'resonance' | 'plan' | 'quiz' | 'scorecard'>(
@@ -120,13 +126,19 @@ export function ReviewPage() {
   })
   const [submitted, setSubmitted] = useState(false)
 
+  const needsReviewPayload = tab !== 'portrait'
+
   useEffect(() => {
+    if (!needsReviewPayload) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     const qs = digestDate ? `?date=${encodeURIComponent(digestDate)}` : ''
     apiGet(`/api/v2/review${qs}`)
       .then(setData)
       .finally(() => setLoading(false))
-  }, [digestDate])
+  }, [digestDate, needsReviewPayload])
 
   const setAnswer = (qid: string, val: any) => {
     const next = { ...answers, [qid]: val }

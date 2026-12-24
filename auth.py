@@ -303,8 +303,25 @@ def get_plan_info(plan_key: str) -> Optional[Dict[str, Any]]:
     return VIP_PLANS.get(plan_key)
 
 
+_PLANS_CACHE_LOCK = __import__("threading").Lock()
+_PLANS_CACHE: tuple[float, Dict[str, Any]] | None = None
+_PLANS_TTL_SEC = 300.0
+
+
+def invalidate_plans_cache() -> None:
+    """管理员修改套餐定价后主动清空缓存。"""
+    global _PLANS_CACHE
+    with _PLANS_CACHE_LOCK:
+        _PLANS_CACHE = None
+
+
 def get_all_plans() -> Dict[str, Any]:
-    """获取全部套餐配置（叠加 site_settings 中的动态定价覆盖，无库时返回默认）。"""
+    """获取全部套餐配置（叠加 site_settings 中的动态定价覆盖，300s 内存缓存，无库时返回默认）。"""
+    global _PLANS_CACHE
+    now = __import__("time").monotonic()
+    with _PLANS_CACHE_LOCK:
+        if _PLANS_CACHE is not None and now < _PLANS_CACHE[0]:
+            return {k: dict(v) for k, v in _PLANS_CACHE[1].items()}
     plans = {k: dict(v) for k, v in VIP_PLANS.items()}
     try:
         raw, err = database.get_site_setting("plan_prices_json", None)
@@ -316,6 +333,8 @@ def get_all_plans() -> Dict[str, Any]:
                         plans[k]["price_cny"] = round(float(v), 2)
     except Exception:
         pass
+    with _PLANS_CACHE_LOCK:
+        _PLANS_CACHE = (now + _PLANS_TTL_SEC, {k: dict(v) for k, v in plans.items()})
     return plans
 
 

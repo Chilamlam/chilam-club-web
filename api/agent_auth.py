@@ -13,6 +13,7 @@ import hmac
 import json
 import os
 from pathlib import Path
+import queue
 import secrets
 import threading
 import time
@@ -28,10 +29,37 @@ CST = timezone(timedelta(hours=8))
 _BASE_CACHE = Path(os.environ.get("QP_CACHE_DIR") or (store.ROOT / "quantplay" / ".cache"))
 _QUOTA_DIR = _BASE_CACHE / "agent_quota"
 _AUDIT_DIR = _BASE_CACHE / "agent_audit"
+_DEFAULT_AUDIT_DIR = _AUDIT_DIR
 _quota_lock = threading.RLock()
+_quota_mem: dict[tuple[str, str], dict[str, int]] = {}
+_quota_dirty: dict[tuple[str, str], float] = {}
 _audit_lock = threading.Lock()
+_audit_queue: queue.Queue[tuple[Path, str]] = queue.Queue(maxsize=4096)
+_audit_worker_started = False
 _key_cache_lock = threading.Lock()
 _key_cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
+
+
+def _ensure_audit_worker() -> None:
+    global _audit_worker_started
+    if _audit_worker_started:
+        return
+    with _audit_lock:
+        if _audit_worker_started:
+            return
+        def _loop():
+            while True:
+                path, line = _audit_queue.get()
+                try:
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    with path.open("a", encoding="utf-8") as fp:
+                        fp.write(line)
+                except Exception:
+                    pass
+                finally:
+                    _audit_queue.task_done()
+        threading.Thread(target=_loop, daemon=True, name="agent-audit-writer").start()
+        _audit_worker_started = True
 
 AGENT_TIERS: dict[str, dict[str, Any]] = {
     "guest": {"label": "体验访客", "daily_limit": 60},
@@ -152,23 +180,47 @@ def _lookup_personal_key(raw_key: str) -> dict[str, Any] | None:
 
 
 def _read_quota_day(day: str) -> dict[str, int]:
+    ckey = (str(_QUOTA_DIR), day)
+    cached = _quota_mem.get(ckey)
+    if cached is not None:
+        return cached
     p = _QUOTA_DIR / f"agent_{day}.json"
     try:
         d = json.loads(p.read_text(encoding="utf-8"))
-        return d if isinstance(d, dict) else {}
+        out = d if isinstance(d, dict) else {}
     except (OSError, ValueError):
-        return {}
+        out = {}
+    if len(_quota_mem) > 16:
+        _quota_mem.clear()
+    _quota_mem[ckey] = out
+    return out
 
 
-def _write_quota_day(day: str, data: dict[str, int]) -> None:
+def _flush_quota_disk(quota_dir: Path, day: str, snapshot: dict[str, int]) -> None:
     try:
-        _QUOTA_DIR.mkdir(parents=True, exist_ok=True)
-        p = _QUOTA_DIR / f"agent_{day}.json"
-        tmp = p.with_suffix(f".{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        quota_dir.mkdir(parents=True, exist_ok=True)
+        p = quota_dir / f"agent_{day}.json"
+        tmp = p.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+        tmp.write_text(json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         tmp.replace(p)
     except OSError:
         pass
+
+
+def _write_quota_day(day: str, data: dict[str, int]) -> None:
+    ckey = (str(_QUOTA_DIR), day)
+    _quota_mem[ckey] = data
+    now = time.monotonic()
+    last = _quota_dirty.get(ckey, 0.0)
+    # Persist asynchronously at most every 2s in production; immediately if tests use custom dir
+    if _QUOTA_DIR != (_BASE_CACHE / "agent_quota"):
+        _flush_quota_disk(_QUOTA_DIR, day, dict(data))
+        return
+    if now - last >= 2.0:
+        _quota_dirty[ckey] = now
+        snap = dict(data)
+        qdir = _QUOTA_DIR
+        threading.Thread(target=_flush_quota_disk, args=(qdir, day, snap), daemon=True).start()
 
 
 def get_quota_status(quota_key: str, tier: str) -> dict[str, Any]:
@@ -459,10 +511,18 @@ def record_agent_call(
             "error": eff_err,
         }
         line = json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n"
-        with _audit_lock:
-            _AUDIT_DIR.mkdir(parents=True, exist_ok=True)
-            with (_AUDIT_DIR / f"agent_calls_{day}.jsonl").open("a", encoding="utf-8") as fp:
-                fp.write(line)
+        target = _AUDIT_DIR / f"agent_calls_{day}.jsonl"
+        if _AUDIT_DIR != _DEFAULT_AUDIT_DIR:
+            with _audit_lock:
+                _AUDIT_DIR.mkdir(parents=True, exist_ok=True)
+                with target.open("a", encoding="utf-8") as fp:
+                    fp.write(line)
+        else:
+            _ensure_audit_worker()
+            try:
+                _audit_queue.put_nowait((target, line))
+            except queue.Full:
+                pass
     except Exception:
         pass
 

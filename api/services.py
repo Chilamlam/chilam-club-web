@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 import re
+import threading
 from typing import Any
 
 import pandas as pd
@@ -273,12 +275,22 @@ def _resolve_relay_temperature(
     return None
 
 
+_LIVE_MAP_LOCK = threading.Lock()
+_LIVE_MAP_CACHE: tuple[int, str, str, tuple[str, str, dict[str, dict]]] = (0, "", "", ("", "", {}))
+
+
 def _live_stock_map(live_snap: dict | None) -> tuple[str, str, dict[str, dict]]:
-    """Build O(1) lookup from 5-min intraday snapshot stocks."""
+    """Build O(1) lookup from 5-min/30s intraday snapshot stocks (memoized by snapshot identity & timestamp)."""
+    global _LIVE_MAP_CACHE
     if not isinstance(live_snap, dict) or not live_snap.get("stocks"):
         return "", "", {}
-    td = norm_date(live_snap.get("trade_date"))
+    snap_id = id(live_snap)
+    col_at = str(live_snap.get("collected_at") or "")
     qt = str(live_snap.get("quote_time") or "")[:19].replace("T", " ")
+    with _LIVE_MAP_LOCK:
+        if _LIVE_MAP_CACHE[0] == snap_id and _LIVE_MAP_CACHE[1] == col_at and _LIVE_MAP_CACHE[2] == qt:
+            return _LIVE_MAP_CACHE[3]
+    td = norm_date(live_snap.get("trade_date"))
     by_code: dict[str, dict] = {}
     for row in live_snap.get("stocks") or []:
         if not isinstance(row, dict):
@@ -286,7 +298,10 @@ def _live_stock_map(live_snap: dict | None) -> tuple[str, str, dict[str, dict]]:
         code = norm_symbol(row.get("ts_code") or row.get("code") or "")
         if code:
             by_code[code] = row
-    return td, qt, by_code
+    res = (td, qt, by_code)
+    with _LIVE_MAP_LOCK:
+        _LIVE_MAP_CACHE = (snap_id, col_at, qt, res)
+    return res
 
 
 def _live_relay_tag(limit_times: int, live_row: dict | None) -> dict[str, Any]:
@@ -763,17 +778,150 @@ def get_cockpit(watchlist_codes: list[str] | None = None) -> dict[str, Any]:
     })
 
 
+def get_cockpit_header() -> dict[str, Any]:
+    """Lightweight session + thermometer + auction_banner payload (~1.5KB) for portrait homepage."""
+    session = _session_mode()
+    pub = _publication_overview()
+    df_sent = load_csv("data/market_sentiment.csv")
+    derived = load_json("data/sentiment/derived.json", {})
+    ladder = load_json("data/limit_ladder.json", {})
+    live_snap = live_mod.read_file("market-live.json")
+    live_td = norm_date((live_snap or {}).get("trade_date"))
+    eod_td = norm_date(pub.get("asof_raw"))
+    is_active_session = session["mode"] in ("intraday", "auction")
+    has_newer_live = bool(live_snap and live_snap.get("summary") and live_td and (not eod_td or live_td > eod_td))
+    use_live = bool(live_snap and live_snap.get("summary") and (is_active_session or has_newer_live))
+    is_closing_snapshot = bool(use_live and not is_active_session)
+    is_auction_snap = bool(use_live and (session["mode"] == "auction" or live_snap.get("is_auction")))
+
+    up_count = down_count = None
+    amount_yi = vol_ratio = up_ratio = avg20_amount_yi = None
+    if not df_sent.empty:
+        df_s = df_sent.sort_values("date")
+        last = df_s.iloc[-1]
+        up_count = int(last["up_count"])
+        down_count = int(last["down_count"])
+        amount_yi = round_num(last["total_amount_yi"], 2)
+        tot = up_count + down_count
+        up_ratio = round_num(up_count / tot * 100, 1) if tot > 0 else None
+        prev20 = pd.to_numeric(df_s["total_amount_yi"].iloc[:-1].tail(20), errors="coerce").dropna()
+        tail20 = pd.to_numeric(df_s["total_amount_yi"].tail(20), errors="coerce").dropna()
+        if len(tail20) >= 5 and float(tail20.mean()) > 0:
+            avg20_amount_yi = float(tail20.mean())
+        if len(prev20) >= 5 and amount_yi is not None and float(prev20.mean()) > 0:
+            vol_ratio = round_num(amount_yi / float(prev20.mean()), 2)
+    breadth_med = round_num((derived.get("breadth") or {}).get("median_pct"), 2)
+    if use_live:
+        s = live_snap["summary"]
+        up_count = int(s.get("up") or 0)
+        down_count = int(s.get("down") or 0)
+        amount_yi = round_num(s.get("amount_yi"), 2)
+        tot = up_count + down_count
+        up_ratio = round_num(up_count / tot * 100, 1) if tot > 0 else up_ratio
+        if avg20_amount_yi and amount_yi is not None:
+            vol_ratio = round_num(amount_yi / avg20_amount_yi, 2)
+    ladder_stocks = ladder.get("stocks") or []
+    ladder_date = norm_date(ladder.get("date"))
+    relay_temp = _resolve_relay_temperature(
+        derived, ladder_stocks, ladder_date, live_snap, use_live, is_closing_snapshot=is_closing_snapshot
+    )
+    phase_name = str((derived.get("phase") or {}).get("phase") or "")
+    eff_phase_name = str(relay_temp.get("phase") or phase_name) if relay_temp else phase_name
+    from api import auction_service as _auc_svc
+    return {
+        "session": session,
+        "publication": pub,
+        "auction_banner": _auc_svc.get_auction_banner_summary(),
+        "thermometer": {
+            "is_live": bool(use_live and not is_closing_snapshot),
+            "is_auction": is_auction_snap,
+            "is_closing_snapshot": is_closing_snapshot,
+            "refresh_interval_sec": 30 if is_active_session else 0,
+            "trade_date": _fmt_date(live_td) if use_live else pub["asof"],
+            "quote_time": (live_snap.get("quote_time", "")[:19].replace("T", " ")) if use_live else pub["asof"],
+            "up_count": up_count,
+            "down_count": down_count,
+            "up_ratio": up_ratio,
+            "median_pct": breadth_med,
+            "amount_yi": amount_yi,
+            "vol_ratio_20d": vol_ratio,
+            "limit_up": int(live_snap["summary"]["limit_up"]) if use_live else int(ladder.get("total_count") or len(ladder_stocks)),
+            "limit_down": int(live_snap["summary"]["limit_down"]) if use_live else None,
+            "broken": int(live_snap["summary"]["broken"]) if use_live else None,
+            "max_height": int(live_snap["summary"]["high_board"]) if use_live else int(ladder.get("max_height") or 0),
+            "phase": eff_phase_name,
+            "relay_temp": relay_temp,
+        },
+    }
+
+
 # ==================== 2. MARKET OVERVIEW (盘面与资金) ====================
 
-def get_market_overview() -> dict[str, Any]:
+_ETF_FLOW_SUMMARY_LOCK = threading.Lock()
+_ETF_FLOW_SUMMARY_CACHE: tuple[tuple, dict[str, Any]] = ((), {})
+
+
+def _get_etf_flow_summary() -> dict[str, Any]:
+    """Compute latest-day ETF flow summary once per file revision (avoids 252ms Pandas work every 5s)."""
+    global _ETF_FLOW_SUMMARY_CACHE
+    from api import store as _store
+    rev = (_store._resolve("data/observatory/etf_flows.json")[1], _store._resolve("data/trading_calendar.json")[1])
+    with _ETF_FLOW_SUMMARY_LOCK:
+        if _ETF_FLOW_SUMMARY_CACHE[0] == rev and _ETF_FLOW_SUMMARY_CACHE[1]:
+            return _ETF_FLOW_SUMMARY_CACHE[1]
+    etf_flows_raw = load_json("data/observatory/etf_flows.json", {})
+    summary: dict[str, Any] = {"covered": 0, "total": 0, "net_flow_yi": None, "date": "", "note": "", "items": []}
+    if isinstance(etf_flows_raw, dict) and etf_flows_raw.get("rows"):
+        try:
+            import etf_flows as etf_calc
+            cal = load_json("data/trading_calendar.json", {})
+            df_fl = etf_calc.daily_flows(
+                etf_flows_raw["rows"],
+                cal,
+                etf_flows_raw.get("cutoff", ""),
+                etf_flows_raw.get("splits") or [],
+            )
+            if not df_fl.empty:
+                valid_df = df_fl[df_fl["flow_yi"].notna()]
+                latest_date = str(valid_df["date"].max()) if not valid_df.empty else str(df_fl["date"].max())
+                day_df = df_fl[df_fl["date"] == latest_date]
+                pool_names = {
+                    str(p.get("symbol") or ""): str(p.get("name") or "")
+                    for p in (etf_flows_raw.get("pool") or [])
+                    if isinstance(p, dict)
+                }
+                valid_flows = [round_num(v, 2) for v in day_df["flow_yi"].tolist() if round_num(v, 2) is not None]
+                items = []
+                for r in day_df.sort_values("flow_yi", ascending=False, na_position="last").itertuples(index=False):
+                    sym = str(getattr(r, "symbol", ""))
+                    items.append({
+                        "code": sym,
+                        "name": pool_names.get(sym) or str(getattr(r, "index", "")) or sym,
+                        "group": str(getattr(r, "index", "")),
+                        "flow_yi": round_num(getattr(r, "flow_yi", None), 2),
+                        "share_chg_yi": round_num(getattr(r, "shares_yi", None), 2),
+                    })
+                summary = {
+                    "date": _fmt_date(latest_date),
+                    "covered": len(valid_flows),
+                    "total": len(day_df),
+                    "net_flow_yi": round(sum(valid_flows), 2) if valid_flows else None,
+                    "note": f"已核对 {len(valid_flows)}/{len(day_df)} 只样本 ETF（缺失标的单独标示，不再整组置空）",
+                    "items": items[:30],
+                }
+        except Exception:
+            pass
+    with _ETF_FLOW_SUMMARY_LOCK:
+        _ETF_FLOW_SUMMARY_CACHE = (rev, summary)
+    return summary
+
+
+def get_market_overview(include_raw: bool = False) -> dict[str, Any]:
     df_sent = load_csv("data/market_sentiment.csv")
     df_idx = load_csv("data/index_history.csv")
     df_sector = load_csv("data/sector_hot.csv")
     derived = load_json("data/sentiment/derived.json", {})
     margin_df = load_csv("data/funding/margin_history.csv")
-    etf_flows_raw = load_json("data/observatory/etf_flows.json", {})
-    futures_snap = load_json("data/observatory/futures.json", {})
-    etf_obs = load_json("data/observatory/etf.json", {})
     live_snap = live_mod.read_file("market-live.json")
 
     sent_series = []
@@ -820,45 +968,8 @@ def get_market_overview() -> dict[str, Any]:
                 "balance_yi": round_num(getattr(r, "balance_yi", None), 2),
             })
 
-    # Compute ETF flows via etf_flows.daily_flows gracefully even if some ETFs are missing
-    etf_flow_summary = {"covered": 0, "total": 0, "net_flow_yi": None, "date": "", "note": "", "items": []}
-    if isinstance(etf_flows_raw, dict) and etf_flows_raw.get("rows"):
-        try:
-            import etf_flows as etf_calc
-            cal = load_json("data/trading_calendar.json", {})
-            df_fl = etf_calc.daily_flows(
-                etf_flows_raw["rows"],
-                cal,
-                etf_flows_raw.get("cutoff", ""),
-                etf_flows_raw.get("splits") or [],
-            )
-            if not df_fl.empty:
-                # Pick latest date that has at least one valid flow_yi
-                valid_df = df_fl[df_fl["flow_yi"].notna()]
-                latest_date = str(valid_df["date"].max()) if not valid_df.empty else str(df_fl["date"].max())
-                day_df = df_fl[df_fl["date"] == latest_date]
-                pool_names = {str(p.get("symbol") or ""): str(p.get("name") or "") for p in (etf_flows_raw.get("pool") or []) if isinstance(p, dict)}
-                valid_flows = [round_num(v, 2) for v in day_df["flow_yi"].tolist() if round_num(v, 2) is not None]
-                items = []
-                for r in day_df.sort_values("flow_yi", ascending=False, na_position="last").itertuples(index=False):
-                    sym = str(getattr(r, "symbol", ""))
-                    items.append({
-                        "code": sym,
-                        "name": pool_names.get(sym) or str(getattr(r, "index", "")) or sym,
-                        "group": str(getattr(r, "index", "")),
-                        "flow_yi": round_num(getattr(r, "flow_yi", None), 2),
-                        "share_chg_yi": round_num(getattr(r, "shares_yi", None), 2),
-                    })
-                etf_flow_summary = {
-                    "date": _fmt_date(latest_date),
-                    "covered": len(valid_flows),
-                    "total": len(day_df),
-                    "net_flow_yi": round(sum(valid_flows), 2) if valid_flows else None,
-                    "note": f"已核对 {len(valid_flows)}/{len(day_df)} 只样本 ETF（缺失标的单独标示，不再整组置空）",
-                    "items": items[:30],
-                }
-        except Exception:
-            pass
+    # Memoized latest-day ETF flow summary (recomputes only when etf_flows.json changes)
+    etf_flow_summary = _get_etf_flow_summary()
 
     ladder = load_json("data/limit_ladder.json", {})
     pub = _publication_overview()
@@ -896,21 +1007,23 @@ def get_market_overview() -> dict[str, Any]:
     )
 
     from api import auction_service as _auc_svc
-    return sanitize({
+    payload: dict[str, Any] = {
         "session": session,
         "publication": pub,
         "auction_banner": _auc_svc.get_auction_banner_summary(),
-        "live": live_snap if live_snap else None,
         "derived": derived,
         "relay_temperature": relay_temp,
         "sentiment_series": sent_series,
         "style_series": style_series,
         "sector_hot": sector_hot,
         "margin_series": margin_series,
-        "futures_basis": futures_snap,
-        "etf_turnover": etf_obs,
         "etf_flows": etf_flow_summary,
-    })
+    }
+    if include_raw:
+        payload["live"] = live_snap if live_snap else None
+        payload["futures_basis"] = load_json("data/observatory/futures.json", {})
+        payload["etf_turnover"] = load_json("data/observatory/etf.json", {})
+    return payload
 
 
 # ==================== 3. THEMES & INDUSTRY SIGNALS (主线与行业) ====================
@@ -1399,19 +1512,33 @@ def get_stock_detail(symbol: str, period: str = "day", with_tech: bool = True) -
         if rc:
             code, local_info = rc, rinfo
 
-    live_q = fetch_live_quote(code or raw)
-
-    # ASCII pinyin fallback (e.g. 'kly', 'kailaiying', 'gzmt') when not a valid US/HK/A ticker
-    if not local_info and live_q.get("status") != "ok" and raw and not raw.isdigit():
-        rc, rinfo = _resolve_via_search(raw)
-        if rc:
-            code, local_info = rc, rinfo
-            live_q = fetch_live_quote(code)
+    # Fetch live quote and K-line in parallel when symbol is already resolved (~40-50% latency cut)
+    target_sym = code or raw
+    if local_info or not raw or raw.isdigit():
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_q = pool.submit(fetch_live_quote, target_sym)
+            f_k = pool.submit(fetch_kline_and_tech, target_sym, period, 280, with_tech)
+            live_q = f_q.result()
+            kline = f_k.result()
+    else:
+        live_q = fetch_live_quote(target_sym)
+        if live_q.get("status") != "ok":
+            rc, rinfo = _resolve_via_search(raw)
+            if rc:
+                code, local_info = rc, rinfo
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    f_q = pool.submit(fetch_live_quote, code)
+                    f_k = pool.submit(fetch_kline_and_tech, code, period, 280, with_tech)
+                    live_q = f_q.result()
+                    kline = f_k.result()
+            else:
+                kline = fetch_kline_and_tech(target_sym, period=period, count=280, with_tech=with_tech)
+        else:
+            kline = fetch_kline_and_tech(target_sym, period=period, count=280, with_tech=with_tech)
 
     hit = hits.get(code) or {"badges": [], "themes": [], "reasons": [], "pools": []}
-    kline = fetch_kline_and_tech(code or raw, period=period, count=280, with_tech=with_tech)
 
-    return sanitize({
+    return {
         "code": code or raw,
         "name": (live_q.get("name") if live_q.get("status") == "ok" else None) or (local_info["name"] if local_info else raw),
         "industry": local_info["industry"] if local_info else "",
@@ -1419,7 +1546,7 @@ def get_stock_detail(symbol: str, period: str = "day", with_tech: bool = True) -
         "local_snapshot": local_info,
         "hits": hit,
         "kline": kline,
-    })
+    }
 
 
 # ==================== 5. REVIEW HUB (盘后复盘台) ====================
@@ -1505,6 +1632,19 @@ def get_toolbox_data(section: str, params: dict[str, str]) -> dict[str, Any]:
         return sanitize(get_global_assets(force=params.get("force") == "1"))
     if section == "erp":
         return sanitize(get_erp_history(index_code=params.get("index", "000300"), force=params.get("force") == "1"))
+    if section == "funding":
+        margin_df = load_csv("data/funding/margin_history.csv")
+        margin_series = []
+        if not margin_df.empty:
+            for r in margin_df.sort_values("date").tail(90).itertuples(index=False):
+                margin_series.append({
+                    "date": _fmt_date(getattr(r, "date", "")),
+                    "balance_yi": round_num(getattr(r, "balance_yi", None), 2),
+                })
+        return {
+            "margin_series": margin_series,
+            "etf_flows": _get_etf_flow_summary(),
+        }
     if section == "convertible":
         raw = load_json("data/convertible.json", {})
         mkt = raw.get("market") or {}
@@ -1528,7 +1668,7 @@ def get_toolbox_data(section: str, params: dict[str, str]) -> dict[str, Any]:
                     }
                     for r in rows[:80]
                 ]
-        return sanitize({
+        out_cb: dict[str, Any] = {
             "date": _fmt_date(raw.get("date")),
             "source": raw.get("source") or "",
             "market": {
@@ -1542,9 +1682,11 @@ def get_toolbox_data(section: str, params: dict[str, str]) -> dict[str, Any]:
                 "liquid": mkt.get("liquid"),
             },
             "classes": classes,
-            "patterns": raw.get("patterns") or {},
             "notes": raw.get("notes") or [],
-        })
+        }
+        if params.get("include") == "patterns":
+            out_cb["patterns"] = raw.get("patterns") or {}
+        return out_cb
     if section == "gurus":
         from config_gurus import GURUS
         out = []

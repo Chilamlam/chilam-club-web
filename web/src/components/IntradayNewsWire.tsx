@@ -57,7 +57,7 @@ function fmtShortTime(raw: string): string {
   return s
 }
 
-export function useIntradayNews(isLive: boolean, autoRefresh: boolean) {
+export function useIntradayNews(isLive: boolean, autoRefresh: boolean, enabled: boolean = true) {
   const [items, setItems] = useState<FastNewsItem[]>([])
   const [loading, setLoading] = useState(false)
   const [fetchedAt, setFetchedAt] = useState('')
@@ -98,10 +98,11 @@ export function useIntradayNews(isLive: boolean, autoRefresh: boolean) {
   }, [])
 
   useEffect(() => {
+    if (!enabled) return
     refresh(false, false)
-  }, [refresh])
+  }, [refresh, enabled])
 
-  useAutoRefresh(() => refresh(false, true), 30_000, isLive && autoRefresh)
+  useAutoRefresh(() => refresh(false, true), 30_000, enabled && isLive && autoRefresh, 'news')
 
   return { items, loading, fetchedAt, newIds, refresh }
 }

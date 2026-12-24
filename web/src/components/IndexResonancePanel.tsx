@@ -181,13 +181,16 @@ export function IndexResonancePanel({
   }, [selectedDate, dirFilter, indexFilter, levelFilter])
 
   useEffect(() => {
+    if (chartBranch !== 'broad') return
     loadChart(false, false)
-  }, [loadChart])
+  }, [loadChart, chartBranch])
 
   useAutoRefresh(
     () => {
       load(false, true)
-      loadChart(false, true)
+      if (chartBranch === 'broad') {
+        loadChart(false, true)
+      }
     },
     30_000,
     mode === 'intraday' && isLive && autoRefresh

@@ -82,7 +82,7 @@ export function ToolboxPage() {
     }
     if (tab === 'funding' && !market) {
       setLoading(true)
-      apiGet('/api/v2/market').then(setMarket).finally(() => setLoading(false))
+      apiGet('/api/v2/toolbox/funding').then(setMarket).finally(() => setLoading(false))
     }
     if (tab === 'convertible' && !conv) {
       setLoading(true)

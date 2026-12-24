@@ -22,7 +22,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Route
 
-from api import agent_auth, agent_core, agent_onboarding, auth_web, store
+from api import agent_auth, agent_core, agent_onboarding, auth_web, fast_json, store
 
 SERVER_NAME = "chilam-club-agent"
 SERVER_VERSION = "0.1.0"
@@ -36,8 +36,13 @@ def _check_agent_auth(request: Request, *, consume_quota: bool = False) -> JSONR
     return err
 
 
-def _json_resp(payload: Any, status_code: int = 200) -> JSONResponse:
-    return JSONResponse(store.sanitize(payload), status_code=status_code, headers={"Cache-Control": "no-store"})
+def _json_resp(payload: Any, status_code: int = 200) -> Response:
+    return Response(
+        content=fast_json.dumps_bytes(payload),
+        status_code=status_code,
+        media_type="application/json",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 # ==================== MCP Resources & Prompts ====================
@@ -261,7 +266,7 @@ def _build_mcp_prompt(name: str, args: dict[str, Any]) -> dict[str, Any]:
 # ==================== MCP Streamable HTTP Endpoint ====================
 
 def _rpc_result(req_id: Any, result: Any) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": req_id, "result": store.sanitize(result)}
+    return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
 
 def _rpc_error(req_id: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
@@ -339,7 +344,7 @@ async def _handle_single_rpc(msg: dict[str, Any], base_url: str, ctx: dict[str, 
                 channel="mcp", tool=name, ctx=ctx, elapsed_ms=(time.monotonic() - t0) * 1000.0,
                 ok=True, result=result, args=arguments,
             )
-            text = json.dumps(result, ensure_ascii=False)
+            text = fast_json.dumps_str(result)
             return _rpc_result(req_id, {
                 "content": [{"type": "text", "text": text}],
                 "structuredContent": result,
@@ -385,7 +390,7 @@ async def _handle_single_rpc(msg: dict[str, Any], base_url: str, ctx: dict[str, 
 async def endpoint_mcp(request: Request) -> Response:
     base_url = str(request.base_url).rstrip("/")
     if request.method == "GET":
-        auth_err = _check_agent_auth(request, consume_quota=False)
+        auth_err = await asyncio.to_thread(_check_agent_auth, request, consume_quota=False)
         if auth_err:
             return auth_err
         return _json_resp({
@@ -415,7 +420,7 @@ async def endpoint_mcp(request: Request) -> Response:
     elif isinstance(body, list) and any(isinstance(x, dict) and x.get("method") in ("tools/call", "resources/read") for x in body):
         calls_data = True
 
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=calls_data)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=calls_data)
     if auth_err:
         return auth_err
 
@@ -482,7 +487,7 @@ def endpoint_agent_tools_schema(request: Request) -> JSONResponse:
 
 
 async def endpoint_agent_call_tool(request: Request) -> JSONResponse:
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if auth_err:
         return auth_err
     name = request.path_params["tool_name"]
@@ -526,7 +531,7 @@ async def endpoint_agent_call_tool(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_market_regime(request: Request) -> JSONResponse:
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if auth_err:
         return auth_err
     td = request.query_params.get("date") or request.query_params.get("trade_date")
@@ -538,7 +543,7 @@ async def endpoint_rest_market_regime(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_themes_pools(request: Request) -> JSONResponse:
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if auth_err:
         return auth_err
     td = request.query_params.get("date") or request.query_params.get("trade_date")
@@ -552,7 +557,7 @@ async def endpoint_rest_themes_pools(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_abnormal(request: Request) -> JSONResponse:
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if auth_err:
         return auth_err
     sym = request.query_params.get("symbol")
@@ -568,7 +573,7 @@ async def endpoint_rest_abnormal(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_stock_dossier(request: Request) -> JSONResponse:
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if auth_err:
         return auth_err
     sym = request.path_params["symbol"]
@@ -582,7 +587,7 @@ async def endpoint_rest_stock_dossier(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_event_study(request: Request) -> JSONResponse:
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if auth_err:
         return auth_err
     try:
@@ -598,7 +603,7 @@ async def endpoint_rest_event_study(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_methodology(request: Request) -> JSONResponse:
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if auth_err:
         return auth_err
     tier = (ctx or {}).get("tier") or "guest"
@@ -639,7 +644,7 @@ async def endpoint_rest_methodology(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_intraday_watch(request: Request) -> JSONResponse:
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if auth_err:
         return auth_err
     if request.method == "POST":
@@ -681,7 +686,7 @@ async def endpoint_web_agent_status(request: Request) -> JSONResponse:
     base_url = str(request.base_url).rstrip("/")
     user = auth_web.current_user(request)
     if not user:
-        ctx, _ = agent_auth.authorize_agent_request(request, consume_quota=False)
+        ctx, _ = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=False)
         q_key = (ctx or {}).get("quota_key") or "guest:anon"
         return _json_resp({
             "logged_in": False,
@@ -743,7 +748,7 @@ async def endpoint_web_agent_revoke_key(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_news_catalysts(request: Request) -> JSONResponse:
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if auth_err:
         return auth_err
     qp = request.query_params
@@ -763,7 +768,7 @@ async def endpoint_rest_news_catalysts(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_fundamental(request: Request) -> JSONResponse:
-    ctx, auth_err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, auth_err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if auth_err:
         return auth_err
     qp = request.query_params
@@ -781,7 +786,7 @@ async def endpoint_rest_fundamental(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_workflow(request: Request) -> JSONResponse:
-    ctx, err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if err:
         return err
     try:
@@ -797,7 +802,7 @@ async def endpoint_rest_workflow(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_institution_radar(request: Request) -> JSONResponse:
-    ctx, err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if err:
         return err
     qp = request.query_params
@@ -812,7 +817,7 @@ async def endpoint_rest_institution_radar(request: Request) -> JSONResponse:
 
 
 async def endpoint_rest_convertible(request: Request) -> JSONResponse:
-    ctx, err = agent_auth.authorize_agent_request(request, consume_quota=True)
+    ctx, err = await asyncio.to_thread(agent_auth.authorize_agent_request, request, consume_quota=True)
     if err:
         return err
     qp = request.query_params

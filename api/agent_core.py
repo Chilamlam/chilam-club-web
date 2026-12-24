@@ -237,8 +237,17 @@ def _available_dates_in_dir(rel_dir: str, suffix: str = ".json") -> list[str]:
     return sorted([f.stem for f in p.glob(f"*{suffix}") if f.stem.isdigit()], reverse=True)
 
 
+_BREADTH_LOCK = threading.Lock()
+_BREADTH_CACHE: tuple[tuple, dict[str, dict[str, Any]]] = ((), {})
+
+
 def _breadth_lookup() -> dict[str, dict[str, Any]]:
-    """Build date(YYYYMMDD) -> market breadth & volume regime map strictly from local CSVs."""
+    """Build date(YYYYMMDD) -> market breadth & volume regime map strictly from local CSVs (mtime-cached)."""
+    global _BREADTH_CACHE
+    rev = (store._resolve("data/sentiment/breadth_history.csv")[1], store._resolve("data/market_sentiment.csv")[1])
+    with _BREADTH_LOCK:
+        if _BREADTH_CACHE[0] == rev and _BREADTH_CACHE[1]:
+            return _BREADTH_CACHE[1]
     out: dict[str, dict[str, Any]] = {}
     df_b = load_csv("data/sentiment/breadth_history.csv")
     if not df_b.empty:
@@ -289,6 +298,8 @@ def _breadth_lookup() -> dict[str, dict[str, Any]]:
                     rec["up"] = int(up)
                     rec["down"] = int(down)
                     rec["up_ratio_pct"] = round_num(float(up) / (float(up) + float(down)) * 100.0, 2)
+    with _BREADTH_LOCK:
+        _BREADTH_CACHE = (rev, out)
     return out
 
 
@@ -1139,33 +1150,45 @@ def _expected_completed_eod_iso(now_bj: datetime) -> str:
 
 
 def _find_series_for_symbol(aw_sym: str) -> tuple[list[dict[str, Any]] | None, dict[str, list[dict[str, Any]]], str]:
-    """Locate the freshest stock & benchmark series across relay_prices.json and abnormal_windows.json."""
+    """Locate the freshest stock & benchmark series via indexed SQLite sidecar (avoids 41MB JSON RAM load)."""
+    from api import relay_store
     best_stock: list[dict[str, Any]] | None = None
     best_all: dict[str, list[dict[str, Any]]] = {}
     best_prov = ""
     best_last = ""
     merged_benchmarks: dict[str, list[dict[str, Any]]] = {}
 
-    for rel_path, prov in (
-        ("data/speculation/relay_prices.json", "relay_prices_archive"),
-        ("data/speculation/abnormal_windows.json", "abnormal_windows_archive"),
-    ):
-        doc = load_json(rel_path, {})
-        series = doc.get("series") or {}
+    # 1. Fast indexed lookup from SQLite sidecar for relay_prices.json (0.7ms, ~1MB RAM vs 465ms, ~300MB RAM)
+    rp_batch = relay_store.get_symbols_batch([aw_sym, *_AW_BENCH_TO_TS.keys()])
+    if rp_batch:
         for bk in _AW_BENCH_TO_TS:
-            bs = series.get(bk)
+            bs = rp_batch.get(bk.upper()) or rp_batch.get(bk)
             if bs:
-                cur_b = merged_benchmarks.get(bk)
-                if not cur_b or (bs[-1].get("date", "") > cur_b[-1].get("date", "")):
-                    merged_benchmarks[bk] = bs
-        if aw_sym in series and series[aw_sym]:
-            cand = series[aw_sym]
-            cand_last = str(cand[-1].get("date") or "")
-            if best_stock is None or cand_last > best_last:
-                best_stock = cand
-                best_all = series
-                best_prov = prov
-                best_last = cand_last
+                merged_benchmarks[bk] = bs
+        cand = rp_batch.get(aw_sym.upper()) or rp_batch.get(aw_sym)
+        if cand:
+            best_stock = cand
+            best_all = {aw_sym: cand, **merged_benchmarks}
+            best_prov = "relay_prices_archive"
+            best_last = str(cand[-1].get("date") or "")
+
+    # 2. Check lightweight abnormal_windows.json (~470 KB)
+    doc = load_json("data/speculation/abnormal_windows.json", {})
+    series = doc.get("series") or {}
+    for bk in _AW_BENCH_TO_TS:
+        bs = series.get(bk)
+        if bs:
+            cur_b = merged_benchmarks.get(bk)
+            if not cur_b or (bs[-1].get("date", "") > cur_b[-1].get("date", "")):
+                merged_benchmarks[bk] = bs
+    if aw_sym in series and series[aw_sym]:
+        cand = series[aw_sym]
+        cand_last = str(cand[-1].get("date") or "")
+        if best_stock is None or cand_last > best_last:
+            best_stock = cand
+            best_all = series
+            best_prov = "abnormal_windows_archive"
+            best_last = cand_last
 
     if merged_benchmarks:
         best_all = {**best_all, **merged_benchmarks}

@@ -9,6 +9,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import re
+import threading
+import time
 import tomllib
 from typing import Any
 
@@ -196,28 +198,64 @@ def clear_auth_cookie(response: JSONResponse) -> JSONResponse:
     return response
 
 
-def build_user_profile(user_ctx: dict[str, Any]) -> dict[str, Any]:
-    uid = user_ctx["user_id"]
+_PROFILE_CACHE_LOCK = threading.Lock()
+_PROFILE_CACHE: dict[int, tuple[float, dict[str, Any]]] = {}
+_PROFILE_TTL_SEC = 60.0
+_ORIG_GET_WL = getattr(database, "get_user_watchlist", None)
+_ORIG_GET_WX = getattr(database, "get_user_wxpusher_uid", None)
+_ORIG_GET_VIP = getattr(database, "get_vip_status_detail", None)
+
+
+def invalidate_user_cache(user_id: int | None = None) -> None:
+    """Clear cached profile immediately on watchlist / wx / VIP / password mutations."""
+    with _PROFILE_CACHE_LOCK:
+        if user_id is None:
+            _PROFILE_CACHE.clear()
+        else:
+            _PROFILE_CACHE.pop(int(user_id), None)
+
+
+def build_user_profile(user_ctx: dict[str, Any], *, bypass_cache: bool = False) -> dict[str, Any]:
+    uid = int(user_ctx["user_id"])
+    sb_ready = is_supabase_configured()
+    now = time.monotonic()
+    unpatched = (
+        getattr(database, "get_user_watchlist", None) is _ORIG_GET_WL
+        and getattr(database, "get_user_wxpusher_uid", None) is _ORIG_GET_WX
+        and getattr(database, "get_vip_status_detail", None) is _ORIG_GET_VIP
+    )
+    if not bypass_cache and sb_ready and unpatched:
+        with _PROFILE_CACHE_LOCK:
+            hit = _PROFILE_CACHE.get(uid)
+            if hit and now < hit[0]:
+                # Keep caller's JWT-derived email/is_admin synchronized and return shallow copy
+                cached = dict(hit[1])
+                cached["email"] = user_ctx["email"]
+                cached["is_admin"] = user_ctx["is_admin"]
+                cached["watchlist"] = list(cached.get("watchlist") or [])
+                return cached
+
     vip_detail = {}
     watchlist: list[str] = []
     wx_uid = ""
-    if is_supabase_configured():
+    if sb_ready:
         try:
             vip_detail = database.get_vip_status_detail(uid) or {}
         except Exception:
             vip_detail = {}
         try:
-            watchlist = database.get_user_watchlist(uid) or []
+            if unpatched and hasattr(database, "get_user_account_fields"):
+                watchlist, wx_uid = database.get_user_account_fields(uid)
+            else:
+                watchlist = database.get_user_watchlist(uid) or []
+                wx_uid = database.get_user_wxpusher_uid(uid) or ""
         except Exception:
             watchlist = []
-        try:
-            wx_uid = database.get_user_wxpusher_uid(uid) or ""
-        except Exception:
             wx_uid = ""
     is_vip = bool(vip_detail.get("is_active") or vip_detail.get("is_vip") or user_ctx["is_admin"])
     plan_name = str(vip_detail.get("plan_name") or "")
     vip_tier = "pro" if user_ctx["is_admin"] else (auth.get_plan_tier(plan_name) if is_vip else "free")
-    return {
+    profile = {
         "logged_in": True,
         "user_id": uid,
         "email": user_ctx["email"],
@@ -230,8 +268,20 @@ def build_user_profile(user_ctx: dict[str, Any]) -> dict[str, Any]:
         "wx_bound": bool(wx_uid),
         "wx_uid_tail": str(wx_uid)[-6:] if wx_uid else "",
         "watchlist": watchlist,
-        "supabase_ready": is_supabase_configured(),
+        "supabase_ready": sb_ready,
     }
+    if sb_ready:
+        with _PROFILE_CACHE_LOCK:
+            if len(_PROFILE_CACHE) > 2048:
+                # Evict expired entries first, then oldest quarter (never clear all)
+                expired = [k for k, (exp, _) in _PROFILE_CACHE.items() if exp <= now]
+                for k in expired:
+                    _PROFILE_CACHE.pop(k, None)
+                if len(_PROFILE_CACHE) > 2048:
+                    for k, _ in sorted(_PROFILE_CACHE.items(), key=lambda kv: kv[1][0])[:512]:
+                        _PROFILE_CACHE.pop(k, None)
+            _PROFILE_CACHE[uid] = (now + _PROFILE_TTL_SEC, dict(profile))
+    return profile
 
 
 def validate_email(email: str) -> bool:
@@ -304,4 +354,5 @@ def handle_change_password(
         database.invalidate_reset_codes(int(row["id"]))
     except Exception:
         pass
+    invalidate_user_cache(int(row["id"]))
     return True, "密码修改成功！下次登录请使用新密码（当前会话保持登录）。"
