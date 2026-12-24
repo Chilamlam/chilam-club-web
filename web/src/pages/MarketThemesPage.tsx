@@ -258,6 +258,7 @@ export function MarketThemesPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight">盘面与主线</h1>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">整合催化挖掘、每日及历史板块资金流向、市场情绪、主线轮动与涨停归因、申万行业低位高热信号与概念交集。</p>
+          <p className="text-[11px] text-[var(--text-faint)] mt-0.5">更新节奏：板块资金流与盘面广度盘中 30s 实时 · 情绪周期 / 10 日轮动 / 申万行业信号交易日 18:37 起收盘更新 · 涨停归因次晨 07:17 补校</p>
         </div>
 
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">

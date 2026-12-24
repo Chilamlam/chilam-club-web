@@ -791,7 +791,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <Search className="w-4 h-4 shrink-0" />
             <span className="truncate sm:hidden">搜股票 / 板块 / 快讯</span>
             <span className="truncate hidden sm:inline">智能搜索：股票 / 行业板块 / 概念 / 7×24 快讯（如 gzmt / 固态电池 / 央行）</span>
-            <kbd className="hidden md:inline-block ml-auto px-2 py-0.5 text-[11px] font-mono rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-faint)]">
+            <kbd className="hidden md:inline-block ml-auto px-2 py-0.5 text-[11px] font-mono rounded bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-faint)] whitespace-nowrap shrink-0">
               Ctrl K
             </kbd>
           </button>
@@ -869,8 +869,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Main Content — Fluid Full-Width Terminal Layout (no dead desktop margins!) */}
-        <main className="flex-1 w-full px-3 sm:px-6 xl:px-8 py-5 pb-24 lg:pb-10">
-          {children}
+        <main className="flex-1 w-full px-3 sm:px-6 xl:px-8 py-5 pb-24 lg:pb-8 flex flex-col">
+          <div className="flex-1">{children}</div>
+          <footer className="mt-8 pt-3.5 border-t border-[var(--border-subtle)]/70 text-[11px] text-[var(--text-muted)] leading-relaxed flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <span>
+              <strong className="font-semibold text-[var(--text-secondary)]">全站数据更新节奏（北京时间）：</strong>
+              盘中行情 / 脉冲 / 资金 / 快讯 / 期权 10–30s 实时 · 集合竞价 09:25 定格 · 收盘全量（市场形象 / 风格因子 / 龙虎榜 / RPS / 突破 / 行业信号 / 复盘摘要）交易日 18:37 起更新（约 19:00 就绪） · 融资余额与 ETF 份额按交易所次日披露为准
+            </span>
+          </footer>
         </main>
       </div>
 

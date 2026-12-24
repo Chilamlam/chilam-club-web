@@ -279,10 +279,11 @@ export function MarketPortraitView({
               {embedded ? '盘后市场形象与共识定调' : '市场形象与共识推演'}
             </h1>
             <span className="text-xs text-[var(--text-muted)] tabular-nums">
-              快照日期 {fmtDateCN(data?.date)}
+              收盘快照 <strong className="text-[var(--text-secondary)]">{fmtDateCN(data?.date)}</strong>
+              <span className="ml-1 text-[11px] text-[var(--text-faint)]">（交易日 18:37 起更新，盘中展示上一完整交易日结构）</span>
               {t?.amount_yi != null && (
                 <>
-                  {' '}· 两市成交 <strong className="text-[var(--text-primary)]">{fmtYi(t.amount_yi, 0)}</strong>
+                  {' '}· {t?.is_live ? '盘中实时' : '两市'}成交 <strong className="text-[var(--text-primary)]">{fmtYi(t.amount_yi, 0)}</strong>
                 </>
               )}
               {t?.up_ratio != null && (
@@ -412,6 +413,9 @@ export function MarketPortraitView({
             </div>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
               融合 19 只官方风格指数、16 只申万风格指数与 6 大零前视偏差量化多空因子，区分 20 日主方向、近 5 日拐点与历史分位。
+              <span className="ml-2 text-[11px] text-[var(--text-faint)] tabular-nums">
+                更新口径：风格/因子 {fmtDateCN(data?.source_dates?.style_factors)} · 全市场宽表 {fmtDateCN(data?.source_dates?.screener)}（交易日 18:37 收盘日更）
+              </span>
             </p>
           </div>
 
@@ -703,6 +707,9 @@ export function MarketPortraitView({
             </div>
             <p className="text-xs text-[var(--text-muted)] mt-0.5">
               以 124 个申万二级行业近 250 日成交占比分位刻画拥挤度，叠加行业 ETF 申赎与行业融资余额变动。
+              <span className="ml-2 text-[11px] text-[var(--text-faint)] tabular-nums">
+                申万行业 {fmtDateCN(consensus.date)}（18:37 日更） · 行业 ETF / 融资明细按交易所次日早间披露
+              </span>
             </p>
           </div>
           <Link to="/market?tab=industry" className="text-xs font-semibold text-[var(--accent)] hover:underline">
@@ -838,7 +845,7 @@ export function MarketPortraitView({
           <div className="card-subtle p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs sm:text-sm font-bold">20 只行业 ETF 近 5 日份额申赎（真实被动配置流向）</div>
-              <span className="text-[11px] text-[var(--text-muted)]">{fmtDateCN(sectorEtf.date)}</span>
+              <span className="text-[11px] text-[var(--text-muted)] tabular-nums">截至 {fmtDateCN(sectorEtf.date)} · 交易所 T+1 披露</span>
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs tabular-nums">
               <div className="space-y-1.5">
@@ -865,7 +872,7 @@ export function MarketPortraitView({
           <div className="card-subtle p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="text-xs sm:text-sm font-bold">行业融资余额近 {marginChg.window_days || 5} 日变动（杠杆资金共识）</div>
-              <span className="text-[11px] text-[var(--text-muted)]">{fmtDateCN(marginChg.date)}</span>
+              <span className="text-[11px] text-[var(--text-muted)] tabular-nums">截至 {fmtDateCN(marginChg.date)} · 交易所 T+1 披露</span>
             </div>
             <div className="grid grid-cols-2 gap-3 text-xs tabular-nums">
               <div className="space-y-1.5">
@@ -939,7 +946,7 @@ export function MarketPortraitView({
                   <Users className="w-4 h-4 text-[var(--accent)]" />
                   龙虎榜公开席位近 25 日净买卖（机构专用 vs 沪深股通）
                 </div>
-                <span className="text-[11px] text-[var(--text-muted)]">截至 {fmtDateCN(lhb.date)}</span>
+                <span className="text-[11px] text-[var(--text-muted)] tabular-nums">截至 {fmtDateCN(lhb.date)} · 交易所 17:30 后披露 / 18:37 入库</span>
               </div>
               {lhbChartOption && <EChart option={lhbChartOption} height={200} />}
             </div>
@@ -997,6 +1004,9 @@ export function MarketPortraitView({
               强和弱不是绝对涨跌，而是价格动作相对于大盘环境（当日中位{' '}
               <strong className={pctColorClass(anchors.market_median_pct)}>{fmtPct(anchors.market_median_pct)}</strong>
               ）、所属行业、20 日位置与成交量价的意义。点击标的查看详情与分时。
+              <span className="ml-2 text-[11px] text-[var(--text-faint)] tabular-nums">
+                快照口径：{fmtDateCN(data?.source_dates?.screener)} 收盘（18:37 日更）
+              </span>
             </p>
           </div>
         </div>

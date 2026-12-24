@@ -220,6 +220,7 @@ export function StocksPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight">选股与诊股</h1>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">短线连板梯队、异动窗口、RPS/新高/ETF 趋势筛选与全市场 K 线缠论技术分析一站打通。</p>
+          <p className="text-[11px] text-[var(--text-faint)] mt-0.5">更新节奏：连板梯队 / 盘中价格 30s 实时刷新 · 条件选股宽表 / RPS / 新高突破 / 战法池为交易日 18:37 收盘日更（盘中自动叠加实时价）</p>
         </div>
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
           {([

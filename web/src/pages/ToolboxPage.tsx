@@ -176,6 +176,7 @@ export function ToolboxPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight">扩展工具箱</h1>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">7×24 快讯、全球资产与 ERP 估值、两融与 ETF 申赎、可转债、指数与 ETF 期权链、13F 持仓与黄金分割工具。</p>
+          <p className="text-[11px] text-[var(--text-faint)] mt-0.5">更新节奏：快讯 / 期权链 / 外盘实时刷新 · 融资余额与 ETF 份额以交易所次日披露为准 · 13F 大师持仓按季度官方披露</p>
         </div>
 
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">

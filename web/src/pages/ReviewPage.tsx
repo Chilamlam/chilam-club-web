@@ -147,6 +147,7 @@ export function ReviewPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight">盘后复盘台</h1>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">每天 10 分钟标准化复盘：先看市场形象定调 → 读收盘摘要 → 核对法则与次日池 → 填答卷留记录 → 回看策略透明战绩。</p>
+          <p className="text-[11px] text-[var(--text-faint)] mt-0.5">更新节奏：交易日 18:37 起全量生成（约 19:00 前就绪），盘前与盘中默认展示上一完整交易日收盘数据</p>
         </div>
 
         <div className="flex flex-wrap gap-1 p-1 rounded-xl bg-[var(--bg-muted)] border border-[var(--border-subtle)]">
