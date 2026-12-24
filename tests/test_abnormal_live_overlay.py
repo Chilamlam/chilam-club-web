@@ -226,6 +226,82 @@ class AbnormalLiveOverlayTests(unittest.TestCase):
         self.assertEqual(hot_by_code["000573.SZ"]["close"], 7.36)
         self.assertEqual(hot_by_code["000573.SZ"]["pct_chg"], 9.04)
 
+    def test_sse_vs_szse_independent_reset_after_10d_trigger(self):
+        # Build a 20-day series that triggers 10d-100% on day 12, then keeps drifting higher.
+        # SZSE resets both 10d and 30d; SSE resets 10d but preserves the 30d rolling base!
+        closes = [
+            10.0, 10.0, 10.0, 10.0, 11.0,
+            12.1, 13.31, 14.64, 16.10, 17.71,
+            19.48, 21.43,  # idx 11: +114.3% vs 10.0 -> triggers 10d-100%
+            22.00, 22.50, 23.00, 23.50, 24.00,
+        ]
+        rows = []
+        for i, c in enumerate(closes):
+            pc = closes[i - 1] if i > 0 else c
+            rows.append({
+                "date": f"202612{i + 1:02d}",
+                "close": c,
+                "pre_close": pc,
+                "pct_chg": round((c / pc - 1.0) * 100.0, 2) if i > 0 else 0.0,
+                "adj_close": c,
+                "index": 1000.0,
+            })
+
+        sh_res = scanner._eval_stock_series(rows, scanner.board_rules("600100.SH", "测试沪"), "20261201")
+        sz_res = scanner._eval_stock_series(rows, scanner.board_rules("000100.SZ", "测试深"), "20261201")
+        self.assertIsNotNone(sh_res)
+        self.assertIsNotNone(sz_res)
+        # 10d dev after reset is similar (~12%), but SSE 30d dev keeps base=10.0 (+140%), while SZSE reset to 21.43 (~12%)
+        self.assertGreater(sh_res["dev_30d"], 130.0)
+        self.assertLess(sz_res["dev_30d"], 25.0)
+        self.assertEqual(sh_res["_state"]["start_30d"], 1)
+        self.assertEqual(sz_res["_state"]["start_30d"], 12)
+
+    def test_sse_3d_ordinary_arithmetic_sum_vs_szse_compound(self):
+        # Two consecutive +9.8% days with flat index:
+        # - SZSE compound: 1.098^2 - 1 = +20.56% >= 20% -> 1 ordinary trigger
+        # - SSE arithmetic sum: 9.8% + 9.8% = +19.6% < 20% -> 0 ordinary triggers
+        closes = [10.0, 10.0, 10.0, 10.0, 10.0, 10.98, 12.06]
+        rows = []
+        for i, c in enumerate(closes):
+            pc = closes[i - 1] if i > 0 else c
+            rows.append({
+                "date": f"202612{i + 1:02d}",
+                "close": c,
+                "pre_close": pc,
+                "pct_chg": round((c / pc - 1.0) * 100.0, 2) if i > 0 else 0.0,
+                "adj_close": c,
+                "index": 1000.0,
+            })
+        sh_res = scanner._eval_stock_series(rows, scanner.board_rules("600200.SH", "测试沪"), "20261201")
+        sz_res = scanner._eval_stock_series(rows, scanner.board_rules("000200.SZ", "测试深"), "20261201")
+        self.assertEqual(sh_res["ord_cnt_10d"], 0)
+        self.assertEqual(sz_res["ord_cnt_10d"], 1)
+
+    def test_bypass_caps_at_3_plus_and_no_unnecessary_bypass_label(self):
+        # Mildly elevated stock (~35% 10d dev, far from 100% redline): should NOT emit "可涨7板 (+99.9%)"
+        closes = [10.0, 10.0, 10.0, 10.0, 10.5, 11.0, 11.5, 12.0, 12.5, 13.0, 13.5]
+        rows = []
+        for i, c in enumerate(closes):
+            pc = closes[i - 1] if i > 0 else c
+            rows.append({
+                "date": f"202612{i + 1:02d}",
+                "close": c,
+                "pre_close": pc,
+                "pct_chg": round((c / pc - 1.0) * 100.0, 2) if i > 0 else 0.0,
+                "adj_close": c,
+                "index": 1000.0,
+            })
+        rules = scanner.board_rules("002045.SZ", "国光测试")
+        ev = scanner._eval_stock_series(rows, rules, "20261201")
+        plan = scanner.compute_bypass_scenarios(rows, rules, ev["_state"])["0"]
+        self.assertFalse(plan["improved"])
+        self.assertIn("暂无需绕", plan["summary"])
+        self.assertNotIn("7板", plan["summary"])
+        self.assertNotIn("99.9%", plan["summary"])
+        for step in plan["steps"]:
+            self.assertLessEqual(step["max_boards"], 4)
+
 
 if __name__ == "__main__":
     unittest.main()

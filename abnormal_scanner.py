@@ -53,7 +53,8 @@ _TX_TO_BENCHMARK = {v: k for k, v in _BENCHMARK_TX_CODES.items()}
 RULES_NOTE = (
     "对照沪/深主板(10日100%/30日200%/10日4次20%异动)、"
     "创业板/科创板(10日100%/30日200%/10日3次30%异动)、"
-    "北交所(10日100%/30日200%/10日3次40%异动)客观公开规则推演；不构成监管认定或买卖建议。"
+    "北交所(10日100%/30日200%/10日3次40%异动)客观公开规则推演"
+    "（区分沪市3日逐日偏离累加与10日/30日独立重置、深市区间复利与同步清零）；不构成监管认定或买卖建议。"
 )
 
 LOOKBACK_DAYS = 45
@@ -66,23 +67,79 @@ _OVERLAY_MEMO: dict[str, Any] = {"key": None, "ts": 0.0, "has_fallback": False, 
 
 
 def board_rules(ts_code: str, name: str = "") -> dict[str, Any] | None:
-    """Return exchange rules for a stock, or None for ST/delisting/unsupported tickers."""
+    """Return exchange rules for a stock, or None for ST/delisting/unsupported tickers.
+
+    Exchange differences encoded here:
+    - SSE (沪主板 / 科创板):
+        * `ordinary_sum_mode=True`: 3-day ordinary deviation uses arithmetic sum of daily deviations.
+        * `reset_independent=True`: 10d-100%, 30d-200%, and 10d same-dir counts reset independently
+          on trigger (triggering 10d-100% does NOT wipe the rolling 30d-200% window).
+    - SZSE (深主板 / 创业板) & BSE (北交所):
+        * `ordinary_sum_mode=False`: 3d/10d/30d all use compound period return difference.
+        * `reset_independent=False`: triggering any severe abnormal resets 10d, 30d, and
+          ordinary-count windows together from the next session.
+    """
     up_name = (name or "").upper()
     if "ST" in up_name or up_name.startswith(("N", "C", "退")):
         return None
     c = str(ts_code or "").upper()
     if c.endswith(".SH"):
         if c.startswith(("600", "601", "603", "605")):
-            return {"board": "沪主板", "limit": 10.0, "ordinary": 20.0, "count": 4, "benchmark": "000002.SH"}
+            return {
+                "exchange": "SSE",
+                "board": "沪主板",
+                "limit": 10.0,
+                "ordinary": 20.0,
+                "count": 4,
+                "benchmark": "000002.SH",
+                "ordinary_sum_mode": True,
+                "reset_independent": True,
+            }
         if c.startswith(("688", "689")):
-            return {"board": "科创板", "limit": 20.0, "ordinary": 30.0, "count": 3, "benchmark": "000688.SH"}
+            return {
+                "exchange": "SSE",
+                "board": "科创板",
+                "limit": 20.0,
+                "ordinary": 30.0,
+                "count": 3,
+                "benchmark": "000688.SH",
+                "ordinary_sum_mode": True,
+                "reset_independent": True,
+            }
     elif c.endswith(".SZ"):
         if c.startswith(("000", "001", "002", "003")):
-            return {"board": "深主板", "limit": 10.0, "ordinary": 20.0, "count": 4, "benchmark": "399107.SZ"}
+            return {
+                "exchange": "SZSE",
+                "board": "深主板",
+                "limit": 10.0,
+                "ordinary": 20.0,
+                "count": 4,
+                "benchmark": "399107.SZ",
+                "ordinary_sum_mode": False,
+                "reset_independent": False,
+            }
         if c.startswith(("300", "301")):
-            return {"board": "创业板", "limit": 20.0, "ordinary": 30.0, "count": 3, "benchmark": "399102.SZ"}
+            return {
+                "exchange": "SZSE",
+                "board": "创业板",
+                "limit": 20.0,
+                "ordinary": 30.0,
+                "count": 3,
+                "benchmark": "399102.SZ",
+                "ordinary_sum_mode": False,
+                "reset_independent": False,
+            }
     elif c.endswith(".BJ"):
-        return {"board": "北交所", "limit": 30.0, "ordinary": 40.0, "count": 3, "benchmark": "899050.BJ"}
+        return {
+            "exchange": "BSE",
+            "board": "北交所",
+            "limit": 30.0,
+            "ordinary": 40.0,
+            "count": 3,
+            "benchmark": "899050.BJ",
+            "ordinary_sum_mode": False,
+            "reset_independent": False,
+        }
     return None
 
 
@@ -256,6 +313,177 @@ def _update_caches(pro, target_days: list[str]) -> tuple[pd.DataFrame, dict[str,
     return hist, idx_map
 
 
+def _daily_dev(rows: list[dict[str, Any]], k: int) -> float:
+    """Single-session deviation (%) on bar `k` vs `k-1` using ex-dividend adjusted close."""
+    s_ret = (rows[k]["adj_close"] / rows[k - 1]["adj_close"] - 1.0) * 100.0
+    i_ret = (rows[k]["index"] / rows[k - 1]["index"] - 1.0) * 100.0
+    return s_ret - i_ret
+
+
+def _max_dev_window(
+    rows: list[dict[str, Any]],
+    end: int,
+    length: int,
+    first: int,
+    *,
+    sum_mode: bool = False,
+) -> tuple[float, int]:
+    """Return (max_deviation_pct, base_idx) over eligible suffix windows up to `length`.
+
+    - `sum_mode=False`: compound period return diff `(adj[end]/adj[b]-1) - (idx[end]/idx[b]-1)`.
+    - `sum_mode=True` (SSE 3-day ordinary): arithmetic sum of daily deviations `sum_{k=s..end} dev[k]`.
+    """
+    start_lo = max(1, first, end - length + 1)
+    best_dev = -1e9
+    best_base = max(0, end - 1)
+    if sum_mode:
+        acc = 0.0
+        for s in range(end, start_lo - 1, -1):
+            acc += _daily_dev(rows, s)
+            if acc > best_dev:
+                best_dev = acc
+                best_base = s - 1
+        return best_dev, best_base
+
+    last_adj = rows[end]["adj_close"]
+    last_ix = rows[end]["index"]
+    for s in range(start_lo, end + 1):
+        b = s - 1
+        s_ret = (last_adj / rows[b]["adj_close"] - 1.0) * 100.0
+        i_ret = (last_ix / rows[b]["index"] - 1.0) * 100.0
+        dev = s_ret - i_ret
+        if dev > best_dev:
+            best_dev = dev
+            best_base = b
+    return best_dev, best_base
+
+
+def _min_dev_window(
+    rows: list[dict[str, Any]],
+    end: int,
+    length: int,
+    first: int,
+    *,
+    sum_mode: bool = False,
+) -> float:
+    start_lo = max(1, first, end - length + 1)
+    best_dev = 1e9
+    if sum_mode:
+        acc = 0.0
+        for s in range(end, start_lo - 1, -1):
+            acc += _daily_dev(rows, s)
+            if acc < best_dev:
+                best_dev = acc
+        return best_dev
+
+    last_adj = rows[end]["adj_close"]
+    last_ix = rows[end]["index"]
+    for s in range(start_lo, end + 1):
+        b = s - 1
+        s_ret = (last_adj / rows[b]["adj_close"] - 1.0) * 100.0
+        i_ret = (last_ix / rows[b]["index"] - 1.0) * 100.0
+        dev = s_ret - i_ret
+        if dev < best_dev:
+            best_dev = dev
+    return best_dev
+
+
+def _compute_boundary_common(
+    rows: list[dict[str, Any]],
+    end: int,
+    idx_target: float,
+    ref_row: dict[str, Any],
+    first3: int,
+    start_10d: int,
+    start_30d: int,
+    prior_ord_cnt: int,
+    rules: dict[str, Any],
+    *,
+    n0: int | None = None,
+) -> dict[str, Any]:
+    """Find the tightest (lowest price) serious trigger boundary on session `end`."""
+    ord_th = float(rules["ordinary"])
+    same_cnt = int(rules["count"])
+    ord_sum_mode = bool(rules.get("ordinary_sum_mode", False))
+    candidates: list[dict[str, Any]] = []
+    ratio_adj_to_raw = ref_row["close"] / ref_row["adj_close"]
+
+    def _fmt_base_date(b_idx: int) -> str:
+        if n0 is not None:
+            return _fmt_date(rows[b_idx]["date"]) if b_idx < n0 else f"模拟T+{b_idx - n0 + 1}"
+        return rows[b_idx]["date"]
+
+    def scan_compound(length: int, threshold: float, first: int, rule_label: str) -> None:
+        start_lo = max(1, first, end - length + 1)
+        if start_lo > end:
+            return
+        best_p = float("inf")
+        best_base = start_lo - 1
+        for s in range(start_lo, end + 1):
+            b = s - 1
+            idx_ret = idx_target / rows[b]["index"] - 1.0
+            req_adj = rows[b]["adj_close"] * (1.0 + threshold / 100.0 + idx_ret)
+            req_raw = req_adj * ratio_adj_to_raw
+            if req_raw < best_p:
+                best_p = req_raw
+                best_base = b
+        if math.isfinite(best_p) and best_p > 0:
+            tick = _round_price(best_p)
+            pct = (tick / ref_row["close"] - 1.0) * 100.0
+            candidates.append({
+                "rule": rule_label,
+                "threshold": threshold,
+                "trigger_price": tick,
+                "trigger_pct": round(pct, 2),
+                "base_date": _fmt_base_date(best_base),
+                "base_adj": rows[best_base]["adj_close"],
+                "base_idx": rows[best_base]["index"],
+            })
+
+    def scan_ord_sum(length: int, threshold: float, first: int, rule_label: str) -> None:
+        """SSE 3-day ordinary boundary via arithmetic sum of daily deviations."""
+        start_lo = max(1, first, end - length + 1)
+        if start_lo > end:
+            return
+        idx_day_ret = (idx_target / ref_row["index"] - 1.0) * 100.0
+        best_p = float("inf")
+        best_base = end - 1
+        prior_sum = 0.0
+        # Walk backwards from s = end down to start_lo
+        for s in range(end, start_lo - 1, -1):
+            if s < end:
+                prior_sum += _daily_dev(rows, s)
+            req_day_pct = threshold - prior_sum + idx_day_ret
+            req_raw = ref_row["close"] * (1.0 + req_day_pct / 100.0)
+            if req_raw < best_p:
+                best_p = req_raw
+                best_base = s - 1
+        if math.isfinite(best_p) and best_p > 0:
+            tick = _round_price(best_p)
+            pct = (tick / ref_row["close"] - 1.0) * 100.0
+            candidates.append({
+                "rule": rule_label,
+                "threshold": threshold,
+                "trigger_price": tick,
+                "trigger_pct": round(pct, 2),
+                "base_date": _fmt_base_date(best_base),
+                "base_adj": rows[best_base]["adj_close"],
+                "base_idx": rows[best_base]["index"],
+            })
+
+    scan_compound(10, 100.0, start_10d, "10日100%")
+    scan_compound(30, 200.0, start_30d, "30日200%")
+    if prior_ord_cnt >= same_cnt - 1:
+        if ord_sum_mode:
+            scan_ord_sum(3, ord_th, first3, f"同向异动({same_cnt}次)")
+        else:
+            scan_compound(3, ord_th, first3, f"同向异动({same_cnt}次)")
+
+    if not candidates:
+        return {}
+    return min(candidates, key=lambda x: x["trigger_price"])
+
+
 def _eval_stock_series(
     rows: list[dict[str, Any]],
     rules: dict[str, Any],
@@ -273,81 +501,13 @@ def _eval_stock_series(
     limit_pct = float(rules["limit"])
     ord_th = float(rules["ordinary"])
     same_cnt = int(rules["count"])
-
-    def max_dev_window(end: int, length: int, first: int) -> tuple[float, int]:
-        """Return (max_deviation_pct, base_idx) over eligible suffix windows up to `length`."""
-        last_adj = rows[end]["adj_close"]
-        last_ix = rows[end]["index"]
-        best_dev = -1e9
-        best_base = max(0, end - 1)
-        start_lo = max(1, first, end - length + 1)
-        for s in range(start_lo, end + 1):
-            b = s - 1
-            s_ret = (last_adj / rows[b]["adj_close"] - 1.0) * 100.0
-            i_ret = (last_ix / rows[b]["index"] - 1.0) * 100.0
-            dev = s_ret - i_ret
-            if dev > best_dev:
-                best_dev = dev
-                best_base = b
-        return best_dev, best_base
-
-    def min_dev_window(end: int, length: int, first: int) -> float:
-        last_adj = rows[end]["adj_close"]
-        last_ix = rows[end]["index"]
-        best_dev = 1e9
-        start_lo = max(1, first, end - length + 1)
-        for s in range(start_lo, end + 1):
-            b = s - 1
-            s_ret = (last_adj / rows[b]["adj_close"] - 1.0) * 100.0
-            i_ret = (last_ix / rows[b]["index"] - 1.0) * 100.0
-            dev = s_ret - i_ret
-            if dev < best_dev:
-                best_dev = dev
-        return best_dev
-
-    def compute_boundary(end: int, idx_target: float, ref_row: dict[str, Any], first3: int, first_s: int, prior_ord_cnt: int) -> dict[str, Any]:
-        """Find the tightest (lowest price) serious trigger boundary on session `end`."""
-        candidates: list[dict[str, Any]] = []
-        ratio_adj_to_raw = ref_row["close"] / ref_row["adj_close"]
-
-        def scan_rule(length: int, threshold: float, first: int, rule_label: str) -> None:
-            start_lo = max(1, first, end - length + 1)
-            if start_lo > end:
-                return
-            best_p = float("inf")
-            best_base = start_lo - 1
-            for s in range(start_lo, end + 1):
-                b = s - 1
-                idx_ret = idx_target / rows[b]["index"] - 1.0
-                req_adj = rows[b]["adj_close"] * (1.0 + threshold / 100.0 + idx_ret)
-                req_raw = req_adj * ratio_adj_to_raw
-                if req_raw < best_p:
-                    best_p = req_raw
-                    best_base = b
-            if math.isfinite(best_p) and best_p > 0:
-                tick = _round_price(best_p)
-                pct = (tick / ref_row["close"] - 1.0) * 100.0
-                candidates.append({
-                    "rule": rule_label,
-                    "threshold": threshold,
-                    "trigger_price": tick,
-                    "trigger_pct": round(pct, 2),
-                    "base_date": rows[best_base]["date"],
-                    "base_adj": rows[best_base]["adj_close"],
-                    "base_idx": rows[best_base]["index"],
-                })
-
-        scan_rule(10, 100.0, first_s, "10日100%")
-        scan_rule(30, 200.0, first_s, "30日200%")
-        if prior_ord_cnt >= same_cnt - 1:
-            scan_rule(3, ord_th, first3, f"同向异动({same_cnt}次)")
-
-        if not candidates:
-            return {}
-        return min(candidates, key=lambda x: x["trigger_price"])
+    ord_sum_mode = bool(rules.get("ordinary_sum_mode", False))
+    reset_indep = bool(rules.get("reset_independent", False))
 
     ordinary_start = 1
-    serious_start = 1
+    start_10d = 1
+    start_30d = 1
+    start_ord_cnt = 1
     ord_triggers: list[int] = []
     recent_triggers: list[dict[str, Any]] = []
 
@@ -357,29 +517,34 @@ def _eval_stock_series(
     for end in range(1, n):
         # Capture pre-today state right before evaluating the final session (for TODAY watch!)
         if end == n - 1:
-            prior_ord_cnt_today = sum(1 for pos in ord_triggers if pos >= max(serious_start, end - 9))
+            prior_ord_cnt_today = sum(1 for pos in ord_triggers if pos >= max(start_ord_cnt, end - 9))
             pre_today_state = {
                 "first3": ordinary_start,
-                "first_s": serious_start,
+                "start_10d": start_10d,
+                "start_30d": start_30d,
                 "prior_ord_cnt": prior_ord_cnt_today,
             }
 
-        ord_up_dev, _ = max_dev_window(end, 3, ordinary_start)
-        ord_dn_dev = min_dev_window(end, 3, ordinary_start)
+        ord_up_dev, _ = _max_dev_window(rows, end, 3, ordinary_start, sum_mode=ord_sum_mode)
+        ord_dn_dev = _min_dev_window(rows, end, 3, ordinary_start, sum_mode=ord_sum_mode)
         ord_hit = ord_up_dev >= ord_th - 1e-9
         if ord_hit:
             ord_triggers.append(end)
 
-        ord_cnt_10d = sum(1 for pos in ord_triggers if pos >= max(serious_start, end - 9))
-        dev10, _ = max_dev_window(end, 10, serious_start)
-        dev30, _ = max_dev_window(end, 30, serious_start)
+        ord_cnt_10d = sum(1 for pos in ord_triggers if pos >= max(start_ord_cnt, end - 9))
+        dev10, _ = _max_dev_window(rows, end, 10, start_10d, sum_mode=False)
+        dev30, _ = _max_dev_window(rows, end, 30, start_30d, sum_mode=False)
+
+        hit_10d = dev10 >= 100.0 - 1e-9
+        hit_30d = dev30 >= 200.0 - 1e-9
+        hit_cnt = ord_cnt_10d >= same_cnt
 
         reasons: list[str] = []
-        if dev10 >= 100.0 - 1e-9:
+        if hit_10d:
             reasons.append("10日100%")
-        if dev30 >= 200.0 - 1e-9:
+        if hit_30d:
             reasons.append("30日200%")
-        if ord_cnt_10d >= same_cnt:
+        if hit_cnt:
             reasons.append(f"同向异动({same_cnt}次)")
 
         if reasons:
@@ -394,10 +559,28 @@ def _eval_stock_series(
                     "next_day_pct": next_pct,
                     "close": round(rows[end]["close"], 2),
                 })
-            # Official rule: severe abnormal trigger resets measurement window starting next session
-            serious_start = end + 1
-            ordinary_start = end + 1
-            ord_triggers = []
+
+            # Reset rules differ by exchange:
+            # - SZSE/BSE: any severe trigger resets 10d, 30d, and ordinary-count windows together.
+            # - SSE: 10d-100%, 30d-200%, and 10d-count reset independently (10d hit does NOT wipe 30d).
+            if reset_indep:
+                if hit_10d:
+                    start_10d = end + 1
+                if hit_30d:
+                    start_30d = end + 1
+                if hit_cnt:
+                    start_ord_cnt = end + 1
+                    ord_triggers = []
+                if ord_hit or ord_dn_dev <= -ord_th + 1e-9 or hit_cnt:
+                    ordinary_start = end + 1
+            else:
+                start_10d = end + 1
+                start_30d = end + 1
+                start_ord_cnt = end + 1
+                ordinary_start = end + 1
+                ord_triggers = []
+
+            next_prior_ord = sum(1 for pos in ord_triggers if pos >= max(start_ord_cnt, n - 9))
             last_state = {
                 "dev_10d": round(dev10, 2),
                 "dev_30d": round(dev30, 2),
@@ -405,8 +588,10 @@ def _eval_stock_series(
                 "triggered_today": (end == n - 1),
                 "today_reasons": reasons,
                 "next_first3": ordinary_start,
-                "next_first_s": serious_start,
-                "next_prior_ord_cnt": 0,
+                "next_start_10d": start_10d,
+                "next_start_30d": start_30d,
+                "next_start_ord_cnt": start_ord_cnt,
+                "next_prior_ord_cnt": next_prior_ord,
             }
             continue
 
@@ -414,7 +599,7 @@ def _eval_stock_series(
             ordinary_start = end + 1
 
         if end == n - 1:
-            next_prior_ord = sum(1 for pos in ord_triggers if pos >= max(serious_start, n - 9))
+            next_prior_ord = sum(1 for pos in ord_triggers if pos >= max(start_ord_cnt, n - 9))
             last_state = {
                 "dev_10d": round(dev10, 2),
                 "dev_30d": round(dev30, 2),
@@ -422,7 +607,9 @@ def _eval_stock_series(
                 "triggered_today": False,
                 "today_reasons": [],
                 "next_first3": ordinary_start,
-                "next_first_s": serious_start,
+                "next_start_10d": start_10d,
+                "next_start_30d": start_30d,
+                "next_start_ord_cnt": start_ord_cnt,
                 "next_prior_ord_cnt": next_prior_ord,
             }
 
@@ -433,13 +620,16 @@ def _eval_stock_series(
     prev = rows[-2]
 
     # 1) Today's boundary (evaluated on final session using today's actual benchmark index)
-    today_b = compute_boundary(
+    today_b = _compute_boundary_common(
+        rows=rows,
         end=n - 1,
         idx_target=last["index"],
         ref_row=prev,
         first3=pre_today_state["first3"],
-        first_s=pre_today_state["first_s"],
+        start_10d=pre_today_state["start_10d"],
+        start_30d=pre_today_state["start_30d"],
         prior_ord_cnt=pre_today_state["prior_ord_cnt"],
+        rules=rules,
     )
     today_pct = round(last["pct_chg"], 2) if last["pct_chg"] is not None else round((last["close"] / prev["close"] - 1.0) * 100.0, 2)
     if today_b:
@@ -448,13 +638,16 @@ def _eval_stock_series(
         today_b["within_limit"] = bool(today_b["trigger_pct"] <= limit_pct + 0.05)
 
     # 2) Tomorrow's boundary (evaluated on session n with flat benchmark index = last["index"])
-    next_b = compute_boundary(
+    next_b = _compute_boundary_common(
+        rows=rows,
         end=n,
         idx_target=last["index"],
         ref_row=last,
         first3=last_state["next_first3"],
-        first_s=last_state["next_first_s"],
+        start_10d=last_state["next_start_10d"],
+        start_30d=last_state["next_start_30d"],
         prior_ord_cnt=last_state["next_prior_ord_cnt"],
+        rules=rules,
     )
     if next_b:
         next_b["next_room_pct"] = next_b["trigger_pct"]
@@ -476,7 +669,10 @@ def _eval_stock_series(
         "recent_triggers": recent_triggers,
         "_state": {
             "ordinary_start": last_state["next_first3"],
-            "serious_start": last_state["next_first_s"],
+            "serious_start": last_state["next_start_10d"],
+            "start_10d": last_state["next_start_10d"],
+            "start_30d": last_state["next_start_30d"],
+            "start_ord_cnt": last_state["next_start_ord_cnt"],
             "ord_triggers": list(ord_triggers),
         },
     }
@@ -495,95 +691,37 @@ def simulate_bypass_plan(
     wait_pct: float = 0.0,
     max_wait: int = 5,
     index_pct: float = 0.0,
-    max_boards_cap: int = 12,
+    max_boards_cap: int = 4,
+    start_10d_init: int | None = None,
+    start_30d_init: int | None = None,
+    start_ord_cnt_init: int | None = None,
 ) -> dict[str, Any]:
     """Simulate waiting/pressing `x = 0..max_wait` trading days at `wait_pct` daily change,
     then rallying at consecutive limit-ups without triggering severe abnormal fluctuation.
 
-    Returns per-day ladder (`steps`) and a concise trading expectation summary (`summary`, `best_x`).
+    - Respects SSE vs SZSE exchange differences (3d ordinary sum vs compound; independent 10d/30d reset).
+    - Caps board simulation at `max_boards_cap` (default 4, shown as `3板+`) so far-from-redline stocks
+      do not produce unrealistic 7-9 board (+99.9%) theoretical roll-off numbers.
+    - Returns absolute achievable board counts in `summary`.
     """
     limit_pct = float(rules["limit"])
     ord_th = float(rules["ordinary"])
     same_cnt = int(rules["count"])
+    ord_sum_mode = bool(rules.get("ordinary_sum_mode", False))
     n0 = len(rows)
     base_close = float(rows[-1]["close"])
 
-    def _max_dev(wrows: list[dict[str, Any]], end: int, length: int, first: int) -> tuple[float, int]:
-        last_adj = wrows[end]["adj_close"]
-        last_ix = wrows[end]["index"]
-        best_dev = -1e9
-        best_b = max(0, end - 1)
-        start_lo = max(1, first, end - length + 1)
-        for s in range(start_lo, end + 1):
-            b = s - 1
-            s_ret = (last_adj / wrows[b]["adj_close"] - 1.0) * 100.0
-            i_ret = (last_ix / wrows[b]["index"] - 1.0) * 100.0
-            dev = s_ret - i_ret
-            if dev > best_dev:
-                best_dev = dev
-                best_b = b
-        return best_dev, best_b
-
-    def _min_dev(wrows: list[dict[str, Any]], end: int, length: int, first: int) -> float:
-        last_adj = wrows[end]["adj_close"]
-        last_ix = wrows[end]["index"]
-        best_dev = 1e9
-        start_lo = max(1, first, end - length + 1)
-        for s in range(start_lo, end + 1):
-            b = s - 1
-            s_ret = (last_adj / wrows[b]["adj_close"] - 1.0) * 100.0
-            i_ret = (last_ix / wrows[b]["index"] - 1.0) * 100.0
-            dev = s_ret - i_ret
-            if dev < best_dev:
-                best_dev = dev
-        return best_dev
-
-    def _tightest_boundary(
-        wrows: list[dict[str, Any]],
-        end: int,
-        idx_target: float,
-        ref_row: dict[str, Any],
-        first3: int,
-        first_s: int,
-        prior_ord_cnt: int,
-    ) -> dict[str, Any]:
-        ratio = ref_row["close"] / ref_row["adj_close"]
-        cands: list[dict[str, Any]] = []
-
-        def scan(length: int, threshold: float, first: int, label: str) -> None:
-            start_lo = max(1, first, end - length + 1)
-            if start_lo > end:
-                return
-            best_p = float("inf")
-            best_b = start_lo - 1
-            for s in range(start_lo, end + 1):
-                b = s - 1
-                idx_ret = idx_target / wrows[b]["index"] - 1.0
-                req_adj = wrows[b]["adj_close"] * (1.0 + threshold / 100.0 + idx_ret)
-                req_raw = req_adj * ratio
-                if req_raw < best_p:
-                    best_p = req_raw
-                    best_b = b
-            if math.isfinite(best_p) and best_p > 0:
-                tick = _round_price(best_p)
-                cands.append({
-                    "rule": label,
-                    "trigger_price": tick,
-                    "trigger_pct": round((tick / ref_row["close"] - 1.0) * 100.0, 2),
-                    "base_date": _fmt_date(wrows[best_b]["date"]) if best_b < n0 else f"模拟T+{best_b - n0 + 1}",
-                })
-
-        scan(10, 100.0, first_s, "10日100%")
-        scan(30, 200.0, first_s, "30日200%")
-        if prior_ord_cnt >= same_cnt - 1:
-            scan(3, ord_th, first3, f"同向异动({same_cnt}次)")
-        return min(cands, key=lambda item: item["trigger_price"]) if cands else {}
+    s10_init = serious_start_init if start_10d_init is None else start_10d_init
+    s30_init = serious_start_init if start_30d_init is None else start_30d_init
+    scnt_init = serious_start_init if start_ord_cnt_init is None else start_ord_cnt_init
 
     steps: list[dict[str, Any]] = []
     for x in range(0, max_wait + 1):
         wrows = [dict(r) for r in rows]
         ord_triggers = list(ord_triggers_init)
-        s_start = serious_start_init
+        s10_start = s10_init
+        s30_start = s30_init
+        scnt_start = scnt_init
         o_start = ordinary_start_init
 
         # 1) Simulate x waiting/pressing days
@@ -602,14 +740,14 @@ def simulate_bypass_plan(
                 "index": nxt_ix,
             })
             end_i = len(wrows) - 1
-            ord_up, _ = _max_dev(wrows, end_i, 3, o_start)
-            ord_dn = _min_dev(wrows, end_i, 3, o_start)
+            ord_up, _ = _max_dev_window(wrows, end_i, 3, o_start, sum_mode=ord_sum_mode)
+            ord_dn = _min_dev_window(wrows, end_i, 3, o_start, sum_mode=ord_sum_mode)
             ord_hit = ord_up >= ord_th - 1e-9
             if ord_hit:
                 ord_triggers.append(end_i)
-            cnt_10 = sum(1 for pos in ord_triggers if pos >= max(s_start, end_i - 9))
-            d10, _ = _max_dev(wrows, end_i, 10, s_start)
-            d30, _ = _max_dev(wrows, end_i, 30, s_start)
+            cnt_10 = sum(1 for pos in ord_triggers if pos >= max(scnt_start, end_i - 9))
+            d10, _ = _max_dev_window(wrows, end_i, 10, s10_start, sum_mode=False)
+            d30, _ = _max_dev_window(wrows, end_i, 30, s30_start, sum_mode=False)
             if d10 >= 100.0 - 1e-9 or d30 >= 200.0 - 1e-9 or cnt_10 >= same_cnt:
                 wait_triggered = True
                 break
@@ -625,6 +763,7 @@ def simulate_bypass_plan(
                 "wait_end_price": round(wait_end_close, 2),
                 "wait_cum_pct": wait_cum_pct,
                 "max_boards": 0,
+                "boards_capped": False,
                 "max_safe_pct": 0.0,
                 "max_safe_price": round(wait_end_close, 2),
                 "from_now_pct": wait_cum_pct,
@@ -636,21 +775,32 @@ def simulate_bypass_plan(
 
         # 2) Simulate consecutive limit-up boards starting at x + 1
         max_boards = 0
+        boards_capped = False
         blocking_rule = ""
         blocking_base = ""
         max_safe_price = wait_end_close
-        prev_ord_before_rally = sum(1 for pos in ord_triggers if pos >= max(s_start, len(wrows) - 9))
+        prev_ord_before_rally = sum(1 for pos in ord_triggers if pos >= max(scnt_start, len(wrows) - 9))
 
         for b_step in range(1, max_boards_cap + 1):
             prev = wrows[-1]
             end_i = len(wrows)
             nxt_ix = prev["index"] * (1.0 + index_pct / 100.0)
-            prior_ord = sum(1 for pos in ord_triggers if pos >= max(s_start, end_i - 9))
-            bnd = _tightest_boundary(wrows, end_i, nxt_ix, prev, o_start, s_start, prior_ord)
+            prior_ord = sum(1 for pos in ord_triggers if pos >= max(scnt_start, end_i - 9))
+            bnd = _compute_boundary_common(
+                rows=wrows,
+                end=end_i,
+                idx_target=nxt_ix,
+                ref_row=prev,
+                first3=o_start,
+                start_10d=s10_start,
+                start_30d=s30_start,
+                prior_ord_cnt=prior_ord,
+                rules=rules,
+                n0=n0,
+            )
             lim_p = _limit_up_price(prev["close"], limit_pct)
 
             if bnd and bnd["trigger_price"] <= lim_p + 1e-6:
-                # Blocked on this board; safe price is 1 tick below trigger_price (clamped >= prev close if b_step>1)
                 safe_p = max(0.01, _round_price(bnd["trigger_price"] - 0.01))
                 if b_step == 1:
                     max_safe_price = safe_p
@@ -672,12 +822,13 @@ def simulate_bypass_plan(
                 "adj_close": nxt_adj,
                 "index": nxt_ix,
             })
-            ord_up, _ = _max_dev(wrows, end_i, 3, o_start)
+            ord_up, _ = _max_dev_window(wrows, end_i, 3, o_start, sum_mode=ord_sum_mode)
             if ord_up >= ord_th - 1e-9:
                 ord_triggers.append(end_i)
                 o_start = end_i + 1
         else:
-            blocking_rule = f"≥{max_boards_cap}板安全"
+            boards_capped = True
+            blocking_rule = f"空间充裕(≥{max_boards_cap}板)"
             blocking_base = ""
 
         max_safe_pct = round((max_safe_price / wait_end_close - 1.0) * 100.0, 1)
@@ -691,7 +842,9 @@ def simulate_bypass_plan(
             prev_step = steps[-1]
             board_diff = max_boards - prev_step["max_boards"]
             pct_diff = round(max_safe_pct - prev_step["max_safe_pct"], 1)
-            if board_diff > 0:
+            if boards_capped and prev_step.get("boards_capped"):
+                note = "距红线较远，空间充裕"
+            elif board_diff > 0:
                 note = f"空间释放：多出 +{board_diff} 板（+{pct_diff:.1f}%）"
             elif pct_diff >= 3.0:
                 note = f"安全空间扩大 +{pct_diff:.1f}%"
@@ -705,6 +858,7 @@ def simulate_bypass_plan(
             "wait_end_price": round(wait_end_close, 2),
             "wait_cum_pct": wait_cum_pct,
             "max_boards": max_boards,
+            "boards_capped": boards_capped,
             "max_safe_pct": max_safe_pct,
             "max_safe_price": round(max_safe_price, 2),
             "from_now_pct": from_now_pct,
@@ -713,35 +867,46 @@ def simulate_bypass_plan(
             "note": note,
         })
 
-    # Extract concise headline expectation for trading dashboard
+    # Extract concise, realistic absolute-board headline expectation for trading dashboard
     s0 = steps[0]
-    best = None
-    for s in steps[1:]:
-        if s["max_boards"] > s0["max_boards"] or s["max_safe_pct"] >= s0["max_safe_pct"] + 8.0:
-            best = s
-            break
-    if best is None:
-        # Check if any later day has strictly better safe space
-        best_cand = max(steps[1:], key=lambda item: (item["max_boards"], item["max_safe_pct"]), default=None)
-        if best_cand and (best_cand["max_boards"] > s0["max_boards"] or best_cand["max_safe_pct"] >= s0["max_safe_pct"] + 3.0):
-            best = best_cand
-
     mode_verb = "绕" if abs(wait_pct) < 1e-6 else f"压({wait_pct:+.0f}%/日)"
-    if best is not None:
-        if best["max_boards"] >= 1:
-            summary = f"再{mode_verb}{best['wait_days']}天 → 可涨{best['max_boards']}板 (+{best['max_safe_pct']:.1f}%)"
+
+    if s0["max_boards"] >= 3:
+        # Already has >=3 safe limit-up boards without waiting -> far from severe redline
+        if s0["boards_capped"]:
+            summary = "暂无需绕 · 可涨3板+"
         else:
-            summary = f"再{mode_verb}{best['wait_days']}天 → 空间扩至 +{best['max_safe_pct']:.1f}%"
-        best_x = best["wait_days"]
-        improved = True
-    elif s0["max_boards"] >= 1:
-        summary = f"明日即可涨{s0['max_boards']}板 (+{s0['max_safe_pct']:.1f}%)"
+            summary = f"暂无需绕 · 可涨{s0['max_boards']}板 (+{s0['max_safe_pct']:.1f}%)"
         best_x = 0
         improved = False
     else:
-        summary = f"近{max_wait}日难绕出（{s0['blocking_rule'] or '偏离'}锁死）"
-        best_x = 0
-        improved = False
+        best = None
+        for s in steps[1:]:
+            if s["max_boards"] > s0["max_boards"] or (s0["max_boards"] == 0 and s["max_safe_pct"] >= s0["max_safe_pct"] + 5.0):
+                best = s
+                break
+        if best is None:
+            best_cand = max(steps[1:], key=lambda item: (item["max_boards"], item["max_safe_pct"]), default=None)
+            if best_cand and (best_cand["max_boards"] > s0["max_boards"] or best_cand["max_safe_pct"] >= s0["max_safe_pct"] + 5.0):
+                best = best_cand
+
+        if best is not None:
+            if best["boards_capped"]:
+                summary = f"再{mode_verb}{best['wait_days']}天 → 可涨3板+"
+            elif best["max_boards"] >= 1:
+                summary = f"再{mode_verb}{best['wait_days']}天 → 可涨{best['max_boards']}板 (+{best['max_safe_pct']:.1f}%)"
+            else:
+                summary = f"再{mode_verb}{best['wait_days']}天 → 空间扩至 +{best['max_safe_pct']:.1f}%"
+            best_x = best["wait_days"]
+            improved = True
+        elif s0["max_boards"] >= 1:
+            summary = f"明日即可涨{s0['max_boards']}板 (+{s0['max_safe_pct']:.1f}%)"
+            best_x = 0
+            improved = False
+        else:
+            summary = f"近{max_wait}日难绕出（{s0['blocking_rule'] or '偏离'}锁死）"
+            best_x = 0
+            improved = False
 
     return {
         "wait_pct": round(wait_pct, 2),
@@ -764,16 +929,20 @@ def compute_bypass_scenarios(
 ) -> dict[str, Any]:
     """Precompute bypass plans for flat (0%) and small-pullback press (-2%, -4%) modes."""
     out: dict[str, Any] = {}
+    s_default = int(state.get("serious_start") or 1)
     for wp in presets:
         key = "0" if abs(wp) < 1e-6 else f"{wp:g}"
         out[key] = simulate_bypass_plan(
             rows=rows,
             rules=rules,
             ord_triggers_init=state.get("ord_triggers") or [],
-            serious_start_init=int(state.get("serious_start") or 1),
+            serious_start_init=s_default,
             ordinary_start_init=int(state.get("ordinary_start") or 1),
             wait_pct=wp,
             max_wait=max_wait,
+            start_10d_init=int(state.get("start_10d") or s_default),
+            start_30d_init=int(state.get("start_30d") or s_default),
+            start_ord_cnt_init=int(state.get("start_ord_cnt") or s_default),
         )
     return out
 
@@ -1389,6 +1558,9 @@ def simulate_symbol_bypass(
         wait_pct=max(-10.0, min(5.0, float(wait_pct))),
         max_wait=max(1, min(8, int(max_wait))),
         index_pct=max(-5.0, min(5.0, float(index_pct))),
+        start_10d_init=ev["_state"].get("start_10d"),
+        start_30d_init=ev["_state"].get("start_30d"),
+        start_ord_cnt_init=ev["_state"].get("start_ord_cnt"),
     )
     return {
         "ok": True,

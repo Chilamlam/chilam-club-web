@@ -8,6 +8,7 @@ export interface BypassStep {
   wait_end_price: number
   wait_cum_pct: number
   max_boards: number
+  boards_capped?: boolean
   max_safe_pct: number
   max_safe_price: number
   from_now_pct: number
@@ -333,11 +334,13 @@ export function AbnormalBypassModal({
                                   : 'bg-[var(--bg-muted)] text-[var(--text-secondary)]'
                               }`}
                             >
-                              {s.max_boards} 板
+                              {s.boards_capped ? '3板+' : `${s.max_boards} 板`}
                             </span>
                           </td>
                           <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                            <div className="font-bold text-up">+{fmtNum(s.max_safe_pct, 1)}%</div>
+                            <div className="font-bold text-up">
+                              {s.boards_capped ? `≥+${fmtNum(s.max_safe_pct, 1)}%` : `+${fmtNum(s.max_safe_pct, 1)}%`}
+                            </div>
                             <div className="text-[11px] text-[var(--text-muted)]">至 {fmtNum(s.max_safe_price, 2)}</div>
                           </td>
                           <td className={`py-2.5 px-2 text-right whitespace-nowrap font-semibold ${pctColorClass(s.from_now_pct)}`}>
@@ -358,7 +361,7 @@ export function AbnormalBypassModal({
               </div>
 
               <div className="text-[11px] text-[var(--text-faint)] leading-relaxed">
-                注：推演基于交易所公开偏离值公式（主板 10日100% / 30日200% / 10日4次20%异动；双创 10日3次30%；北交所 10日3次40%），仅作预期管理参考，不构成监管认定或交易建议。
+                注：推演基于交易所公开偏离值公式（主板 10日100% / 30日200% / 10日4次20%异动；双创 10日3次30%；北交所 10日3次40%），已区分沪市（3日普通异动逐日偏离累加，且10日/30日严重异动独立重置）与深市（区间复利差值，触发严重异动同步清零）。超过3板统一以「3板+」封顶，仅作预期管理参考，不构成监管认定或交易建议。
               </div>
             </>
           ) : null}
