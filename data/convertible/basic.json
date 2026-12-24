@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-23T18:40:49.250162+08:00",
+  "generated_at": "2026-12-24T18:40:01.148703+08:00",
   "rows": [
     {
       "ts_code": "124002.SZ",
@@ -7,7 +7,7 @@
       "stk_code": "300462.SZ",
       "stk_short_name": "ST华铭",
       "conv_price": 14.03,
-      "remain_size": 15851288.4,
+      "remain_size": 12450245.68,
       "list_date": "",
       "delist_date": ""
     },
@@ -22,22 +22,12 @@
       "delist_date": ""
     },
     {
-      "ts_code": "123092.SZ",
-      "bond_short_name": "天壕转债",
-      "stk_code": "300332.SZ",
-      "stk_short_name": "天壕能源",
-      "conv_price": 4.97,
-      "remain_size": 339476000.0,
-      "list_date": "20210115",
-      "delist_date": "20261224"
-    },
-    {
       "ts_code": "113616.SH",
       "bond_short_name": "韦尔转债",
       "stk_code": "603501.SH",
       "stk_short_name": "豪威集团",
       "conv_price": 159.02,
-      "remain_size": 2431377785.12,
+      "remain_size": 2431349638.58,
       "list_date": "20210122",
       "delist_date": "20261228"
     },
@@ -57,7 +47,7 @@
       "stk_code": "601229.SH",
       "stk_short_name": "上海银行",
       "conv_price": 8.05,
-      "remain_size": 7721369174.05,
+      "remain_size": 6710621212.4,
       "list_date": "20210210",
       "delist_date": "20270125"
     },
@@ -307,7 +297,7 @@
       "stk_code": "002918.SZ",
       "stk_short_name": "蒙娜丽莎",
       "conv_price": 19.76,
-      "remain_size": 336781700.0,
+      "remain_size": 336778500.0,
       "list_date": "20210916",
       "delist_date": ""
     },
@@ -367,7 +357,7 @@
       "stk_code": "603486.SH",
       "stk_short_name": "科沃斯",
       "conv_price": 172.39,
-      "remain_size": 1039547000.0,
+      "remain_size": 1039546138.05,
       "list_date": "20211229",
       "delist_date": ""
     },
@@ -597,7 +587,7 @@
       "stk_code": "603466.SH",
       "stk_short_name": "风语筑",
       "conv_price": 11.8,
-      "remain_size": 392824561.8,
+      "remain_size": 392803605.0,
       "list_date": "20220422",
       "delist_date": ""
     },
@@ -697,7 +687,7 @@
       "stk_code": "600496.SH",
       "stk_short_name": "精工钢构",
       "conv_price": 4.57,
-      "remain_size": 1999913003.74,
+      "remain_size": 1999910003.74,
       "list_date": "20220523",
       "delist_date": ""
     },
@@ -1226,7 +1216,7 @@
       "bond_short_name": "立高转债",
       "stk_code": "300973.SZ",
       "stk_short_name": "立高食品",
-      "conv_price": 94.64,
+      "conv_price": 94.44,
       "remain_size": 949934300.0,
       "list_date": "20230327",
       "delist_date": ""
@@ -1257,7 +1247,7 @@
       "stk_code": "002540.SZ",
       "stk_short_name": "亚太科技",
       "conv_price": 5.18,
-      "remain_size": 1158536400.0,
+      "remain_size": 1158531400.0,
       "list_date": "20230427",
       "delist_date": ""
     },
@@ -1887,7 +1877,7 @@
       "stk_code": "002605.SZ",
       "stk_short_name": "姚记科技",
       "conv_price": 19.38,
-      "remain_size": 582221800.0,
+      "remain_size": 582220800.0,
       "list_date": "20240226",
       "delist_date": ""
     },
@@ -1937,7 +1927,7 @@
       "stk_code": "301081.SZ",
       "stk_short_name": "严牌股份",
       "conv_price": 7.22,
-      "remain_size": 252078300.0,
+      "remain_size": 251486300.0,
       "list_date": "20240726",
       "delist_date": ""
     },
@@ -2017,7 +2007,7 @@
       "stk_code": "603077.SH",
       "stk_short_name": "和邦生物",
       "conv_price": 2.0,
-      "remain_size": 4598972000.0,
+      "remain_size": 4598970000.0,
       "list_date": "20241119",
       "delist_date": ""
     },
@@ -2147,7 +2137,7 @@
       "stk_code": "603628.SH",
       "stk_short_name": "清源股份",
       "conv_price": 12.85,
-      "remain_size": 499932000.0,
+      "remain_size": 499931010.55,
       "list_date": "20250425",
       "delist_date": ""
     },
@@ -2227,7 +2217,7 @@
       "stk_code": "003816.SZ",
       "stk_short_name": "中国广核",
       "conv_price": 3.58,
-      "remain_size": 112937700.0,
+      "remain_size": 59237200.0,
       "list_date": "20250725",
       "delist_date": ""
     },
@@ -2297,7 +2287,7 @@
       "stk_code": "300763.SZ",
       "stk_short_name": "锦浪科技",
       "conv_price": 55.47,
-      "remain_size": 1676330900.0,
+      "remain_size": 1676329900.0,
       "list_date": "20251106",
       "delist_date": ""
     },
@@ -2397,7 +2387,7 @@
       "stk_code": "300378.SZ",
       "stk_short_name": "鼎捷数智",
       "conv_price": 43.42,
-      "remain_size": 827486800.0,
+      "remain_size": 827485800.0,
       "list_date": "20251231",
       "delist_date": ""
     },
@@ -2427,7 +2417,7 @@
       "stk_code": "688535.SH",
       "stk_short_name": "华海诚科",
       "conv_price": 37.91,
-      "remain_size": 261915.34,
+      "remain_size": 2952.13,
       "list_date": "",
       "delist_date": ""
     },
@@ -2577,7 +2567,7 @@
       "stk_code": "301210.SZ",
       "stk_short_name": "金杨精密",
       "conv_price": 28.09,
-      "remain_size": 979730200.0,
+      "remain_size": 979725600.0,
       "list_date": "20260511",
       "delist_date": ""
     },
@@ -2587,7 +2577,7 @@
       "stk_code": "300881.SZ",
       "stk_short_name": "盛德鑫泰",
       "conv_price": 53.43,
-      "remain_size": 405020800.0,
+      "remain_size": 405016800.0,
       "list_date": "20260612",
       "delist_date": ""
     },
@@ -2617,7 +2607,7 @@
       "stk_code": "603112.SH",
       "stk_short_name": "华翔股份",
       "conv_price": 21.75,
-      "remain_size": 1300852568.5,
+      "remain_size": 1300851589.75,
       "list_date": "20260707",
       "delist_date": ""
     },
@@ -2627,7 +2617,7 @@
       "stk_code": "603129.SH",
       "stk_short_name": "春风动力",
       "conv_price": 241.4,
-      "remain_size": 2178591606.0,
+      "remain_size": 2178578811.8,
       "list_date": "20260707",
       "delist_date": ""
     },
@@ -2637,7 +2627,7 @@
       "stk_code": "301215.SZ",
       "stk_short_name": "中汽股份",
       "conv_price": 5.94,
-      "remain_size": 1038985200.0,
+      "remain_size": 1038979800.0,
       "list_date": "20260630",
       "delist_date": ""
     },
@@ -2657,7 +2647,7 @@
       "stk_code": "603270.SH",
       "stk_short_name": "金帝股份",
       "conv_price": 30.52,
-      "remain_size": 969988219.28,
+      "remain_size": 969987242.64,
       "list_date": "20260710",
       "delist_date": ""
     },
@@ -2667,7 +2657,7 @@
       "stk_code": "603809.SH",
       "stk_short_name": "豪能股份",
       "conv_price": 10.74,
-      "remain_size": 1799940038.58,
+      "remain_size": 1799933046.84,
       "list_date": "20260710",
       "delist_date": ""
     },
@@ -3202,12 +3192,22 @@
       "delist_date": ""
     },
     {
+      "ts_code": "113714.SH",
+      "bond_short_name": "金海转债",
+      "stk_code": "603061.SH",
+      "stk_short_name": "金海通",
+      "conv_price": null,
+      "remain_size": 850000000.0,
+      "list_date": "",
+      "delist_date": ""
+    },
+    {
       "ts_code": "132026.SH",
       "bond_short_name": "G三峡EB2",
       "stk_code": "600900.SH",
       "stk_short_name": "长江电力",
       "conv_price": 21.2,
-      "remain_size": 5601059970.0,
+      "remain_size": 5427883530.0,
       "list_date": "20220608",
       "delist_date": ""
     },

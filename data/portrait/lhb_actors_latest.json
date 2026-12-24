@@ -1,0 +1,542 @@
+{
+  "status": "ok",
+  "date": "20261224",
+  "archive_days": 26,
+  "first_date": "20261119",
+  "latest": {
+    "date": "20261224",
+    "status": "ok",
+    "stock_count": 62,
+    "seat_rows": 696,
+    "actors": {
+      "institution": {
+        "label": "机构专用",
+        "buy_yi": 40.67,
+        "sell_yi": 35.25,
+        "net_yi": 5.41,
+        "stocks": 32
+      },
+      "northbound": {
+        "label": "沪深股通专用",
+        "buy_yi": 16.72,
+        "sell_yi": 21.14,
+        "net_yi": -4.42,
+        "stocks": 26
+      },
+      "eastmoney_lasa": {
+        "label": "东财拉萨系营业部",
+        "buy_yi": 2.33,
+        "sell_yi": 2.27,
+        "net_yi": 0.06
+      },
+      "other_broker": {
+        "label": "其他营业部",
+        "buy_yi": 86.22,
+        "sell_yi": 87.32,
+        "net_yi": -1.1
+      }
+    },
+    "inst_top_buy": [
+      {
+        "ts_code": "000573.SZ",
+        "name": "粤宏远Ａ",
+        "sw_l1": "房地产",
+        "sw_l2": "房地产开发",
+        "buy_yi": 9.16,
+        "sell_yi": 4.43,
+        "net_yi": 4.74,
+        "seat_count": 13
+      },
+      {
+        "ts_code": "002086.SZ",
+        "name": "东方海洋",
+        "sw_l1": "农林牧渔",
+        "sw_l2": "农产品加工",
+        "buy_yi": 3.28,
+        "sell_yi": 2.1,
+        "net_yi": 1.18,
+        "seat_count": 3
+      },
+      {
+        "ts_code": "002017.SZ",
+        "name": "东信和平",
+        "sw_l1": "通信",
+        "sw_l2": "通信设备",
+        "buy_yi": 4.85,
+        "sell_yi": 3.76,
+        "net_yi": 1.09,
+        "seat_count": 4
+      },
+      {
+        "ts_code": "301550.SZ",
+        "name": "斯菱智驱",
+        "sw_l1": "汽车",
+        "sw_l2": "汽车零部件",
+        "buy_yi": 1.21,
+        "sell_yi": 0.65,
+        "net_yi": 0.56,
+        "seat_count": 2
+      },
+      {
+        "ts_code": "002467.SZ",
+        "name": "二六三",
+        "sw_l1": "通信",
+        "sw_l2": "通信服务",
+        "buy_yi": 1.03,
+        "sell_yi": 0.48,
+        "net_yi": 0.55,
+        "seat_count": 2
+      },
+      {
+        "ts_code": "301160.SZ",
+        "name": "翔楼新材",
+        "sw_l1": "机械设备",
+        "sw_l2": "通用设备",
+        "buy_yi": 0.92,
+        "sell_yi": 0.43,
+        "net_yi": 0.49,
+        "seat_count": 4
+      },
+      {
+        "ts_code": "003013.SZ",
+        "name": "地铁设计",
+        "sw_l1": "建筑装饰",
+        "sw_l2": "工程咨询服务Ⅱ",
+        "buy_yi": 2.8,
+        "sell_yi": 2.39,
+        "net_yi": 0.41,
+        "seat_count": 7
+      },
+      {
+        "ts_code": "301119.SZ",
+        "name": "正强股份",
+        "sw_l1": "汽车",
+        "sw_l2": "汽车零部件",
+        "buy_yi": 0.39,
+        "sell_yi": 0.09,
+        "net_yi": 0.3,
+        "seat_count": 3
+      }
+    ],
+    "inst_top_sell": [
+      {
+        "ts_code": "002472.SZ",
+        "name": "双环传动",
+        "sw_l1": "汽车",
+        "sw_l2": "汽车零部件",
+        "buy_yi": 2.93,
+        "sell_yi": 4.0,
+        "net_yi": -1.08,
+        "seat_count": 5
+      },
+      {
+        "ts_code": "300056.SZ",
+        "name": "中创环保",
+        "sw_l1": "环保",
+        "sw_l2": "环境治理",
+        "buy_yi": 2.14,
+        "sell_yi": 3.01,
+        "net_yi": -0.87,
+        "seat_count": 7
+      },
+      {
+        "ts_code": "002696.SZ",
+        "name": "百洋股份",
+        "sw_l1": "农林牧渔",
+        "sw_l2": "饲料",
+        "buy_yi": 1.04,
+        "sell_yi": 1.81,
+        "net_yi": -0.77,
+        "seat_count": 6
+      },
+      {
+        "ts_code": "301261.SZ",
+        "name": "恒工精密",
+        "sw_l1": "机械设备",
+        "sw_l2": "通用设备",
+        "buy_yi": 0.78,
+        "sell_yi": 1.5,
+        "net_yi": -0.73,
+        "seat_count": 5
+      },
+      {
+        "ts_code": "688343.SH",
+        "name": "云天励飞-U",
+        "sw_l1": "计算机",
+        "sw_l2": "IT服务Ⅱ",
+        "buy_yi": 0.0,
+        "sell_yi": 0.65,
+        "net_yi": -0.65,
+        "seat_count": 1
+      },
+      {
+        "ts_code": "002642.SZ",
+        "name": "荣联科技",
+        "sw_l1": "计算机",
+        "sw_l2": "IT服务Ⅱ",
+        "buy_yi": 2.81,
+        "sell_yi": 3.33,
+        "net_yi": -0.51,
+        "seat_count": 6
+      },
+      {
+        "ts_code": "002918.SZ",
+        "name": "蒙娜丽莎",
+        "sw_l1": "轻工制造",
+        "sw_l2": "家居用品",
+        "buy_yi": 0.0,
+        "sell_yi": 0.2,
+        "net_yi": -0.2,
+        "seat_count": 2
+      },
+      {
+        "ts_code": "300488.SZ",
+        "name": "恒锋工具",
+        "sw_l1": "机械设备",
+        "sw_l2": "通用设备",
+        "buy_yi": 1.87,
+        "sell_yi": 1.96,
+        "net_yi": -0.09,
+        "seat_count": 7
+      }
+    ],
+    "inst_industries_buy": [
+      {
+        "industry": "房地产开发",
+        "l1": "房地产",
+        "buy_yi": 9.24,
+        "sell_yi": 4.49,
+        "net_yi": 4.75,
+        "stocks": 4
+      },
+      {
+        "industry": "通信设备",
+        "l1": "通信",
+        "buy_yi": 5.02,
+        "sell_yi": 3.79,
+        "net_yi": 1.22,
+        "stocks": 2
+      },
+      {
+        "industry": "农产品加工",
+        "l1": "农林牧渔",
+        "buy_yi": 3.28,
+        "sell_yi": 2.1,
+        "net_yi": 1.18,
+        "stocks": 1
+      },
+      {
+        "industry": "通信服务",
+        "l1": "通信",
+        "buy_yi": 1.03,
+        "sell_yi": 0.48,
+        "net_yi": 0.55,
+        "stocks": 1
+      },
+      {
+        "industry": "工程咨询服务Ⅱ",
+        "l1": "建筑装饰",
+        "buy_yi": 2.8,
+        "sell_yi": 2.39,
+        "net_yi": 0.41,
+        "stocks": 1
+      },
+      {
+        "industry": "计算机设备",
+        "l1": "计算机",
+        "buy_yi": 1.41,
+        "sell_yi": 1.16,
+        "net_yi": 0.24,
+        "stocks": 1
+      }
+    ],
+    "inst_industries_sell": [
+      {
+        "industry": "IT服务Ⅱ",
+        "l1": "计算机",
+        "buy_yi": 2.81,
+        "sell_yi": 3.98,
+        "net_yi": -1.16,
+        "stocks": 2
+      },
+      {
+        "industry": "环境治理",
+        "l1": "环保",
+        "buy_yi": 2.14,
+        "sell_yi": 3.01,
+        "net_yi": -0.87,
+        "stocks": 1
+      },
+      {
+        "industry": "饲料",
+        "l1": "农林牧渔",
+        "buy_yi": 1.04,
+        "sell_yi": 1.81,
+        "net_yi": -0.77,
+        "stocks": 1
+      },
+      {
+        "industry": "家居用品",
+        "l1": "轻工制造",
+        "buy_yi": 0.0,
+        "sell_yi": 0.27,
+        "net_yi": -0.27,
+        "stocks": 2
+      },
+      {
+        "industry": "小家电",
+        "l1": "家用电器",
+        "buy_yi": 0.09,
+        "sell_yi": 0.16,
+        "net_yi": -0.07,
+        "stocks": 1
+      },
+      {
+        "industry": "通用设备",
+        "l1": "机械设备",
+        "buy_yi": 3.81,
+        "sell_yi": 3.89,
+        "net_yi": -0.07,
+        "stocks": 4
+      }
+    ]
+  },
+  "windows": {
+    "5d": {
+      "requested_days": 5,
+      "actual_days": 5,
+      "inst_net_yi": 5.64,
+      "nb_net_yi": 8.85,
+      "lasa_net_yi": 0.97,
+      "other_net_yi": 66.22,
+      "inst_avg_net_yi": 1.13
+    },
+    "20d": {
+      "requested_days": 20,
+      "actual_days": 20,
+      "inst_net_yi": 21.99,
+      "nb_net_yi": 115.6,
+      "lasa_net_yi": 13.21,
+      "other_net_yi": 242.26,
+      "inst_avg_net_yi": 1.1
+    }
+  },
+  "baseline_20d": {
+    "inst_avg_net_yi": 1.03,
+    "nb_avg_net_yi": 6.03,
+    "days": 20
+  },
+  "series": [
+    {
+      "date": "20261119",
+      "stock_count": 79,
+      "inst_net_yi": -12.97,
+      "nb_net_yi": 3.41,
+      "lasa_net_yi": 1.55,
+      "other_net_yi": 13.75
+    },
+    {
+      "date": "20261120",
+      "stock_count": 62,
+      "inst_net_yi": -4.26,
+      "nb_net_yi": 9.21,
+      "lasa_net_yi": 0.65,
+      "other_net_yi": 17.11
+    },
+    {
+      "date": "20261123",
+      "stock_count": 72,
+      "inst_net_yi": 2.03,
+      "nb_net_yi": 7.16,
+      "lasa_net_yi": -1.15,
+      "other_net_yi": 3.01
+    },
+    {
+      "date": "20261124",
+      "stock_count": 62,
+      "inst_net_yi": 7.08,
+      "nb_net_yi": -2.63,
+      "lasa_net_yi": 0.73,
+      "other_net_yi": -7.58
+    },
+    {
+      "date": "20261125",
+      "stock_count": 64,
+      "inst_net_yi": -6.59,
+      "nb_net_yi": 4.17,
+      "lasa_net_yi": 1.18,
+      "other_net_yi": -9.22
+    },
+    {
+      "date": "20261126",
+      "stock_count": 73,
+      "inst_net_yi": 4.01,
+      "nb_net_yi": 0.52,
+      "lasa_net_yi": -0.39,
+      "other_net_yi": 12.77
+    },
+    {
+      "date": "20261127",
+      "stock_count": 74,
+      "inst_net_yi": 6.73,
+      "nb_net_yi": 32.39,
+      "lasa_net_yi": 1.78,
+      "other_net_yi": 3.11
+    },
+    {
+      "date": "20261130",
+      "stock_count": 85,
+      "inst_net_yi": 7.03,
+      "nb_net_yi": 25.38,
+      "lasa_net_yi": -0.97,
+      "other_net_yi": 29.92
+    },
+    {
+      "date": "20261201",
+      "stock_count": 90,
+      "inst_net_yi": 8.06,
+      "nb_net_yi": 44.24,
+      "lasa_net_yi": 1.38,
+      "other_net_yi": 17.13
+    },
+    {
+      "date": "20261202",
+      "stock_count": 74,
+      "inst_net_yi": -4.98,
+      "nb_net_yi": 11.14,
+      "lasa_net_yi": 0.72,
+      "other_net_yi": 17.76
+    },
+    {
+      "date": "20261203",
+      "stock_count": 76,
+      "inst_net_yi": 8.07,
+      "nb_net_yi": 0.79,
+      "lasa_net_yi": -0.46,
+      "other_net_yi": 15.11
+    },
+    {
+      "date": "20261204",
+      "stock_count": 76,
+      "inst_net_yi": -1.03,
+      "nb_net_yi": 2.29,
+      "lasa_net_yi": 0.15,
+      "other_net_yi": 19.53
+    },
+    {
+      "date": "20261207",
+      "stock_count": 73,
+      "inst_net_yi": -4.35,
+      "nb_net_yi": 14.82,
+      "lasa_net_yi": 0.3,
+      "other_net_yi": 2.25
+    },
+    {
+      "date": "20261208",
+      "stock_count": 64,
+      "inst_net_yi": 0.18,
+      "nb_net_yi": -1.19,
+      "lasa_net_yi": 1.16,
+      "other_net_yi": 17.17
+    },
+    {
+      "date": "20261209",
+      "stock_count": 59,
+      "inst_net_yi": -6.84,
+      "nb_net_yi": -17.91,
+      "lasa_net_yi": 1.6,
+      "other_net_yi": 13.9
+    },
+    {
+      "date": "20261210",
+      "stock_count": 61,
+      "inst_net_yi": 5.25,
+      "nb_net_yi": 4.35,
+      "lasa_net_yi": 0.84,
+      "other_net_yi": 6.99
+    },
+    {
+      "date": "20261211",
+      "stock_count": 65,
+      "inst_net_yi": 3.54,
+      "nb_net_yi": 2.08,
+      "lasa_net_yi": 0.9,
+      "other_net_yi": 10.28
+    },
+    {
+      "date": "20261214",
+      "stock_count": 64,
+      "inst_net_yi": 1.51,
+      "nb_net_yi": 3.15,
+      "lasa_net_yi": 1.0,
+      "other_net_yi": 8.9
+    },
+    {
+      "date": "20261215",
+      "stock_count": 78,
+      "inst_net_yi": -2.51,
+      "nb_net_yi": -7.87,
+      "lasa_net_yi": 1.47,
+      "other_net_yi": 3.83
+    },
+    {
+      "date": "20261216",
+      "stock_count": 60,
+      "inst_net_yi": 3.64,
+      "nb_net_yi": 1.22,
+      "lasa_net_yi": 0.76,
+      "other_net_yi": 0.19
+    },
+    {
+      "date": "20261217",
+      "stock_count": 61,
+      "inst_net_yi": -7.93,
+      "nb_net_yi": -8.14,
+      "lasa_net_yi": 1.61,
+      "other_net_yi": 9.98
+    },
+    {
+      "date": "20261218",
+      "stock_count": 72,
+      "inst_net_yi": -2.06,
+      "nb_net_yi": 0.4,
+      "lasa_net_yi": 0.35,
+      "other_net_yi": 16.07
+    },
+    {
+      "date": "20261221",
+      "stock_count": 69,
+      "inst_net_yi": -9.2,
+      "nb_net_yi": 16.86,
+      "lasa_net_yi": -0.47,
+      "other_net_yi": 29.85
+    },
+    {
+      "date": "20261222",
+      "stock_count": 62,
+      "inst_net_yi": 3.63,
+      "nb_net_yi": -10.26,
+      "lasa_net_yi": -0.01,
+      "other_net_yi": 10.83
+    },
+    {
+      "date": "20261223",
+      "stock_count": 60,
+      "inst_net_yi": 7.86,
+      "nb_net_yi": 6.27,
+      "lasa_net_yi": 1.05,
+      "other_net_yi": 10.57
+    },
+    {
+      "date": "20261224",
+      "stock_count": 62,
+      "inst_net_yi": 5.41,
+      "nb_net_yi": -4.42,
+      "lasa_net_yi": 0.06,
+      "other_net_yi": -1.1
+    }
+  ],
+  "disclaimer": "基于交易所当日龙虎榜公开席位名称统计，仅覆盖上榜异动标的，不代表全市场机构或北向资金总流向，亦不构成对未标明营业部背后资金身份的认定。",
+  "generated_at": "2026-12-24T18:38:24.541953+08:00",
+  "source": "tushare.top_inst"
+}
