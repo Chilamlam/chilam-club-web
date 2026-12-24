@@ -1,9 +1,7 @@
 {
   "producer": "seoul",
-  "run_id": "20261224T231529-f4f9ed7e",
+  "run_id": "20261225T071700-012cb733",
   "date": "20261224",
-  "published_at": "2026-12-24T23:20:32.278913+08:00",
-  "degraded_steps": [
-    "etf_flows"
-  ]
+  "published_at": "2026-12-25T07:17:05.708771+08:00",
+  "degraded_steps": []
 }
