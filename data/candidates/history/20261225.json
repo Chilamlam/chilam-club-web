@@ -1,0 +1,6385 @@
+{
+  "schema": 1,
+  "date": "20261225",
+  "styles": {
+    "trend": {
+      "complete": true,
+      "missing": [],
+      "rows": [
+        {
+          "symbol": "000026.SZ",
+          "name": "飞亚达",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.9",
+            "🏆 创一年(250日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 99.86
+        },
+        {
+          "symbol": "000039.SZ",
+          "name": "中集集团",
+          "industry": "运输设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.7",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.68
+        },
+        {
+          "symbol": "000088.SZ",
+          "name": "盐 田 港",
+          "industry": "港口",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.6",
+            "🏆 创一年(250日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 93.63
+        },
+        {
+          "symbol": "000333.SZ",
+          "name": "美的集团",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.2",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.2
+        },
+        {
+          "symbol": "000415.SZ",
+          "name": "渤海租赁",
+          "industry": "多元金融",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 94.49
+        },
+        {
+          "symbol": "000423.SZ",
+          "name": "东阿阿胶",
+          "industry": "中成药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.8",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.79
+        },
+        {
+          "symbol": "000429.SZ",
+          "name": "粤高速Ａ",
+          "industry": "路桥",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "000530.SZ",
+          "name": "冰山冷热",
+          "industry": "机械基件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 92.46
+        },
+        {
+          "symbol": "000538.SZ",
+          "name": "云南白药",
+          "industry": "中成药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.2",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 91.16
+        },
+        {
+          "symbol": "000568.SZ",
+          "name": "泸州老窖",
+          "industry": "白酒",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "000573.SZ",
+          "name": "粤宏远Ａ",
+          "industry": "区域地产",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.44
+        },
+        {
+          "symbol": "000598.SZ",
+          "name": "兴蓉环境",
+          "industry": "水务",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.3",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 92.35
+        },
+        {
+          "symbol": "000678.SZ",
+          "name": "襄阳轴承",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.42
+        },
+        {
+          "symbol": "000700.SZ",
+          "name": "模塑科技",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.93
+        },
+        {
+          "symbol": "000795.SZ",
+          "name": "英洛华",
+          "industry": "矿物制品",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.4",
+            "🏆 创一年(250日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 98.43
+        },
+        {
+          "symbol": "000837.SZ",
+          "name": "秦川机床",
+          "industry": "机床制造",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.1",
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 99.1
+        },
+        {
+          "symbol": "000888.SZ",
+          "name": "峨眉山Ａ",
+          "industry": "旅游景点",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 100.0",
+            "🏆 创一年(250日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 99.95
+        },
+        {
+          "symbol": "000985.SZ",
+          "name": "大庆华科",
+          "industry": "化工原料",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "001201.SZ",
+          "name": "东瑞股份",
+          "industry": "农业综合",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 98.38
+        },
+        {
+          "symbol": "001211.SZ",
+          "name": "双枪科技",
+          "industry": "家居用品",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.7",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 92.66
+        },
+        {
+          "symbol": "001872.SZ",
+          "name": "招商港口",
+          "industry": "港口",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.8",
+            "🏆 创一年(250日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 94.8
+        },
+        {
+          "symbol": "002003.SZ",
+          "name": "伟星股份",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.9",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 90.86
+        },
+        {
+          "symbol": "002012.SZ",
+          "name": "凯恩股份",
+          "industry": "造纸",
+          "date": "20261225",
+          "reasons": [
+            "🚀 强行业中的低位首板池（#077 × #103）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_trend_catchup"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002014.SZ",
+          "name": "永新股份",
+          "industry": "塑料",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.7",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 95.66
+        },
+        {
+          "symbol": "002032.SZ",
+          "name": "苏 泊 尔",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.5",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.46
+        },
+        {
+          "symbol": "002078.SZ",
+          "name": "太阳纸业",
+          "industry": "造纸",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002086.SZ",
+          "name": "东方海洋",
+          "industry": "渔业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 100.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 100.0
+        },
+        {
+          "symbol": "002101.SZ",
+          "name": "广东鸿图",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002104.SZ",
+          "name": "恒宝股份",
+          "industry": "通信设备",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002164.SZ",
+          "name": "宁波东力",
+          "industry": "机械基件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.68
+        },
+        {
+          "symbol": "002212.SZ",
+          "name": "天融信",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002235.SZ",
+          "name": "安妮股份",
+          "industry": "造纸",
+          "date": "20261225",
+          "reasons": [
+            "🚀 强行业中的低位首板池（#077 × #103）"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_trend_catchup"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002242.SZ",
+          "name": "九阳股份",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.55
+        },
+        {
+          "symbol": "002268.SZ",
+          "name": "电科网安",
+          "industry": "IT设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.87
+        },
+        {
+          "symbol": "002293.SZ",
+          "name": "罗莱生活",
+          "industry": "纺织",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 92.1
+        },
+        {
+          "symbol": "002338.SZ",
+          "name": "奥普光电",
+          "industry": "电器仪表",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002415.SZ",
+          "name": "海康威视",
+          "industry": "IT设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.4",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 90.41
+        },
+        {
+          "symbol": "002439.SZ",
+          "name": "启明星辰",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.7",
+            "🏆 创一年(250日)新高",
+            "🚀 强行业中的低位首板池（#077 × #103）"
+          ],
+          "risks": [
+            "ℹ️ 档案内 4 次涨停均止步首板（#032）"
+          ],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_trend_catchup"
+          ],
+          "rps": 96.71
+        },
+        {
+          "symbol": "002467.SZ",
+          "name": "二六三",
+          "industry": "互联网",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 98.97
+        },
+        {
+          "symbol": "002472.SZ",
+          "name": "双环传动",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.59
+        },
+        {
+          "symbol": "002474.SZ",
+          "name": "榕基软件",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "🚀 强行业中的低位首板池（#077 × #103）"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_trend_catchup"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002557.SZ",
+          "name": "洽洽食品",
+          "industry": "食品",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.4",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 94.44
+        },
+        {
+          "symbol": "002563.SZ",
+          "name": "森马服饰",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 91.74
+        },
+        {
+          "symbol": "002642.SZ",
+          "name": "荣联科技",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.6
+        },
+        {
+          "symbol": "002645.SZ",
+          "name": "华宏科技",
+          "industry": "专用机械",
+          "date": "20261225",
+          "reasons": [
+            "🚀 强行业中的低位首板池（#077 × #103）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_trend_catchup"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002668.SZ",
+          "name": "TCL智家",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002687.SZ",
+          "name": "乔治白",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.4",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 96.42
+        },
+        {
+          "symbol": "002702.SZ",
+          "name": "海欣食品",
+          "industry": "食品",
+          "date": "20261225",
+          "reasons": [
+            "🚀 强行业中的低位首板池（#077 × #103）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_trend_catchup"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002708.SZ",
+          "name": "光洋股份",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.82
+        },
+        {
+          "symbol": "002724.SZ",
+          "name": "海洋王",
+          "industry": "元器件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.5
+        },
+        {
+          "symbol": "002727.SZ",
+          "name": "一心堂",
+          "industry": "医药商业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 87.31
+        },
+        {
+          "symbol": "002832.SZ",
+          "name": "比音勒芬",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.0",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 96.04
+        },
+        {
+          "symbol": "002867.SZ",
+          "name": "周大生",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.34
+        },
+        {
+          "symbol": "002872.SZ",
+          "name": "天圣制药",
+          "industry": "医药商业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 98.83
+        },
+        {
+          "symbol": "002889.SZ",
+          "name": "东方嘉盛",
+          "industry": "仓储物流",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.1",
+            "🏆 创一年(250日)新高",
+            "🚀 强行业中的低位首板池（#077 × #103）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_trend_catchup"
+          ],
+          "rps": 97.14
+        },
+        {
+          "symbol": "002948.SZ",
+          "name": "青岛银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.8",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.76
+        },
+        {
+          "symbol": "002966.SZ",
+          "name": "苏州银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.6",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 90.57
+        },
+        {
+          "symbol": "002969.SZ",
+          "name": "嘉美包装",
+          "industry": "广告包装",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "003013.SZ",
+          "name": "地铁设计",
+          "industry": "建筑工程",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 97.91
+        },
+        {
+          "symbol": "003032.SZ",
+          "name": "传智教育",
+          "industry": "文教休闲",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 89.65
+        },
+        {
+          "symbol": "003033.SZ",
+          "name": "征和工业",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 94.26
+        },
+        {
+          "symbol": "300012.SZ",
+          "name": "华测检测",
+          "industry": "电器仪表",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.5",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 90.53
+        },
+        {
+          "symbol": "300017.SZ",
+          "name": "网宿科技",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.0",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 99.05
+        },
+        {
+          "symbol": "300188.SZ",
+          "name": "国投智能",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "300307.SZ",
+          "name": "慈星股份",
+          "industry": "纺织机械",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 97.64
+        },
+        {
+          "symbol": "300348.SZ",
+          "name": "长亮科技",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "300354.SZ",
+          "name": "东华测试",
+          "industry": "电器仪表",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "300369.SZ",
+          "name": "绿盟科技",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.28
+        },
+        {
+          "symbol": "300454.SZ",
+          "name": "深信服",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.6",
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 97.61
+        },
+        {
+          "symbol": "300461.SZ",
+          "name": "田中精机",
+          "industry": "专用机械",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.8",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 99.75
+        },
+        {
+          "symbol": "300473.SZ",
+          "name": "德尔股份",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.37
+        },
+        {
+          "symbol": "300504.SZ",
+          "name": "天邑股份",
+          "industry": "通信设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 92.24
+        },
+        {
+          "symbol": "300508.SZ",
+          "name": "维宏股份",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.91
+        },
+        {
+          "symbol": "300628.SZ",
+          "name": "亿联网络",
+          "industry": "通信设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.5",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.5
+        },
+        {
+          "symbol": "300759.SZ",
+          "name": "康龙化成",
+          "industry": "化学制药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.6",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.62
+        },
+        {
+          "symbol": "300761.SZ",
+          "name": "立华股份",
+          "industry": "农业综合",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.4",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 89.38
+        },
+        {
+          "symbol": "300768.SZ",
+          "name": "迪普科技",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "300787.SZ",
+          "name": "海能实业",
+          "industry": "元器件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.2",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.21
+        },
+        {
+          "symbol": "300829.SZ",
+          "name": "金丹科技",
+          "industry": "食品",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.33
+        },
+        {
+          "symbol": "300832.SZ",
+          "name": "新产业",
+          "industry": "医疗保健",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.5",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 96.53
+        },
+        {
+          "symbol": "300866.SZ",
+          "name": "安克创新",
+          "industry": "元器件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 95.34
+        },
+        {
+          "symbol": "300921.SZ",
+          "name": "南凌科技",
+          "industry": "互联网",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "300946.SZ",
+          "name": "恒而达",
+          "industry": "机械基件",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "300949.SZ",
+          "name": "奥雅股份",
+          "industry": "建筑工程",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 98.27
+        },
+        {
+          "symbol": "300960.SZ",
+          "name": "通业科技",
+          "industry": "运输设备",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "300977.SZ",
+          "name": "深圳瑞捷",
+          "industry": "建筑工程",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 93.29
+        },
+        {
+          "symbol": "300979.SZ",
+          "name": "华利集团",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "301015.SZ",
+          "name": "百洋制药",
+          "industry": "医药商业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.4",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 92.44
+        },
+        {
+          "symbol": "301141.SZ",
+          "name": "中科磁业",
+          "industry": "矿物制品",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "301225.SZ",
+          "name": "恒勃股份",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.73
+        },
+        {
+          "symbol": "301252.SZ",
+          "name": "同星科技",
+          "industry": "机械基件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.89
+        },
+        {
+          "symbol": "301261.SZ",
+          "name": "恒工精密",
+          "industry": "机械基件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.77
+        },
+        {
+          "symbol": "301288.SZ",
+          "name": "清研环境",
+          "industry": "环境保护",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 96.17
+        },
+        {
+          "symbol": "301313.SZ",
+          "name": "凡拓数创",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.71
+        },
+        {
+          "symbol": "301376.SZ",
+          "name": "致欧科技",
+          "industry": "家居用品",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 92.32
+        },
+        {
+          "symbol": "301381.SZ",
+          "name": "赛维时代",
+          "industry": "互联网",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.7",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 94.69
+        },
+        {
+          "symbol": "301395.SZ",
+          "name": "仁信新材",
+          "industry": "化工原料",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.01
+        },
+        {
+          "symbol": "301413.SZ",
+          "name": "安培龙",
+          "industry": "电器仪表",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 100.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.96
+        },
+        {
+          "symbol": "301446.SZ",
+          "name": "福事特",
+          "industry": "机械基件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 97.93
+        },
+        {
+          "symbol": "301529.SZ",
+          "name": "福赛科技",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.51
+        },
+        {
+          "symbol": "301550.SZ",
+          "name": "斯菱智驱",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.23
+        },
+        {
+          "symbol": "301571.SZ",
+          "name": "国科天成",
+          "industry": "元器件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 87.3
+        },
+        {
+          "symbol": "301578.SZ",
+          "name": "辰奕智能",
+          "industry": "IT设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 98.6
+        },
+        {
+          "symbol": "301606.SZ",
+          "name": "绿联科技",
+          "industry": "元器件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.1",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 99.14
+        },
+        {
+          "symbol": "600012.SH",
+          "name": "皖通高速",
+          "industry": "路桥",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.2",
+            "⚡ 创60日新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 87.17
+        },
+        {
+          "symbol": "600018.SH",
+          "name": "上港集团",
+          "industry": "港口",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.3",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.34
+        },
+        {
+          "symbol": "600025.SH",
+          "name": "华能水电",
+          "industry": "水力发电",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 92.3
+        },
+        {
+          "symbol": "600060.SH",
+          "name": "海信视像",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.2",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 94.19
+        },
+        {
+          "symbol": "600066.SH",
+          "name": "宇通客车",
+          "industry": "汽车整车",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600094.SH",
+          "name": "大名城",
+          "industry": "区域地产",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 90.1
+        },
+        {
+          "symbol": "600120.SH",
+          "name": "浙江东方",
+          "industry": "多元金融",
+          "date": "20261225",
+          "reasons": [
+            "🚀 强行业中的低位首板池（#077 × #103）"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_trend_catchup"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600177.SH",
+          "name": "雅戈尔",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.2",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 92.19
+        },
+        {
+          "symbol": "600201.SH",
+          "name": "生物股份",
+          "industry": "农业综合",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600256.SH",
+          "name": "XD广汇能",
+          "industry": "石油开采",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.7",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 94.71
+        },
+        {
+          "symbol": "600267.SH",
+          "name": "海正药业",
+          "industry": "化学制药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 92.84
+        },
+        {
+          "symbol": "600285.SH",
+          "name": "羚锐制药",
+          "industry": "中成药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.7",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 96.65
+        },
+        {
+          "symbol": "600295.SH",
+          "name": "鄂尔多斯",
+          "industry": "特种钢",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 87.33
+        },
+        {
+          "symbol": "600312.SH",
+          "name": "平高电气",
+          "industry": "电气设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 93.68
+        },
+        {
+          "symbol": "600323.SH",
+          "name": "瀚蓝环境",
+          "industry": "环境保护",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.4",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 95.39
+        },
+        {
+          "symbol": "600356.SH",
+          "name": "恒丰纸业",
+          "industry": "造纸",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.6",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 94.57
+        },
+        {
+          "symbol": "600377.SH",
+          "name": "宁沪高速",
+          "industry": "路桥",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.7",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 87.73
+        },
+        {
+          "symbol": "600398.SH",
+          "name": "海澜之家",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 91.78
+        },
+        {
+          "symbol": "600406.SH",
+          "name": "国电南瑞",
+          "industry": "电气设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 89.18
+        },
+        {
+          "symbol": "600428.SH",
+          "name": "中远海特",
+          "industry": "水运",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.3",
+            "🏆 创一年(250日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 97.32
+        },
+        {
+          "symbol": "600461.SH",
+          "name": "洪城环境",
+          "industry": "水务",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600467.SH",
+          "name": "好当家",
+          "industry": "渔业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 97.39
+        },
+        {
+          "symbol": "600483.SH",
+          "name": "福能股份",
+          "industry": "新型电力",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.6",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 91.58
+        },
+        {
+          "symbol": "600519.SH",
+          "name": "贵州茅台",
+          "industry": "白酒",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.6",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 94.64
+        },
+        {
+          "symbol": "600566.SH",
+          "name": "济川药业",
+          "industry": "中成药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 96.29
+        },
+        {
+          "symbol": "600570.SH",
+          "name": "恒生电子",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600579.SH",
+          "name": "中化装备",
+          "industry": "化工机械",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600583.SH",
+          "name": "海油工程",
+          "industry": "石油开采",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.5",
+            "🔥 创半年(120日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 95.54
+        },
+        {
+          "symbol": "600626.SH",
+          "name": "申达股份",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600642.SH",
+          "name": "申能股份",
+          "industry": "火力发电",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.7",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 89.67
+        },
+        {
+          "symbol": "600674.SH",
+          "name": "川投能源",
+          "industry": "水力发电",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.8",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 87.82
+        },
+        {
+          "symbol": "600710.SH",
+          "name": "苏美达",
+          "industry": "商贸代理",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.6",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 95.57
+        },
+        {
+          "symbol": "600717.SH",
+          "name": "天津港",
+          "industry": "港口",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.3",
+            "🔥 创半年(120日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 90.3
+        },
+        {
+          "symbol": "600801.SH",
+          "name": "华新建材",
+          "industry": "水泥",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.2",
+            "🏆 创一年(250日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 98.16
+        },
+        {
+          "symbol": "600887.SH",
+          "name": "伊利股份",
+          "industry": "乳制品",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.2",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 96.15
+        },
+        {
+          "symbol": "600901.SH",
+          "name": "江苏金租",
+          "industry": "多元金融",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.1",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.11
+        },
+        {
+          "symbol": "600919.SH",
+          "name": "江苏银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.0",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 90.03
+        },
+        {
+          "symbol": "600926.SH",
+          "name": "杭州银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.9",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 88.86
+        },
+        {
+          "symbol": "600968.SH",
+          "name": "海油发展",
+          "industry": "石油开采",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.5",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 92.55
+        },
+        {
+          "symbol": "600983.SH",
+          "name": "惠而浦",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.1",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 98.13
+        },
+        {
+          "symbol": "601000.SH",
+          "name": "唐山港",
+          "industry": "港口",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.4",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.43
+        },
+        {
+          "symbol": "601009.SH",
+          "name": "南京银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.2",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.18
+        },
+        {
+          "symbol": "601018.SH",
+          "name": "宁波港",
+          "industry": "港口",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.0",
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 93.02
+        },
+        {
+          "symbol": "601033.SH",
+          "name": "永兴股份",
+          "industry": "环境保护",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.2",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 92.15
+        },
+        {
+          "symbol": "601083.SH",
+          "name": "锦江航运",
+          "industry": "水运",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.1",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 94.08
+        },
+        {
+          "symbol": "601098.SH",
+          "name": "中南传媒",
+          "industry": "出版业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.1",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 88.11
+        },
+        {
+          "symbol": "601107.SH",
+          "name": "四川成渝",
+          "industry": "路桥",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 89.26
+        },
+        {
+          "symbol": "601156.SH",
+          "name": "东航物流",
+          "industry": "仓储物流",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.5",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 95.47
+        },
+        {
+          "symbol": "601169.SH",
+          "name": "北京银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.0",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 89.96
+        },
+        {
+          "symbol": "601216.SH",
+          "name": "君正集团",
+          "industry": "化工原料",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.6",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 88.59
+        },
+        {
+          "symbol": "601298.SH",
+          "name": "青岛港",
+          "industry": "港口",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.8",
+            "🏆 创一年(250日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 94.85
+        },
+        {
+          "symbol": "601328.SH",
+          "name": "交通银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.1",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 92.06
+        },
+        {
+          "symbol": "601330.SH",
+          "name": "绿色动力",
+          "industry": "环境保护",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.9",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 87.87
+        },
+        {
+          "symbol": "601398.SH",
+          "name": "工商银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.8",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 88.82
+        },
+        {
+          "symbol": "601528.SH",
+          "name": "瑞丰银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.9",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 88.91
+        },
+        {
+          "symbol": "601577.SH",
+          "name": "长沙银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.2",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 88.25
+        },
+        {
+          "symbol": "601598.SH",
+          "name": "中国外运",
+          "industry": "仓储物流",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.0",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.05
+        },
+        {
+          "symbol": "601658.SH",
+          "name": "邮储银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 89.31
+        },
+        {
+          "symbol": "601665.SH",
+          "name": "齐鲁银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.5",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 87.51
+        },
+        {
+          "symbol": "601816.SH",
+          "name": "京沪高铁",
+          "industry": "铁路",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.7",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 91.67
+        },
+        {
+          "symbol": "601825.SH",
+          "name": "沪农商行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.7",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.72
+        },
+        {
+          "symbol": "601838.SH",
+          "name": "成都银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.7",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 91.7
+        },
+        {
+          "symbol": "601882.SH",
+          "name": "海天精工",
+          "industry": "机床制造",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 88.43
+        },
+        {
+          "symbol": "601886.SH",
+          "name": "江河集团",
+          "industry": "装修装饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 95.38
+        },
+        {
+          "symbol": "601900.SH",
+          "name": "南方传媒",
+          "industry": "出版业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.7",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 95.7
+        },
+        {
+          "symbol": "601919.SH",
+          "name": "中远海控",
+          "industry": "水运",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.0",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 92.05
+        },
+        {
+          "symbol": "601998.SH",
+          "name": "中信银行",
+          "industry": "银行",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.4",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 90.43
+        },
+        {
+          "symbol": "603009.SH",
+          "name": "北特科技",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.8
+        },
+        {
+          "symbol": "603013.SH",
+          "name": "亚普股份",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603051.SH",
+          "name": "鹿山新材",
+          "industry": "塑料",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 98.9
+        },
+        {
+          "symbol": "603071.SH",
+          "name": "物产环能",
+          "industry": "批发业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.7",
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 91.69
+        },
+        {
+          "symbol": "603080.SH",
+          "name": "新疆火炬",
+          "industry": "供气供热",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.78
+        },
+        {
+          "symbol": "603088.SH",
+          "name": "宁波精达",
+          "industry": "机床制造",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 95.72
+        },
+        {
+          "symbol": "603103.SH",
+          "name": "横店影视",
+          "industry": "影视音像",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 89.87
+        },
+        {
+          "symbol": "603112.SH",
+          "name": "华翔股份",
+          "industry": "机械基件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.62
+        },
+        {
+          "symbol": "603129.SH",
+          "name": "春风动力",
+          "industry": "摩托车",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.2",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.16
+        },
+        {
+          "symbol": "603138.SH",
+          "name": "海量数据",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "🚀 强行业中的低位首板池（#077 × #103）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_trend_catchup"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603198.SH",
+          "name": "迎驾贡酒",
+          "industry": "白酒",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 92.98
+        },
+        {
+          "symbol": "603232.SH",
+          "name": "格尔软件",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高",
+            "🚀 强行业中的低位首板池（#077 × #103）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_trend_catchup"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603233.SH",
+          "name": "大参林",
+          "industry": "医药商业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.8",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.75
+        },
+        {
+          "symbol": "603236.SH",
+          "name": "移远通信",
+          "industry": "通信设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 91.15
+        },
+        {
+          "symbol": "603259.SH",
+          "name": "药明康德",
+          "industry": "化学制药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.5",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 88.45
+        },
+        {
+          "symbol": "603307.SH",
+          "name": "扬州金泉",
+          "industry": "文教休闲",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 98.2
+        },
+        {
+          "symbol": "603317.SH",
+          "name": "天味食品",
+          "industry": "食品",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.1",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.1
+        },
+        {
+          "symbol": "603337.SH",
+          "name": "杰克科技",
+          "industry": "纺织机械",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.6",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 98.56
+        },
+        {
+          "symbol": "603338.SH",
+          "name": "浙江鼎力",
+          "industry": "工程机械",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.8",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.79
+        },
+        {
+          "symbol": "603345.SH",
+          "name": "安井食品",
+          "industry": "食品",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 91.94
+        },
+        {
+          "symbol": "603383.SH",
+          "name": "顶点软件",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603515.SH",
+          "name": "欧普照明",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603565.SH",
+          "name": "中谷物流",
+          "industry": "水运",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.0",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 88.02
+        },
+        {
+          "symbol": "603587.SH",
+          "name": "地素时尚",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 96.72
+        },
+        {
+          "symbol": "603626.SH",
+          "name": "科森科技",
+          "industry": "元器件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 98.88
+        },
+        {
+          "symbol": "603658.SH",
+          "name": "安图生物",
+          "industry": "医疗保健",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.35
+        },
+        {
+          "symbol": "603707.SH",
+          "name": "健友股份",
+          "industry": "生物制药",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603766.SH",
+          "name": "隆鑫通用",
+          "industry": "摩托车",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.2",
+            "🏆 创一年(250日)新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.19
+        },
+        {
+          "symbol": "603868.SH",
+          "name": "飞科电器",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 93.74
+        },
+        {
+          "symbol": "603883.SH",
+          "name": "老百姓",
+          "industry": "医药商业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.5",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 94.53
+        },
+        {
+          "symbol": "603889.SH",
+          "name": "新澳股份",
+          "industry": "纺织",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 95.03
+        },
+        {
+          "symbol": "603893.SH",
+          "name": "瑞芯微",
+          "industry": "半导体",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 96.63
+        },
+        {
+          "symbol": "603926.SH",
+          "name": "铁流股份",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.84
+        },
+        {
+          "symbol": "603939.SH",
+          "name": "益丰药房",
+          "industry": "医药商业",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.6",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.61
+        },
+        {
+          "symbol": "603998.SH",
+          "name": "方盛制药",
+          "industry": "中成药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.6",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.59
+        },
+        {
+          "symbol": "605080.SH",
+          "name": "浙江自然",
+          "industry": "文教休闲",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 91.07
+        },
+        {
+          "symbol": "605098.SH",
+          "name": "行动教育",
+          "industry": "文教休闲",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 91.27
+        },
+        {
+          "symbol": "605179.SH",
+          "name": "一鸣食品",
+          "industry": "乳制品",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 93.09
+        },
+        {
+          "symbol": "605296.SH",
+          "name": "神农集团",
+          "industry": "农业综合",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 90.95
+        },
+        {
+          "symbol": "605488.SH",
+          "name": "福莱新材",
+          "industry": "塑料",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.69
+        },
+        {
+          "symbol": "605599.SH",
+          "name": "菜百股份",
+          "industry": "服饰",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 94.82
+        },
+        {
+          "symbol": "688018.SH",
+          "name": "乐鑫科技",
+          "industry": "半导体",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 97.71
+        },
+        {
+          "symbol": "688023.SH",
+          "name": "安恒信息",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.1",
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/breakout_stocks.csv"
+          ],
+          "rps": 97.08
+        },
+        {
+          "symbol": "688030.SH",
+          "name": "山石网科",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 95.07
+        },
+        {
+          "symbol": "688046.SH",
+          "name": "药康生物",
+          "industry": "生物制药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 94.33
+        },
+        {
+          "symbol": "688057.SH",
+          "name": "金达莱",
+          "industry": "环境保护",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 96.2
+        },
+        {
+          "symbol": "688073.SH",
+          "name": "毕得医药",
+          "industry": "化学制药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 96.47
+        },
+        {
+          "symbol": "688131.SH",
+          "name": "皓元医药",
+          "industry": "化学制药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.3",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 97.3
+        },
+        {
+          "symbol": "688139.SH",
+          "name": "海尔生物",
+          "industry": "医疗保健",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 89.78
+        },
+        {
+          "symbol": "688187.SH",
+          "name": "时代电气",
+          "industry": "运输设备",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "688188.SH",
+          "name": "柏楚电子",
+          "industry": "专用机械",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 创60日新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "688203.SH",
+          "name": "海正生材",
+          "industry": "塑料",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 98.42
+        },
+        {
+          "symbol": "688225.SH",
+          "name": "亚信集团",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "688293.SH",
+          "name": "奥浦迈",
+          "industry": "生物制药",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 96.8
+        },
+        {
+          "symbol": "688315.SH",
+          "name": "诺禾致源",
+          "industry": "医疗保健",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.0",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 90.05
+        },
+        {
+          "symbol": "688435.SH",
+          "name": "英方软件",
+          "industry": "软件服务",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "688475.SH",
+          "name": "萤石网络",
+          "industry": "IT设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.8",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 93.85
+        },
+        {
+          "symbol": "688489.SH",
+          "name": "三未信安",
+          "industry": "IT设备",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 100.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.98
+        },
+        {
+          "symbol": "688617.SH",
+          "name": "惠泰医疗",
+          "industry": "医疗保健",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.5",
+            "🌀 长影线组合与突破回踩池（#169 / #139 / #172）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv",
+            "data/evening_plan/latest.json:pool_rubbing_breakout"
+          ],
+          "rps": 95.45
+        },
+        {
+          "symbol": "688667.SH",
+          "name": "菱电电控",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 99.53
+        },
+        {
+          "symbol": "688696.SH",
+          "name": "极米科技",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_stocks.csv"
+          ],
+          "rps": 98.36
+        },
+        {
+          "symbol": "920505.BJ",
+          "name": "九菱科技",
+          "industry": "机械基件",
+          "date": "20261225",
+          "reasons": [
+            "🔥 创半年(120日)新高"
+          ],
+          "risks": [],
+          "sources": [
+            "data/breakout_stocks.csv"
+          ],
+          "rps": null
+        }
+      ]
+    },
+    "reversal": {
+      "complete": true,
+      "missing": [],
+      "rows": [
+        {
+          "symbol": "000795.SZ",
+          "name": "英洛华",
+          "industry": "矿物制品",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "000837.SZ",
+          "name": "秦川机床",
+          "industry": "机床制造",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "000888.SZ",
+          "name": "峨眉山Ａ",
+          "industry": "旅游景点",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "001325.SZ",
+          "name": "元创股份",
+          "industry": "橡胶",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002005.SZ",
+          "name": "德豪润达",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002045.SZ",
+          "name": "国光电器",
+          "industry": "元器件",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [
+            "⚠️ 近5日 3 次长上影（#176）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002104.SZ",
+          "name": "恒宝股份",
+          "industry": "通信设备",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002439.SZ",
+          "name": "启明星辰",
+          "industry": "软件开发",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [
+            "ℹ️ 档案内 4 次涨停均止步首板（#032）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002467.SZ",
+          "name": "二六三",
+          "industry": "互联网",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002474.SZ",
+          "name": "榕基软件",
+          "industry": "IT服务Ⅱ",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002702.SZ",
+          "name": "海欣食品",
+          "industry": "食品加工",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002724.SZ",
+          "name": "海洋王",
+          "industry": "元器件",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [
+            "⚠️ 近5日 2 次长上影（#176）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002889.SZ",
+          "name": "东方嘉盛",
+          "industry": "物流",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002969.SZ",
+          "name": "嘉美包装",
+          "industry": "广告包装",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "003021.SZ",
+          "name": "兆威机电",
+          "industry": "元器件",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "003039.SZ",
+          "name": "顺控发展",
+          "industry": "水务",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "300340.SZ",
+          "name": "科恒股份",
+          "industry": "电池",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600058.SH",
+          "name": "五矿发展",
+          "industry": "贸易Ⅱ",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600120.SH",
+          "name": "浙江东方",
+          "industry": "多元金融",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600392.SH",
+          "name": "盛和资源",
+          "industry": "小金属",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603119.SH",
+          "name": "浙江荣泰",
+          "industry": "汽车配件",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603221.SH",
+          "name": "爱丽家居",
+          "industry": "家居用品",
+          "date": "20261225",
+          "reasons": [
+            "🦴 多次炸板回封与触板回落池（#080 / #118 / #035）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ice_rebound"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603360.SH",
+          "name": "ST百傲",
+          "industry": "农药化肥",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603578.SH",
+          "name": "三星新材",
+          "industry": "家用电器",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [
+            "⚠️ 近5日 2 次长上影（#176）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603728.SH",
+          "name": "鸣志电器",
+          "industry": "电气设备",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "605179.SH",
+          "name": "一鸣食品",
+          "industry": "乳制品",
+          "date": "20261225",
+          "reasons": [
+            "📐 高位股回踩 MA6 / MA12 观察池（#128）"
+          ],
+          "risks": [
+            "⚠️ 近5日 4 次长上影（#176）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_ma6_pullback"
+          ],
+          "rps": null
+        }
+      ]
+    },
+    "relay": {
+      "complete": true,
+      "missing": [],
+      "rows": [
+        {
+          "symbol": "000985.SZ",
+          "name": "大庆华科",
+          "industry": "炼化及贸",
+          "date": "20261225",
+          "reasons": [
+            "🐉 换手二板与同身位组（#033 / #049 / #071 / #145）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_2b_pk"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002012.SZ",
+          "name": "凯恩股份",
+          "industry": "造纸",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 10:00前换手首板池（#125 × #030）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_10am_first"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002101.SZ",
+          "name": "广东鸿图",
+          "industry": "汽车零部",
+          "date": "20261225",
+          "reasons": [
+            "🐉 换手二板与同身位组（#033 / #049 / #071 / #145）"
+          ],
+          "risks": [
+            "⚠️ 一字板缺换手（#004）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_2b_pk"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002104.SZ",
+          "name": "恒宝股份",
+          "industry": "通信设备",
+          "date": "20261225",
+          "reasons": [
+            "🐉 换手二板与同身位组（#033 / #049 / #071 / #145）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_2b_pk"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002212.SZ",
+          "name": "天融信",
+          "industry": "软件开发",
+          "date": "20261225",
+          "reasons": [
+            "🐉 换手二板与同身位组（#033 / #049 / #071 / #145）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_2b_pk"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002439.SZ",
+          "name": "启明星辰",
+          "industry": "软件开发",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 10:00前换手首板池（#125 × #030）"
+          ],
+          "risks": [
+            "ℹ️ 档案内 4 次涨停均止步首板（#032）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_10am_first"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002474.SZ",
+          "name": "榕基软件",
+          "industry": "IT服务Ⅱ",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 10:00前换手首板池（#125 × #030）"
+          ],
+          "risks": [
+            "ℹ️ 档案内 3 次涨停均止步首板（#032）"
+          ],
+          "sources": [
+            "data/evening_plan/latest.json:pool_10am_first"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002702.SZ",
+          "name": "海欣食品",
+          "industry": "食品加工",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 10:00前换手首板池（#125 × #030）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_10am_first"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "002889.SZ",
+          "name": "东方嘉盛",
+          "industry": "物流",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 10:00前换手首板池（#125 × #030）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_10am_first"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600058.SH",
+          "name": "五矿发展",
+          "industry": "贸易Ⅱ",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 10:00前换手首板池（#125 × #030）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_10am_first"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600293.SH",
+          "name": "三峡新材",
+          "industry": "玻璃玻纤",
+          "date": "20261225",
+          "reasons": [
+            "🐉 换手二板与同身位组（#033 / #049 / #071 / #145）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_2b_pk"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600392.SH",
+          "name": "盛和资源",
+          "industry": "小金属",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 10:00前换手首板池（#125 × #030）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_10am_first"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600579.SH",
+          "name": "中化装备",
+          "industry": "专用设备",
+          "date": "20261225",
+          "reasons": [
+            "🐉 换手二板与同身位组（#033 / #049 / #071 / #145）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_2b_pk"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "600868.SH",
+          "name": "梅雁吉祥",
+          "industry": "电力",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 10:00前换手首板池（#125 × #030）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_10am_first"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603138.SH",
+          "name": "海量数据",
+          "industry": "软件开发",
+          "date": "20261225",
+          "reasons": [
+            "⚡ 10:00前换手首板池（#125 × #030）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_10am_first"
+          ],
+          "rps": null
+        },
+        {
+          "symbol": "603221.SH",
+          "name": "爱丽家居",
+          "industry": "家居用品",
+          "date": "20261225",
+          "reasons": [
+            "🐉 换手二板与同身位组（#033 / #049 / #071 / #145）"
+          ],
+          "risks": [],
+          "sources": [
+            "data/evening_plan/latest.json:pool_2b_pk"
+          ],
+          "rps": null
+        }
+      ]
+    },
+    "etf": {
+      "complete": true,
+      "missing": [],
+      "rows": [
+        {
+          "symbol": "159007.SZ",
+          "name": "华泰柏瑞中证畜牧养殖产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 88.84
+        },
+        {
+          "symbol": "159011.SZ",
+          "name": "华安中证畜牧养殖产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.01
+        },
+        {
+          "symbol": "159020.SZ",
+          "name": "易方达中证畜牧养殖产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.68
+        },
+        {
+          "symbol": "159021.SZ",
+          "name": "华夏国证大盘价值ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.13
+        },
+        {
+          "symbol": "159023.SZ",
+          "name": "万家中证畜牧养殖产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.24
+        },
+        {
+          "symbol": "159027.SZ",
+          "name": "大成中证畜牧养殖产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 89.88
+        },
+        {
+          "symbol": "159051.SZ",
+          "name": "易方达中证全指医疗器械ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 88.32
+        },
+        {
+          "symbol": "159137.SZ",
+          "name": "华宝中证港股通医疗主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.65
+        },
+        {
+          "symbol": "159165.SZ",
+          "name": "永赢中证畜牧养殖产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.06
+        },
+        {
+          "symbol": "159172.SZ",
+          "name": "汇添富中证畜牧养殖产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.44
+        },
+        {
+          "symbol": "159207.SZ",
+          "name": "广发中证智选高股息策略ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.07
+        },
+        {
+          "symbol": "159228.SZ",
+          "name": "长城中证红利低波动100ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.18
+        },
+        {
+          "symbol": "159245.SZ",
+          "name": "富国国证港股通消费主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.63
+        },
+        {
+          "symbol": "159253.SZ",
+          "name": "博时中证银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.36
+        },
+        {
+          "symbol": "159265.SZ",
+          "name": "鹏华国证港股通消费主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.16
+        },
+        {
+          "symbol": "159268.SZ",
+          "name": "汇添富国证港股通消费主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.3
+        },
+        {
+          "symbol": "159285.SZ",
+          "name": "华安国证港股通消费主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.59
+        },
+        {
+          "symbol": "159296.SZ",
+          "name": "华宝中证A500红利低波动ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.75
+        },
+        {
+          "symbol": "159307.SZ",
+          "name": "博时中证红利低波动100ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.81
+        },
+        {
+          "symbol": "159332.SZ",
+          "name": "富国中证中央企业红利ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 88.69
+        },
+        {
+          "symbol": "159355.SZ",
+          "name": "华宝中证800红利低波动ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 93.14
+        },
+        {
+          "symbol": "159366.SZ",
+          "name": "永赢中证港股通医疗主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.44
+        },
+        {
+          "symbol": "159391.SZ",
+          "name": "博时国证大盘价值ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.65
+        },
+        {
+          "symbol": "159520.SZ",
+          "name": "工银瑞信中证消费龙头ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.96
+        },
+        {
+          "symbol": "159525.SZ",
+          "name": "富国中证红利低波动ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.98
+        },
+        {
+          "symbol": "159549.SZ",
+          "name": "天弘中证红利低波动100ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.13
+        },
+        {
+          "symbol": "159617.SZ",
+          "name": "华夏中证智选500价值稳健策略ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.72
+        },
+        {
+          "symbol": "159622.SZ",
+          "name": "东财中证沪港深创新药产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 89.92
+        },
+        {
+          "symbol": "159662.SZ",
+          "name": "南方国证交通运输行业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 93.33
+        },
+        {
+          "symbol": "159666.SZ",
+          "name": "华夏中证全指运输ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.38
+        },
+        {
+          "symbol": "159670.SZ",
+          "name": "国联安中证消费50ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.86
+        },
+        {
+          "symbol": "159672.SZ",
+          "name": "博时中证主要消费ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.06
+        },
+        {
+          "symbol": "159689.SZ",
+          "name": "南方中证主要消费ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.2
+        },
+        {
+          "symbol": "159718.SZ",
+          "name": "平安中证港股通医药卫生综合ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.94
+        },
+        {
+          "symbol": "159730.SZ",
+          "name": "博时国证龙头家电ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.01
+        },
+        {
+          "symbol": "159735.SZ",
+          "name": "银华中证港股通消费主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.68
+        },
+        {
+          "symbol": "159736.SZ",
+          "name": "天弘中证食品饮料ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.45
+        },
+        {
+          "symbol": "159748.SZ",
+          "name": "富国中证沪港深创新药产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.46
+        },
+        {
+          "symbol": "159776.SZ",
+          "name": "银华中证港股通医药卫生综合ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 88.03
+        },
+        {
+          "symbol": "159788.SZ",
+          "name": "易方达中证港股通中国100ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.98
+        },
+        {
+          "symbol": "159798.SZ",
+          "name": "易方达中证消费50ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.82
+        },
+        {
+          "symbol": "159828.SZ",
+          "name": "国泰中证医疗ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.89
+        },
+        {
+          "symbol": "159838.SZ",
+          "name": "博时中证医药50ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.93
+        },
+        {
+          "symbol": "159843.SZ",
+          "name": "招商国证食品饮料行业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.53
+        },
+        {
+          "symbol": "159847.SZ",
+          "name": "易方达中证医疗ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.22
+        },
+        {
+          "symbol": "159862.SZ",
+          "name": "银华中证细分食品饮料产业主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.34
+        },
+        {
+          "symbol": "159887.SZ",
+          "name": "富国中证800银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.59
+        },
+        {
+          "symbol": "159928.SZ",
+          "name": "汇添富中证主要消费ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.25
+        },
+        {
+          "symbol": "159929.SZ",
+          "name": "汇添富中证医药卫生ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 89.26
+        },
+        {
+          "symbol": "159931.SZ",
+          "name": "汇添富中证金融地产ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.58
+        },
+        {
+          "symbol": "159933.SZ",
+          "name": "国投瑞银沪深300金融地产ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 93.0
+        },
+        {
+          "symbol": "160127.SZ",
+          "name": "南方新兴消费增长股票(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.73
+        },
+        {
+          "symbol": "160222.SZ",
+          "name": "国泰国证食品饮料行业指数-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.3
+        },
+        {
+          "symbol": "160611.SZ",
+          "name": "鹏华优质治理混合(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.34
+        },
+        {
+          "symbol": "160613.SZ",
+          "name": "鹏华盛世创新混合(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.92
+        },
+        {
+          "symbol": "160631.SZ",
+          "name": "鹏华中证银行指数(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.74
+        },
+        {
+          "symbol": "160632.SZ",
+          "name": "鹏华中证酒指数(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.68
+        },
+        {
+          "symbol": "160716.SZ",
+          "name": "嘉实中证锐联基本面50指数(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.34
+        },
+        {
+          "symbol": "160910.SZ",
+          "name": "大成创新成长混合(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.95
+        },
+        {
+          "symbol": "161029.SZ",
+          "name": "富国中证银行指数-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.22
+        },
+        {
+          "symbol": "161121.SZ",
+          "name": "易方达中证银行ETF联接(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.7
+        },
+        {
+          "symbol": "161225.SZ",
+          "name": "国投瑞银瑞盈灵活配置混合(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 93.42
+        },
+        {
+          "symbol": "161725.SZ",
+          "name": "招商中证白酒指数-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 99.53
+        },
+        {
+          "symbol": "162412.SZ",
+          "name": "华宝中证医疗ETF联接-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.94
+        },
+        {
+          "symbol": "164824.SZ",
+          "name": "工银瑞信印度市场(QDII-LOF-FOF)-CNY",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.64
+        },
+        {
+          "symbol": "165521.SZ",
+          "name": "中信保诚中证800金融指数(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 88.41
+        },
+        {
+          "symbol": "166011.SZ",
+          "name": "中欧盛世成长混合(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 100.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 100.0
+        },
+        {
+          "symbol": "166025.SZ",
+          "name": "中欧远见两年定开混合-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 89.12
+        },
+        {
+          "symbol": "167301.SZ",
+          "name": "方正富邦中证保险主题指数-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.32
+        },
+        {
+          "symbol": "168104.SZ",
+          "name": "九泰锐丰灵活配置混合(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.58
+        },
+        {
+          "symbol": "180502.SZ",
+          "name": "招商基金招商蛇口租赁住房REIT",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.61
+        },
+        {
+          "symbol": "501060.SH",
+          "name": "中金中证优选300指数(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.51
+        },
+        {
+          "symbol": "501087.SH",
+          "name": "交银瑞丰混合(LOF)",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.99
+        },
+        {
+          "symbol": "501090.SH",
+          "name": "华宝中证消费龙头ETF联接(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.77
+        },
+        {
+          "symbol": "501209.SH",
+          "name": "银华富久食品饮料精选混合(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.88
+        },
+        {
+          "symbol": "502056.SH",
+          "name": "广发中证医疗ETF联接(LOF)-A",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.09
+        },
+        {
+          "symbol": "508048.SH",
+          "name": "华安外高桥仓储物流REIT",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.78
+        },
+        {
+          "symbol": "508058.SH",
+          "name": "中金厦门安居保障性租赁住房REIT",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.26
+        },
+        {
+          "symbol": "508085.SH",
+          "name": "华泰紫金苏州恒泰租赁住房REIT",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.55
+        },
+        {
+          "symbol": "510010.SH",
+          "name": "交银上证180公司治理ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.16
+        },
+        {
+          "symbol": "510030.SH",
+          "name": "华宝上证180价值ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.62
+        },
+        {
+          "symbol": "510060.SH",
+          "name": "工银瑞信上证中央企业50ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 88.08
+        },
+        {
+          "symbol": "510150.SH",
+          "name": "招商上证消费80ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.49
+        },
+        {
+          "symbol": "510230.SH",
+          "name": "国泰上证180金融ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 93.8
+        },
+        {
+          "symbol": "510630.SH",
+          "name": "华夏上证主要消费ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.11
+        },
+        {
+          "symbol": "510650.SH",
+          "name": "华夏上证金融地产ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 93.76
+        },
+        {
+          "symbol": "512010.SH",
+          "name": "易方达沪深300医药卫生ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 93.47
+        },
+        {
+          "symbol": "512040.SH",
+          "name": "富国中证价值ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.42
+        },
+        {
+          "symbol": "512170.SH",
+          "name": "华宝中证医疗ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.37
+        },
+        {
+          "symbol": "512450.SH",
+          "name": "广发中证畜牧养殖产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.49
+        },
+        {
+          "symbol": "512530.SH",
+          "name": "建信沪深300红利ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.04
+        },
+        {
+          "symbol": "512600.SH",
+          "name": "嘉实中证主要消费ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.39
+        },
+        {
+          "symbol": "512640.SH",
+          "name": "嘉实中证金融地产ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 88.74
+        },
+        {
+          "symbol": "512690.SH",
+          "name": "鹏华中证酒ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.72
+        },
+        {
+          "symbol": "512700.SH",
+          "name": "南方中证银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.05
+        },
+        {
+          "symbol": "512730.SH",
+          "name": "鹏华中证银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.12
+        },
+        {
+          "symbol": "512750.SH",
+          "name": "嘉实中证锐联基本面50ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.29
+        },
+        {
+          "symbol": "512800.SH",
+          "name": "华宝中证银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.07
+        },
+        {
+          "symbol": "512820.SH",
+          "name": "汇添富中证银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.69
+        },
+        {
+          "symbol": "512890.SH",
+          "name": "华泰柏瑞中证红利低波动ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.11
+        },
+        {
+          "symbol": "513070.SH",
+          "name": "易方达中证港股通消费主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.35
+        },
+        {
+          "symbol": "513120.SH",
+          "name": "广发中证香港创新药ETF(QDII)",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.02
+        },
+        {
+          "symbol": "513190.SH",
+          "name": "华夏中证港股通内地金融ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.3
+        },
+        {
+          "symbol": "513200.SH",
+          "name": "易方达中证港股通医药卫生综合ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 88.36
+        },
+        {
+          "symbol": "513230.SH",
+          "name": "华夏中证港股通消费主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.54
+        },
+        {
+          "symbol": "513290.SH",
+          "name": "汇添富纳斯达克生物科技ETF(QDII)",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 99.57
+        },
+        {
+          "symbol": "513590.SH",
+          "name": "鹏华中证港股通消费主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 97.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 97.21
+        },
+        {
+          "symbol": "513620.SH",
+          "name": "银华中证港股通医疗主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.25
+        },
+        {
+          "symbol": "513700.SH",
+          "name": "鹏华中证港股通医药卫生综合ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.8
+        },
+        {
+          "symbol": "513780.SH",
+          "name": "景顺长城中证港股通创新药ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 88.51
+        },
+        {
+          "symbol": "515020.SH",
+          "name": "华夏中证银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.55
+        },
+        {
+          "symbol": "515170.SH",
+          "name": "华夏中证细分食品饮料产业主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.44
+        },
+        {
+          "symbol": "515290.SH",
+          "name": "天弘中证银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.5
+        },
+        {
+          "symbol": "515460.SH",
+          "name": "南方中证全指红利质量ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.2
+        },
+        {
+          "symbol": "515650.SH",
+          "name": "富国中证消费50ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.91
+        },
+        {
+          "symbol": "515710.SH",
+          "name": "华宝中证细分食品饮料产业主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.49
+        },
+        {
+          "symbol": "515950.SH",
+          "name": "富国中证医药50ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.27
+        },
+        {
+          "symbol": "516130.SH",
+          "name": "华宝中证消费龙头ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 99.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 99.01
+        },
+        {
+          "symbol": "516210.SH",
+          "name": "华安中证银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.03
+        },
+        {
+          "symbol": "516310.SH",
+          "name": "易方达中证银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.74
+        },
+        {
+          "symbol": "516560.SH",
+          "name": "华宝中证养老产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.4
+        },
+        {
+          "symbol": "516600.SH",
+          "name": "工银瑞信中证消费服务领先ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 93.61
+        },
+        {
+          "symbol": "516670.SH",
+          "name": "招商中证畜牧养殖ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.42
+        },
+        {
+          "symbol": "516760.SH",
+          "name": "平安中证畜牧养殖ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.75
+        },
+        {
+          "symbol": "516820.SH",
+          "name": "平安中证医药及医疗器械创新ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.28
+        },
+        {
+          "symbol": "516900.SH",
+          "name": "华安中证申万食品饮料ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.63
+        },
+        {
+          "symbol": "517110.SH",
+          "name": "国泰中证沪港深创新药产业ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 88.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 88.13
+        },
+        {
+          "symbol": "517550.SH",
+          "name": "招商中证沪港深消费龙头ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.6
+        },
+        {
+          "symbol": "517880.SH",
+          "name": "华泰柏瑞中证沪港深品牌消费50ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 93.9
+        },
+        {
+          "symbol": "517900.SH",
+          "name": "招商中证银行AH价格优选ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.79
+        },
+        {
+          "symbol": "517990.SH",
+          "name": "招商中证沪港深500医药卫生ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 96.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 96.4
+        },
+        {
+          "symbol": "520510.SH",
+          "name": "华夏中证港股通医疗主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.07
+        },
+        {
+          "symbol": "520700.SH",
+          "name": "万家中证港股通创新药ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.11
+        },
+        {
+          "symbol": "520850.SH",
+          "name": "易方达中证港股通医疗主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.9"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.86
+        },
+        {
+          "symbol": "520970.SH",
+          "name": "嘉实中证港股通创新药ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.3
+        },
+        {
+          "symbol": "526010.SH",
+          "name": "汇添富中证港股通医疗主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.48
+        },
+        {
+          "symbol": "560030.SH",
+          "name": "汇添富中证800价值ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.96
+        },
+        {
+          "symbol": "560120.SH",
+          "name": "华夏中证500自由现金流ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.21
+        },
+        {
+          "symbol": "560250.SH",
+          "name": "富国中证全指红利质量ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.15
+        },
+        {
+          "symbol": "560260.SH",
+          "name": "广发中证医疗ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.08
+        },
+        {
+          "symbol": "560330.SH",
+          "name": "申万菱信沪深300价值ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 90.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 90.35
+        },
+        {
+          "symbol": "560370.SH",
+          "name": "易方达中证全指红利质量ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.3"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.28
+        },
+        {
+          "symbol": "560520.SH",
+          "name": "大成中证红利低波动100ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.6"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.61
+        },
+        {
+          "symbol": "560570.SH",
+          "name": "国联安中证A500红利低波动ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.53
+        },
+        {
+          "symbol": "560670.SH",
+          "name": "华泰柏瑞中证银行ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.51
+        },
+        {
+          "symbol": "560680.SH",
+          "name": "广发中证主要消费ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 98.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 98.16
+        },
+        {
+          "symbol": "560720.SH",
+          "name": "工银瑞信中证红利低波动100ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 93.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 93.52
+        },
+        {
+          "symbol": "561320.SH",
+          "name": "国泰中证内地运输主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.2"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.18
+        },
+        {
+          "symbol": "561430.SH",
+          "name": "博时中证全指红利质量ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.1
+        },
+        {
+          "symbol": "561580.SH",
+          "name": "华泰柏瑞中证中央企业红利ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.1"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.13
+        },
+        {
+          "symbol": "561680.SH",
+          "name": "平安中证A500红利低波动ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.0"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.03
+        },
+        {
+          "symbol": "562320.SH",
+          "name": "银华沪深300价值ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 91.5"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 91.53
+        },
+        {
+          "symbol": "562530.SH",
+          "name": "华夏中证智选1000价值稳健策略ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 87.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 87.84
+        },
+        {
+          "symbol": "562900.SH",
+          "name": "易方达中证现代农业主题ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 89.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 89.78
+        },
+        {
+          "symbol": "563180.SH",
+          "name": "银华中证高股息策略ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 92.7"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 92.67
+        },
+        {
+          "symbol": "563510.SH",
+          "name": "易方达中证A500红利低波动ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 95.4"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 95.41
+        },
+        {
+          "symbol": "563590.SH",
+          "name": "国寿安保中证A500红利低波动ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.8
+        },
+        {
+          "symbol": "563980.SH",
+          "name": "鑫元中证800红利低波动ETF",
+          "industry": "",
+          "date": "20261225",
+          "reasons": [
+            "RPS50 94.8"
+          ],
+          "risks": [],
+          "sources": [
+            "data/strong_etfs.csv"
+          ],
+          "rps": 94.84
+        }
+      ]
+    }
+  },
+  "collected_at": "2026-12-25T18:41:37.982269+08:00"
+}

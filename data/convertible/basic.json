@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-24T18:40:01.148703+08:00",
+  "generated_at": "2026-12-25T18:39:18.682594+08:00",
   "rows": [
     {
       "ts_code": "124002.SZ",
@@ -27,7 +27,7 @@
       "stk_code": "603501.SH",
       "stk_short_name": "豪威集团",
       "conv_price": 159.02,
-      "remain_size": 2431349638.58,
+      "remain_size": 2431337235.02,
       "list_date": "20210122",
       "delist_date": "20261228"
     },
@@ -47,7 +47,7 @@
       "stk_code": "601229.SH",
       "stk_short_name": "上海银行",
       "conv_price": 8.05,
-      "remain_size": 6710621212.4,
+      "remain_size": 6700729251.65,
       "list_date": "20210210",
       "delist_date": "20270125"
     },
@@ -227,7 +227,7 @@
       "stk_code": "300779.SZ",
       "stk_short_name": "惠城环保",
       "conv_price": 10.33,
-      "remain_size": 65327500.0,
+      "remain_size": 65326500.0,
       "list_date": "20210726",
       "delist_date": ""
     },
@@ -287,7 +287,7 @@
       "stk_code": "002714.SZ",
       "stk_short_name": "牧原股份",
       "conv_price": 43.32,
-      "remain_size": 9542907700.0,
+      "remain_size": 9542894700.0,
       "list_date": "20210910",
       "delist_date": ""
     },
@@ -587,9 +587,9 @@
       "stk_code": "603466.SH",
       "stk_short_name": "风语筑",
       "conv_price": 11.8,
-      "remain_size": 392803605.0,
+      "remain_size": 392160705.6,
       "list_date": "20220422",
-      "delist_date": ""
+      "delist_date": "20270115"
     },
     {
       "ts_code": "113058.SH",
@@ -927,7 +927,7 @@
       "stk_code": "601128.SH",
       "stk_short_name": "常熟银行",
       "conv_price": 5.12,
-      "remain_size": 5799243372.94,
+      "remain_size": 5799240377.74,
       "list_date": "20221017",
       "delist_date": ""
     },
@@ -1056,7 +1056,7 @@
       "bond_short_name": "惠云转债",
       "stk_code": "300891.SZ",
       "stk_short_name": "惠云钛业",
-      "conv_price": 10.74,
+      "conv_price": 7.0,
       "remain_size": 489908900.0,
       "list_date": "20221214",
       "delist_date": ""
@@ -1277,7 +1277,7 @@
       "stk_code": "300501.SZ",
       "stk_short_name": "海顺新材",
       "conv_price": 11.63,
-      "remain_size": 632865400.0,
+      "remain_size": 632825400.0,
       "list_date": "20230420",
       "delist_date": ""
     },
@@ -1577,7 +1577,7 @@
       "stk_code": "301127.SZ",
       "stk_short_name": "武汉天源",
       "conv_price": 7.1,
-      "remain_size": 325949100.0,
+      "remain_size": 325948100.0,
       "list_date": "20230816",
       "delist_date": ""
     },
@@ -1877,7 +1877,7 @@
       "stk_code": "002605.SZ",
       "stk_short_name": "姚记科技",
       "conv_price": 19.38,
-      "remain_size": 582220800.0,
+      "remain_size": 582217800.0,
       "list_date": "20240226",
       "delist_date": ""
     },
@@ -1927,7 +1927,7 @@
       "stk_code": "301081.SZ",
       "stk_short_name": "严牌股份",
       "conv_price": 7.22,
-      "remain_size": 251486300.0,
+      "remain_size": 248153300.0,
       "list_date": "20240726",
       "delist_date": ""
     },
@@ -2217,7 +2217,7 @@
       "stk_code": "003816.SZ",
       "stk_short_name": "中国广核",
       "conv_price": 3.58,
-      "remain_size": 59237200.0,
+      "remain_size": 35200200.0,
       "list_date": "20250725",
       "delist_date": ""
     },
@@ -2277,7 +2277,7 @@
       "stk_code": "600483.SH",
       "stk_short_name": "福能股份",
       "conv_price": 9.42,
-      "remain_size": 3801892018.64,
+      "remain_size": 3801891020.12,
       "list_date": "20251030",
       "delist_date": ""
     },
@@ -2287,7 +2287,7 @@
       "stk_code": "300763.SZ",
       "stk_short_name": "锦浪科技",
       "conv_price": 55.47,
-      "remain_size": 1676329900.0,
+      "remain_size": 1676328900.0,
       "list_date": "20251106",
       "delist_date": ""
     },
@@ -2607,7 +2607,7 @@
       "stk_code": "603112.SH",
       "stk_short_name": "华翔股份",
       "conv_price": 21.75,
-      "remain_size": 1300851589.75,
+      "remain_size": 1300850611.0,
       "list_date": "20260707",
       "delist_date": ""
     },
@@ -2617,7 +2617,7 @@
       "stk_code": "603129.SH",
       "stk_short_name": "春风动力",
       "conv_price": 241.4,
-      "remain_size": 2178578811.8,
+      "remain_size": 2178576880.6,
       "list_date": "20260707",
       "delist_date": ""
     },
@@ -2657,7 +2657,7 @@
       "stk_code": "603809.SH",
       "stk_short_name": "豪能股份",
       "conv_price": 10.74,
-      "remain_size": 1799933046.84,
+      "remain_size": 1799930050.38,
       "list_date": "20260710",
       "delist_date": ""
     },
@@ -3126,7 +3126,7 @@
       "bond_short_name": "百龙转债",
       "stk_code": "605016.SH",
       "stk_short_name": "百龙创园",
-      "conv_price": 19.42,
+      "conv_price": 19.32,
       "remain_size": 748149000.0,
       "list_date": "20261203",
       "delist_date": ""
@@ -3186,7 +3186,7 @@
       "bond_short_name": "壹连转债",
       "stk_code": "301631.SZ",
       "stk_short_name": "壹连科技",
-      "conv_price": null,
+      "conv_price": 48.48,
       "remain_size": 1180000000.0,
       "list_date": "",
       "delist_date": ""
