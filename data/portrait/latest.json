@@ -2,7 +2,7 @@
   "version": 1,
   "status": "ok",
   "date": "20261225",
-  "generated_at": "2026-12-25T22:22:03.770749+08:00",
+  "generated_at": "2026-12-26T18:39:36.219997+08:00",
   "source_dates": {
     "screener": "20261225",
     "industry_signal": "20261225",
@@ -62,7 +62,7 @@
     "version": 1,
     "status": "ok",
     "date": "20261225",
-    "generated_at": "2026-12-25T18:38:22.150021+08:00",
+    "generated_at": "2026-12-26T18:38:02.638765+08:00",
     "source_dates": {
       "official_indices": "20261225",
       "sw_styles": "20261225",
@@ -4154,89 +4154,87 @@
       }
     ],
     "margin_changes": {
-      "date": "20261224",
-      "base_date": "20261217",
+      "date": "20261225",
+      "base_date": "20261218",
       "window_days": 5,
       "top_increase": [
         {
-          "industry": "医疗保健",
-          "balance_yi": 391.72,
-          "change_yi": 2.66,
-          "change_pct": 0.68
-        },
-        {
-          "industry": "黄金",
-          "balance_yi": 105.82,
-          "change_yi": 2.12,
-          "change_pct": 2.04
-        },
-        {
-          "industry": "新型电力",
-          "balance_yi": 111.38,
-          "change_yi": 1.68,
-          "change_pct": 1.53
-        },
-        {
-          "industry": "生物制药",
-          "balance_yi": 279.14,
-          "change_yi": 1.61,
-          "change_pct": 0.58
-        },
-        {
-          "industry": "水力发电",
-          "balance_yi": 181.68,
-          "change_yi": 1.51,
-          "change_pct": 0.84
-        },
-        {
-          "industry": "铝",
-          "balance_yi": 158.9,
-          "change_yi": 1.49,
-          "change_pct": 0.95
+          "industry": "公共交通",
+          "balance_yi": 7.96,
+          "change_yi": 0.06,
+          "change_pct": 0.8
         }
       ],
       "top_decrease": [
         {
           "industry": "元器件",
-          "balance_yi": 1587.43,
-          "change_yi": -33.94,
-          "change_pct": -2.09
-        },
-        {
-          "industry": "通信设备",
-          "balance_yi": 1035.93,
-          "change_yi": -31.71,
-          "change_pct": -2.97
-        },
-        {
-          "industry": "半导体",
-          "balance_yi": 2153.76,
-          "change_yi": -25.99,
-          "change_pct": -1.19
-        },
-        {
-          "industry": "银行",
-          "balance_yi": 613.09,
-          "change_yi": -19.21,
-          "change_pct": -3.04
+          "balance_yi": 348.56,
+          "change_yi": -1267.85,
+          "change_pct": -78.44
         },
         {
           "industry": "电气设备",
-          "balance_yi": 1371.15,
-          "change_yi": -13.88,
-          "change_pct": -1.0
+          "balance_yi": 580.17,
+          "change_yi": -802.04,
+          "change_pct": -58.03
+        },
+        {
+          "industry": "通信设备",
+          "balance_yi": 379.7,
+          "change_yi": -674.71,
+          "change_pct": -63.99
         },
         {
           "industry": "软件服务",
-          "balance_yi": 1007.09,
-          "change_yi": -12.82,
-          "change_pct": -1.26
+          "balance_yi": 348.85,
+          "change_yi": -666.95,
+          "change_pct": -65.66
+        },
+        {
+          "industry": "半导体",
+          "balance_yi": 1597.14,
+          "change_yi": -571.65,
+          "change_pct": -26.36
+        },
+        {
+          "industry": "证券",
+          "balance_yi": 774.17,
+          "change_yi": -428.55,
+          "change_pct": -35.63
         }
       ]
     },
     "sector_etf_summary": {
       "date": "20261225",
       "top_inflow_5d": [
+        {
+          "symbol": "159995.SZ",
+          "name": "芯片ETF",
+          "sector": "芯片",
+          "style": "科技成长",
+          "date": "20261225",
+          "assets_yi": 205.1,
+          "flow_1d_yi": 0.79,
+          "flow_5d_yi": 5.64,
+          "flow_20d_yi": 8.99,
+          "share_chg_5d_pct": 2.68,
+          "share_chg_20d_pct": 4.39,
+          "flow_5d_pct_rank": 96.3
+        },
+        {
+          "symbol": "159928.SZ",
+          "name": "消费ETF",
+          "sector": "消费",
+          "style": "医药消费",
+          "date": "20261225",
+          "assets_yi": 168.54,
+          "flow_1d_yi": -1.49,
+          "flow_5d_yi": 3.27,
+          "flow_20d_yi": 8.64,
+          "share_chg_5d_pct": 1.97,
+          "share_chg_20d_pct": 5.21,
+          "flow_5d_pct_rank": 70.4
+        },
         {
           "symbol": "512890.SH",
           "name": "红利低波ETF",
@@ -4278,34 +4276,6 @@
           "share_chg_5d_pct": 0.97,
           "share_chg_20d_pct": -9.85,
           "flow_5d_pct_rank": 92.6
-        },
-        {
-          "symbol": "510880.SH",
-          "name": "红利ETF",
-          "sector": "红利",
-          "style": "防御红利",
-          "date": "20261225",
-          "assets_yi": 188.51,
-          "flow_1d_yi": 1.01,
-          "flow_5d_yi": 0.76,
-          "flow_20d_yi": -9.06,
-          "share_chg_5d_pct": 0.41,
-          "share_chg_20d_pct": -4.65,
-          "flow_5d_pct_rank": 96.3
-        },
-        {
-          "symbol": "515790.SH",
-          "name": "光伏ETF",
-          "sector": "光伏",
-          "style": "制造新能源",
-          "date": "20261225",
-          "assets_yi": 38.57,
-          "flow_1d_yi": 0.33,
-          "flow_5d_yi": 0.39,
-          "flow_20d_yi": 0.0,
-          "share_chg_5d_pct": 1.03,
-          "share_chg_20d_pct": 0.16,
-          "flow_5d_pct_rank": 85.2
         }
       ],
       "top_outflow_5d": [
@@ -4352,6 +4322,20 @@
           "flow_5d_pct_rank": 33.3
         },
         {
+          "symbol": "159819.SZ",
+          "name": "人工智能ETF",
+          "sector": "人工智能",
+          "style": "科技成长",
+          "date": "20261225",
+          "assets_yi": 145.85,
+          "flow_1d_yi": -0.92,
+          "flow_5d_yi": -4.36,
+          "flow_20d_yi": -6.35,
+          "share_chg_5d_pct": -2.88,
+          "share_chg_20d_pct": -4.0,
+          "flow_5d_pct_rank": 3.7
+        },
+        {
           "symbol": "562500.SH",
           "name": "机器人ETF",
           "sector": "机器人",
@@ -4364,20 +4348,6 @@
           "share_chg_5d_pct": -2.33,
           "share_chg_20d_pct": -1.43,
           "flow_5d_pct_rank": 7.4
-        },
-        {
-          "symbol": "513180.SH",
-          "name": "恒生科技指数ETF",
-          "sector": "恒生科技",
-          "style": "港股科技",
-          "date": "20261225",
-          "assets_yi": 405.42,
-          "flow_1d_yi": 0.0,
-          "flow_5d_yi": -1.86,
-          "flow_20d_yi": -1.32,
-          "share_chg_5d_pct": -0.46,
-          "share_chg_20d_pct": -0.32,
-          "flow_5d_pct_rank": 3.7
         }
       ],
       "by_style": [
@@ -4394,6 +4364,12 @@
           "flow_20d_yi": -12.01
         },
         {
+          "style": "医药消费",
+          "count": 4,
+          "flow_5d_yi": 1.09,
+          "flow_20d_yi": -2.55
+        },
+        {
           "style": "制造新能源",
           "count": 3,
           "flow_5d_yi": 0.55,
@@ -4406,28 +4382,22 @@
           "flow_20d_yi": -1.32
         },
         {
-          "style": "医药消费",
-          "count": 4,
-          "flow_5d_yi": -2.18,
-          "flow_20d_yi": -11.19
-        },
-        {
           "style": "周期资源",
           "count": 2,
           "flow_5d_yi": -5.95,
           "flow_20d_yi": -10.02
         },
         {
+          "style": "科技成长",
+          "count": 6,
+          "flow_5d_yi": -7.32,
+          "flow_20d_yi": -16.21
+        },
+        {
           "style": "大金融",
           "count": 1,
           "flow_5d_yi": -8.51,
           "flow_20d_yi": -21.0
-        },
-        {
-          "style": "科技成长",
-          "count": 6,
-          "flow_5d_yi": -8.6,
-          "flow_20d_yi": -18.85
         }
       ]
     },
@@ -4939,9 +4909,9 @@
         },
         {
           "ts_code": "301611.SZ",
-          "name": "301611.SZ",
-          "sw_l1": "",
-          "sw_l2": "未分类",
+          "name": "珂玛科技",
+          "sw_l1": "电子",
+          "sw_l2": "半导体",
           "buy_yi": 1.97,
           "sell_yi": 2.55,
           "net_yi": -0.59,
@@ -4984,6 +4954,14 @@
           "stocks": 1
         },
         {
+          "industry": "汽车零部件",
+          "l1": "汽车",
+          "buy_yi": 0.45,
+          "sell_yi": 0.15,
+          "net_yi": 0.3,
+          "stocks": 3
+        },
+        {
           "industry": "电池",
           "l1": "电力设备",
           "buy_yi": 1.07,
@@ -4998,14 +4976,6 @@
           "sell_yi": 0.28,
           "net_yi": 0.26,
           "stocks": 1
-        },
-        {
-          "industry": "汽车零部件",
-          "l1": "汽车",
-          "buy_yi": 0.38,
-          "sell_yi": 0.15,
-          "net_yi": 0.23,
-          "stocks": 2
         }
       ],
       "inst_industries_sell": [
@@ -5303,7 +5273,7 @@
       }
     ],
     "disclaimer": "基于交易所当日龙虎榜公开席位名称统计，仅覆盖上榜异动标的，不代表全市场机构或北向资金总流向，亦不构成对未标明营业部背后资金身份的认定。",
-    "generated_at": "2026-12-25T18:38:20.776806+08:00",
+    "generated_at": "2026-12-26T18:38:01.281917+08:00",
     "source": "tushare.top_inst"
   },
   "disclaimer": "以上市场形象、拥挤度分位、语境强弱与状态归类均基于公开行情、交易所披露与站内归档的客观统计，仅用于辅助梳理市场结构与验证观察条件，不构成任何投资建议或买卖指令。",
